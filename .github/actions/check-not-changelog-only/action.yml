@@ -1,0 +1,27 @@
+--- # Fail if the only file the pull request changes is the changelog
+# Maintain in repo: funfair-server-template
+name: "Check Not Changelog Only"
+description: "Fails if every file changed against the merge base with base-ref is CHANGELOG.md or src/CHANGELOG.md"
+
+inputs:
+  base-ref:
+    description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: "Check for a changelog-only change"
+      shell: bash
+      env:
+        BASE_REF: "${{inputs.base-ref}}"
+      run: |
+        list=$(mktemp)
+        trap 'rm -f "${list}"' EXIT
+
+        if ! git diff --name-only --no-renames --merge-base "origin/${BASE_REF}" HEAD > "${list}"; then
+          echo "::error::❌ Failed to list the files changed against origin/${BASE_REF//[$'\r\n']/ }"
+          exit 1
+        fi
+
+        bash "${GITHUB_ACTION_PATH}/check.sh" < "${list}"
