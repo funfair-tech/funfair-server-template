@@ -76,7 +76,8 @@ Every job, apart from those listed under Exceptions below, reads its `runs-on` f
 
 - `PRE_RELEASE_BUILD_ENVIRONMENT` (build): `build-and-publish-pre-release.yml`.
 - `RELEASE_BUILD_ENVIRONMENT` (build): `build-and-publish-release.yml`.
-- `CHECK_ENVIRONMENT` (check): `pr-lint.yml`, `pr-update.yml`, `test-check-no-files-actions.yml`, `check-composite-action-versions.yml`.
+- `CHECK_ENVIRONMENT` (check): `pr-lint.yml`, `pr-update.yml`, `test-check-no-files-actions.yml`, `test-dotnet-tool-run-action.yml`,
+  `check-composite-action-versions.yml`.
 - `DEPLOY_ENVIRONMENT` (deploy): `deploy.yml`.
 - `MAINTENANCE_ENVIRONMENT` (maintenance): `pull-request.yml`, `branch-protection-sync.yml`, `create-prs-for-stale-branches.yml`,
   `missing-releases.yml`, `on-pr-closed.yml`, `update-labels.yml`, `approve-dependabot.yml`, `dependabot.yml`, `dotnet-version.yml`.
@@ -89,8 +90,8 @@ Variable values:
 
 Exceptions:
 
-- Every `pr-lint.yml` and `test-check-no-files-actions.yml` job runs a pull request from a fork on `ubuntu-latest`,
-  whatever `CHECK_ENVIRONMENT` says.
+- Every `pr-lint.yml`, `test-check-no-files-actions.yml` and `test-dotnet-tool-run-action.yml` job runs a pull request
+  from a fork on `ubuntu-latest`, whatever `CHECK_ENVIRONMENT` says.
 - `pr-update.yml` skips pull requests from forks; `pr-update-fork.yml` handles them and always runs on `ubuntu-latest`,
   reading no variable, because it holds a writable token while handling an untrusted pull request.
 - `on-pr-closed.yml` skips pull requests from forks, because their read-only token cannot delete caches;
@@ -98,8 +99,8 @@ Exceptions:
 - In `build-and-publish-pre-release.yml`, a `build-pre-release` run that did not allocate a build number runs on
   `ubuntu-latest`: a fork pull request, an in-repo pull request run that does not build, or a failed or cancelled allocation.
 
-The fork exceptions in `pr-lint.yml`, `test-check-no-files-actions.yml`, `pr-update.yml`, `on-pr-closed.yml` and
-`build-and-publish-pre-release.yml` are best effort, not an enforced boundary. A `pull_request` run uses the workflow
+The fork exceptions in `pr-lint.yml`, `test-check-no-files-actions.yml`, `test-dotnet-tool-run-action.yml`,
+`pr-update.yml`, `on-pr-closed.yml` and `build-and-publish-pre-release.yml` are best effort, not an enforced boundary. A `pull_request` run uses the workflow
 files from the pull request's merge ref, so a fork can edit those guards in its own copy and pick a self-hosted label.
 `pr-update-fork.yml` is different: it runs under `pull_request_target` from the base branch, so a fork cannot change it
 and its guards are enforced. Two repository or organisation settings are what actually keep fork pull requests off
