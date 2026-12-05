@@ -92,8 +92,10 @@ Exceptions:
 
 - Every `pr-lint.yml`, `test-check-no-files-actions.yml` and `test-dotnet-tool-run-action.yml` job runs a pull request
   from a fork on `ubuntu-latest`, whatever `CHECK_ENVIRONMENT` says.
-- `pr-update.yml` skips pull requests from forks; `pr-update-fork.yml` handles them and always runs on `ubuntu-latest`,
-  reading no variable, because it holds a writable token while handling an untrusted pull request.
+- `pr-update.yml` skips pull requests from forks. `pr-update-fork.yml` records each fork pull request's number as an
+  artifact, and `pr-update-fork-apply.yml`, which runs on `workflow_run` when that completes, labels and assigns it.
+  Both always run on `ubuntu-latest`, reading no variable: the first runs an untrusted pull request's workflow and the
+  second holds a writable token while handling one.
 - `on-pr-closed.yml` skips pull requests from forks, because their read-only token cannot delete caches;
   those caches are left to expire.
 - In `build-and-publish-pre-release.yml`, a `build-pre-release` run that did not allocate a build number runs on
@@ -102,8 +104,10 @@ Exceptions:
 The fork exceptions in `pr-lint.yml`, `test-check-no-files-actions.yml`, `test-dotnet-tool-run-action.yml`,
 `pr-update.yml`, `on-pr-closed.yml` and `build-and-publish-pre-release.yml` are best effort, not an enforced boundary. A `pull_request` run uses the workflow
 files from the pull request's merge ref, so a fork can edit those guards in its own copy and pick a self-hosted label.
-`pr-update-fork.yml` is different: it runs under `pull_request_target` from the base branch, so a fork cannot change it
-and its guards are enforced. Two repository or organisation settings are what actually keep fork pull requests off
+`pr-update-fork.yml` is a `pull_request` workflow too, so a fork can edit it, and `pr-update-fork-apply.yml` treats its
+artifact as untrusted: it checks the pull request number against the pull request's head repository and commits
+before using it. `pr-update-fork-apply.yml` itself runs on `workflow_run` from the default branch, so a fork cannot
+change it and its guards are enforced. Two repository or organisation settings are what actually keep fork pull requests off
 self-hosted runners:
 
 - "Require approval for fork pull request workflows", set to all external contributors.
@@ -121,7 +125,8 @@ for fork pull requests by default:
   publish, and skips the build number allocation job, which needs `SOURCE_PUSH_TOKEN`.
 - The build action passes the AWS and Docker Hub credentials to `docker-setup` only when it publishes, so a fork
   pull request's Docker image must build from public base images.
-- `pr-update.yml` and `on-pr-closed.yml` skip fork pull requests, and `pr-update-fork.yml` reads no secret.
+- `pr-update.yml` and `on-pr-closed.yml` skip fork pull requests, and `pr-update-fork.yml` and
+  `pr-update-fork-apply.yml` read no secret.
 - The `build-pre-release` job in `build-and-publish-pre-release.yml` and the `poutine` job in `pr-lint.yml` hold
   write permissions, so their checkout does not keep `github.token` in the git config for a fork pull request.
 
@@ -140,6 +145,23 @@ repositories:
 "Require approval for fork pull request workflows", set to require approval for all external contributors, means a
 maintainer approves each run before it starts. That approval is what keeps an edited fork workflow off self-hosted
 runners, so review any change under `.github/` before approving the run.
+
+### Dependabot secrets
+
+`approve-dependabot.yml` approves Dependabot pull requests and enables auto-merge on them with `SOURCE_PUSH_TOKEN`.
+It runs on `pull_request`, and a run that Dependabot triggers reads Dependabot secrets, not Actions secrets, so
+`SOURCE_PUSH_TOKEN` must also be set as a Dependabot secret, for example:
+
+```bash
+gh secret set SOURCE_PUSH_TOKEN --app dependabot -R <owner>/<repo>
+```
+
+Run it for each repository built from this template. Without it the workflow's "Check Required Secrets" step fails
+and names the missing Dependabot secret.
+
+No workflow uses the `pull_request_target` trigger, because GitHub's default Actions event policy blocks it on public
+repositories. The `no-privileged-pull-request-trigger` job in `pr-lint.yml` fails a pull request that adds it to any
+file under `.github/workflows/`.
 
 ## Changelog
 
