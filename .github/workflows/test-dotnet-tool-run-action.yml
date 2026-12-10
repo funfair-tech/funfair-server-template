@@ -124,11 +124,23 @@ jobs:
           tool-name: "Example.Latest"
           tool-version: "latest"
 
+      - name: "Upper-case latest version installs the latest"
+        uses: ./.github/actions/dotnet-tool
+        with:
+          tool-name: "Example.LatestUpper"
+          tool-version: "LATEST"
+
       - name: "Pinned version installs that version"
         uses: ./.github/actions/dotnet-tool
         with:
           tool-name: "Example.Pinned"
           tool-version: "1.2.3"
+
+      - name: "Whitespace-padded pinned version installs the trimmed version"
+        uses: ./.github/actions/dotnet-tool
+        with:
+          tool-name: "Example.PinnedPadded"
+          tool-version: " 1.2.3 "
 
       - name: "Multi-line arguments are passed one per line"
         uses: ./.github/actions/dotnet-tool-run
@@ -199,7 +211,11 @@ jobs:
             '[--create-manifest-if-needed]' '[--ignore-failed-sources]' '[--verbosity]' '[diag]' '---' \
             '[tool]' '[install]' '[--local]' '[Example.Latest]' \
             '[--create-manifest-if-needed]' '[--ignore-failed-sources]' '[--verbosity]' '[diag]' '---' \
+            '[tool]' '[install]' '[--local]' '[Example.LatestUpper]' \
+            '[--create-manifest-if-needed]' '[--ignore-failed-sources]' '[--verbosity]' '[diag]' '---' \
             '[tool]' '[install]' '[--local]' '[Example.Pinned]' '[--version]' '[1.2.3]' \
+            '[--create-manifest-if-needed]' '[--ignore-failed-sources]' '[--verbosity]' '[diag]' '---' \
+            '[tool]' '[install]' '[--local]' '[Example.PinnedPadded]' '[--version]' '[1.2.3]' \
             '[--create-manifest-if-needed]' '[--ignore-failed-sources]' '[--verbosity]' '[diag]' '---' \
             '[tool]' '[run]' '[--allow-roll-forward]' '[changelog]' '[-f]' '[CHANGELOG.md]' '[--lint]' '---' \
             '[tool]' '[run]' '[--allow-roll-forward]' '[changelog]' '[--lint]' '---' \
