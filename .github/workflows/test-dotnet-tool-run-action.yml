@@ -90,8 +90,9 @@ jobs:
           clean: true
           fetch-depth: 1
 
-      # The stub stands in for dotnet so the test needs no SDK or installed tool: each call appends its
-      # arguments, one bracketed per line, followed by a separator line.
+      # The stub stands in for dotnet so the test needs no SDK, tool feed or installed tool: each call appends
+      # its arguments, one bracketed per line, followed by a separator line, and succeeds so the dotnet-tool
+      # action's retry loop never waits.
       - name: "Install stub dotnet"
         shell: bash
         run: |
@@ -105,6 +106,29 @@ jobs:
           chmod +x "$STUB_DIR/dotnet"
           : > "$RUNNER_TEMP/dotnet-calls.txt"
           echo "$STUB_DIR" >> "$GITHUB_PATH"
+
+      - name: "Omitted version installs the latest"
+        uses: ./.github/actions/dotnet-tool
+        with:
+          tool-name: "Example.Omitted"
+
+      - name: "Empty version installs the latest"
+        uses: ./.github/actions/dotnet-tool
+        with:
+          tool-name: "Example.Empty"
+          tool-version: ""
+
+      - name: "Latest version installs the latest"
+        uses: ./.github/actions/dotnet-tool
+        with:
+          tool-name: "Example.Latest"
+          tool-version: "latest"
+
+      - name: "Pinned version installs that version"
+        uses: ./.github/actions/dotnet-tool
+        with:
+          tool-name: "Example.Pinned"
+          tool-version: "1.2.3"
 
       - name: "Multi-line arguments are passed one per line"
         uses: ./.github/actions/dotnet-tool-run
@@ -169,6 +193,14 @@ jobs:
 
           EXPECTED="$RUNNER_TEMP/dotnet-calls-expected.txt"
           printf '%s\n' \
+            '[tool]' '[install]' '[--local]' '[Example.Omitted]' \
+            '[--create-manifest-if-needed]' '[--ignore-failed-sources]' '[--verbosity]' '[diag]' '---' \
+            '[tool]' '[install]' '[--local]' '[Example.Empty]' \
+            '[--create-manifest-if-needed]' '[--ignore-failed-sources]' '[--verbosity]' '[diag]' '---' \
+            '[tool]' '[install]' '[--local]' '[Example.Latest]' \
+            '[--create-manifest-if-needed]' '[--ignore-failed-sources]' '[--verbosity]' '[diag]' '---' \
+            '[tool]' '[install]' '[--local]' '[Example.Pinned]' '[--version]' '[1.2.3]' \
+            '[--create-manifest-if-needed]' '[--ignore-failed-sources]' '[--verbosity]' '[diag]' '---' \
             '[tool]' '[run]' '[--allow-roll-forward]' '[changelog]' '[-f]' '[CHANGELOG.md]' '[--lint]' '---' \
             '[tool]' '[run]' '[--allow-roll-forward]' '[changelog]' '[--lint]' '---' \
             '[tool]' '[run]' '[--allow-roll-forward]' '[changelog]' '[db folder]' '---' \
@@ -180,90 +212,3 @@ jobs:
           fi
 
           exit "${status}"
-
-  test-dotnet-tool-action:
-    needs: [repo-info]
-    if: needs.repo-info.outputs.is_template == 'true'
-    runs-on: *check-runner
-    steps:
-      - name: "Initialise Workspace"
-        if: runner.environment == 'self-hosted'
-        shell: bash
-        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
-
-      - name: "Set Active Environment"
-        shell: bash
-        run: |
-          {
-            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
-            echo "ACTIVE_HOSTNAME=$HOSTNAME"
-            echo "ACTIVE_USER=$USER"
-          } >> "$GITHUB_ENV"
-
-      - name: "Checkout Source"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          clean: true
-          fetch-depth: 1
-
-      # The stub stands in for dotnet so the test needs no SDK or tool feed: each call appends its
-      # arguments, one bracketed per line, followed by a separator line, and succeeds so the action's
-      # retry loop never waits.
-      - name: "Install stub dotnet"
-        shell: bash
-        run: |
-          STUB_DIR="$RUNNER_TEMP/stub-dotnet"
-          mkdir -p "$STUB_DIR"
-          cat > "$STUB_DIR/dotnet" <<'STUB'
-          #!/usr/bin/env bash
-          printf '[%s]\n' "$@" >> "$RUNNER_TEMP/dotnet-calls.txt"
-          echo '---' >> "$RUNNER_TEMP/dotnet-calls.txt"
-          STUB
-          chmod +x "$STUB_DIR/dotnet"
-          : > "$RUNNER_TEMP/dotnet-calls.txt"
-          echo "$STUB_DIR" >> "$GITHUB_PATH"
-
-      - name: "Omitted version installs the latest"
-        uses: ./.github/actions/dotnet-tool
-        with:
-          tool-name: "Example.Omitted"
-
-      - name: "Empty version installs the latest"
-        uses: ./.github/actions/dotnet-tool
-        with:
-          tool-name: "Example.Empty"
-          tool-version: ""
-
-      - name: "Latest version installs the latest"
-        uses: ./.github/actions/dotnet-tool
-        with:
-          tool-name: "Example.Latest"
-          tool-version: "latest"
-
-      - name: "Pinned version installs that version"
-        uses: ./.github/actions/dotnet-tool
-        with:
-          tool-name: "Example.Pinned"
-          tool-version: "1.2.3"
-
-      - name: "Assert arguments reached dotnet as expected"
-        shell: bash
-        run: |
-          EXPECTED="$RUNNER_TEMP/dotnet-calls-expected.txt"
-          printf '%s\n' \
-            '[tool]' '[install]' '[--local]' '[Example.Omitted]' \
-            '[--create-manifest-if-needed]' '[--ignore-failed-sources]' '[--verbosity]' '[diag]' '---' \
-            '[tool]' '[install]' '[--local]' '[Example.Empty]' \
-            '[--create-manifest-if-needed]' '[--ignore-failed-sources]' '[--verbosity]' '[diag]' '---' \
-            '[tool]' '[install]' '[--local]' '[Example.Latest]' \
-            '[--create-manifest-if-needed]' '[--ignore-failed-sources]' '[--verbosity]' '[diag]' '---' \
-            '[tool]' '[install]' '[--local]' '[Example.Pinned]' '[--version]' '[1.2.3]' \
-            '[--create-manifest-if-needed]' '[--ignore-failed-sources]' '[--verbosity]' '[diag]' '---' \
-            > "$EXPECTED"
-
-          if ! diff -u "$EXPECTED" "$RUNNER_TEMP/dotnet-calls.txt"; then
-            echo "::error::❌ dotnet was not called with the expected arguments"
-            exit 1
-          fi
-
-          echo "✅ dotnet tool install received the expected version arguments"
