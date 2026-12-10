@@ -109,3 +109,4 @@ runs:
           core.info('****************************************************************');
           core.info(`* Current Build: \u001b[38;5;6m${buildVersion}\u001b[0m`);
           core.info('****************************************************************');
+          core.notice(`Build version: ${buildVersion}`);
