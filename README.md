@@ -163,6 +163,28 @@ No workflow uses the `pull_request_target` trigger, because GitHub's default Act
 repositories. The `no-privileged-pull-request-trigger` job in `pr-lint.yml` fails a pull request that adds it to any
 file under `.github/workflows/`.
 
+## Dotnet tool versions
+
+The actions and workflows install each dotnet tool at the version set in a repository (or organisation) variable.
+A missing or empty variable, or the value `latest`, installs the latest stable release of the tool; set a version
+(for example `1.2.3`) to pin it.
+
+<!-- Sort order: alphabetical by variable name, ascending, case-insensitive -->
+
+- `DOTNET_TOOL_CREDFETO_CHANGELOG_CMD_VERSION`: `Credfeto.ChangeLog.Cmd`.
+- `DOTNET_TOOL_CREDFETO_DOTNET_CODE_ANALYSIS_OVERRIDES_CMD_VERSION`: `Credfeto.DotNet.Code.Analysis.Overrides.Cmd`.
+- `DOTNET_TOOL_FUNFAIR_BUILDCHECK_VERSION`: `FunFair.BuildCheck`.
+- `DOTNET_TOOL_FUNFAIR_BUILDVERSION_VERSION`: `FunFair.BuildVersion`.
+- `DOTNET_TOOL_FUNFAIR_CONTENT_PACKAGER_CMD_VERSION`: `FunFair.Content.Packager.Cmd`.
+- `DOTNET_TOOL_FUNFAIR_CONTENT_PACKAGESIGNER_CMD_VERSION`: `FunFair.Content.PackageSigner.Cmd`.
+- `DOTNET_TOOL_MICROSOFT_SQLPACKAGE_VERSION`: `microsoft.sqlpackage`.
+- `DOTNET_TOOL_SLEET_VERSION`: `sleet`.
+- `DOTNET_TOOL_TSQLLINT_VERSION`: `TSQLLint`.
+
+`PRODUCTION_PACKAGER_VERSION` is no longer read. It is replaced by `DOTNET_TOOL_FUNFAIR_CONTENT_PACKAGER_CMD_VERSION`
+and `DOTNET_TOOL_FUNFAIR_CONTENT_PACKAGESIGNER_CMD_VERSION`; move any value it holds to those two variables, then
+delete it.
+
 ## Changelog
 
 View [changelog](CHANGELOG.md)
