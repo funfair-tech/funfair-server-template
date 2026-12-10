@@ -26,7 +26,6 @@ runs:
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
         TMP: "${{runner.temp}}"
-        WORKSPACE: "${{github.workspace}}"
         BUILD_VERSION_GITHUB_TOKEN: "${{inputs.github-token}}"
         ALLOCATION_TIMEOUT_SECONDS: "${{inputs.allocation-timeout-seconds}}"
       with:
@@ -65,7 +64,7 @@ runs:
                 '--TagPrefix', 'github',
               ],
               {
-                cwd: process.env.WORKSPACE,
+                cwd: process.env.GITHUB_WORKSPACE,
                 ignoreReturnCode: true,
                 silent: true,
                 listeners: {
