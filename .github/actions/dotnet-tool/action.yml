@@ -21,13 +21,15 @@ runs:
         VERSION="${TOOL_VERSION#"${TOOL_VERSION%%[![:space:]]*}"}"
         VERSION="${VERSION%"${VERSION##*[![:space:]]}"}"
         VERSION_ARGS=()
+        REQUESTED_VERSION='latest'
         if [ -n "$VERSION" ] && [ "${VERSION,,}" != 'latest' ]; then
           VERSION_ARGS=(--version "$VERSION")
+          REQUESTED_VERSION="$VERSION"
         fi
         attempts=5
         r=$attempts
         while ! dotnet tool install --local "$TOOL_NAME" "${VERSION_ARGS[@]}" --create-manifest-if-needed --ignore-failed-sources --verbosity diag; do
-          ((--r)) || { echo "::error::❌ Dotnet tool install failed after ${attempts} attempts"; exit 1; }
+          ((--r)) || { echo "::error::❌ Dotnet tool install of ${TOOL_NAME} (version ${REQUESTED_VERSION}) failed after ${attempts} attempts"; exit 1; }
           sleep 30
         done
       env:
