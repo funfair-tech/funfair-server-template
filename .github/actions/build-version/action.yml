@@ -24,48 +24,73 @@ runs:
     # fixed attempt cap. The tool is run directly rather than through dotnet-tool-run because a uses: step cannot
     # be looped; each run re-reads the latest tag, so it starts fresh.
     - name: "Define Build Version"
-      shell: bash
-      working-directory: "${{github.workspace}}"
-      run: |
-        if ! [[ "$ALLOCATION_TIMEOUT_MINUTES" =~ ^[1-9][0-9]*$ ]]; then
-          echo "::error::❌ allocation-timeout-minutes must be a positive integer"
-          exit 1
-        fi
-        LIMIT_SECONDS=$((ALLOCATION_TIMEOUT_MINUTES * 60))
-        STARTED=$SECONDS
-        ATTEMPT=0
-        while true; do
-          ATTEMPT=$((ATTEMPT + 1))
-          # A failed run may have written part of its result before failing; trimming both files back to their
-          # size before the attempt stops that reaching later steps alongside a later attempt's result.
-          ENV_SIZE=$(stat -c %s "$GITHUB_ENV")
-          OUTPUT_SIZE=$(stat -c %s "$GITHUB_OUTPUT")
-          REMAINING_SECONDS=$((LIMIT_SECONDS - (SECONDS - STARTED)))
-          # timeout treats 0s as no limit, so an attempt always gets at least a second.
-          ATTEMPT_TIMEOUT_SECONDS=$((REMAINING_SECONDS < 1 ? 1 : REMAINING_SECONDS < 600 ? REMAINING_SECONDS : 600))
-          EXIT_CODE=0
-          timeout "${ATTEMPT_TIMEOUT_SECONDS}s" dotnet tool run --allow-roll-forward buildversion \
-            --GithubToken "$BUILD_VERSION_GITHUB_TOKEN" \
-            --TagPrefix github || EXIT_CODE=$?
-          ELAPSED_SECONDS=$((SECONDS - STARTED))
-          if [ "$EXIT_CODE" -eq 0 ]; then
-            echo "✅ Build number allocated on attempt $ATTEMPT after ${ELAPSED_SECONDS}s"
-            exit 0
-          fi
-          truncate -s "$ENV_SIZE" "$GITHUB_ENV"
-          truncate -s "$OUTPUT_SIZE" "$GITHUB_OUTPUT"
-          DELAY_SECONDS=$((RANDOM % 9 + 2))
-          if [ $((ELAPSED_SECONDS + DELAY_SECONDS)) -ge "$LIMIT_SECONDS" ]; then
-            echo "::error::❌ Could not allocate a build number: $ATTEMPT attempts failed in ${ELAPSED_SECONDS}s (limit ${ALLOCATION_TIMEOUT_MINUTES} minutes)"
-            exit 1
-          fi
-          echo "⚠️ Attempt $ATTEMPT failed with exit code $EXIT_CODE after ${ELAPSED_SECONDS}s; retrying in ${DELAY_SECONDS}s"
-          sleep "$DELAY_SECONDS"
-        done
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
         TMP: "${{runner.temp}}"
+        WORKSPACE: "${{github.workspace}}"
         BUILD_VERSION_GITHUB_TOKEN: "${{inputs.github-token}}"
         ALLOCATION_TIMEOUT_MINUTES: "${{inputs.allocation-timeout-minutes}}"
+      with:
+        script: |
+          const fs = require('fs');
+
+          const timeoutMinutes = process.env.ALLOCATION_TIMEOUT_MINUTES;
+          if (!/^[1-9][0-9]*$/.test(timeoutMinutes)) {
+            core.setFailed('❌ allocation-timeout-minutes must be a positive integer');
+            return;
+          }
+
+          const token = process.env.BUILD_VERSION_GITHUB_TOKEN;
+          core.setSecret(token);
+
+          const limitSeconds = Number(timeoutMinutes) * 60;
+          const started = Date.now();
+          const elapsedSeconds = () => Math.floor((Date.now() - started) / 1000);
+
+          for (let attempt = 1; ; attempt++) {
+            // A failed run may have written part of its result before failing; trimming both files back to their
+            // size before the attempt stops that reaching later steps alongside a later attempt's result.
+            const envSize = fs.statSync(process.env.GITHUB_ENV).size;
+            const outputSize = fs.statSync(process.env.GITHUB_OUTPUT).size;
+            const remainingSeconds = limitSeconds - elapsedSeconds();
+            // timeout treats 0s as no limit, so an attempt always gets at least a second.
+            const attemptTimeoutSeconds = Math.max(1, Math.min(remainingSeconds, 600));
+            // silent stops exec echoing its command line, which carries the token; the listeners still pass the
+            // tool's own output through to the log.
+            const exitCode = await exec.exec(
+              'timeout',
+              [
+                `${attemptTimeoutSeconds}s`,
+                'dotnet', 'tool', 'run', '--allow-roll-forward', 'buildversion',
+                '--GithubToken', token,
+                '--TagPrefix', 'github',
+              ],
+              {
+                cwd: process.env.WORKSPACE,
+                ignoreReturnCode: true,
+                silent: true,
+                listeners: {
+                  stdout: (data) => process.stdout.write(data),
+                  stderr: (data) => process.stderr.write(data),
+                },
+              });
+            const elapsed = elapsedSeconds();
+            if (exitCode === 0) {
+              core.info(`✅ Build number allocated on attempt ${attempt} after ${elapsed}s`);
+              return;
+            }
+
+            fs.truncateSync(process.env.GITHUB_ENV, envSize);
+            fs.truncateSync(process.env.GITHUB_OUTPUT, outputSize);
+            const delaySeconds = Math.floor(Math.random() * 9) + 2;
+            if (elapsed + delaySeconds >= limitSeconds) {
+              core.setFailed(`❌ Could not allocate a build number: ${attempt} attempts failed in ${elapsed}s (limit ${timeoutMinutes} minutes)`);
+              return;
+            }
+
+            core.info(`⚠️ Attempt ${attempt} failed with exit code ${exitCode} after ${elapsed}s; retrying in ${delaySeconds}s`);
+            await new Promise((resolve) => setTimeout(resolve, delaySeconds * 1000));
+          }
 
     - name: "Log build version"
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
