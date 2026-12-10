@@ -426,14 +426,13 @@ runs:
       env:
         AWS_KEY_ID: "${{inputs.aws-access-key-id}}"
         AWS_SECRET_KEY: "${{inputs.aws-secret-access-key}}"
-        ACTOR: "${{github.actor}}"
         IS_FORK: "${{github.event.pull_request.head.repo.fork}}"
       with:
         script: |
           if (process.env.AWS_KEY_ID && process.env.AWS_SECRET_KEY) {
             core.info('AWS key for CloudFormation template validation is set');
             core.setOutput('validate', 'true');
-          } else if (process.env.ACTOR === 'dependabot[bot]' || process.env.IS_FORK === 'true') {
+          } else if (process.env.GITHUB_ACTOR === 'dependabot[bot]' || process.env.IS_FORK === 'true') {
             core.info('AWS key for CloudFormation template validation is not available; skipping validation');
             core.setOutput('validate', 'false');
           } else {
