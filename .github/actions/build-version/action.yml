@@ -44,6 +44,10 @@ runs:
           const limitSeconds = Number(timeoutSeconds);
           // Matches the 'timeout 10m' that dotnet-tool-run applies to a single tool run; keep the two in step.
           const maxAttemptSeconds = 600;
+          // A retry with less time than this left would be killed before it could allocate, and killing it after the
+          // tag is created skips a number, so stop instead. This applies only to retries: a limit below it still gets
+          // one attempt with all of its time.
+          const minAttemptSeconds = 30;
           const started = Date.now();
           const elapsedSeconds = () => Math.floor((Date.now() - started) / 1000);
           // A failed run may have written part of its result before failing; trimming both files back to their
@@ -97,7 +101,7 @@ runs:
             }
 
             const delaySeconds = Math.floor(Math.random() * 9) + 2;
-            if (elapsed + delaySeconds >= limitSeconds) {
+            if (limitSeconds - (elapsed + delaySeconds) < minAttemptSeconds) {
               core.setFailed(`❌ Could not allocate a build number: ${attempt} attempts failed in ${elapsed}s (limit ${limitSeconds}s)`);
               return;
             }
