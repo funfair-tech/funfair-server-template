@@ -13,6 +13,11 @@ inputs:
       allocated here
     required: false
     default: ""
+  build-number-allocation-timeout-seconds:
+    description: >-
+      How long, in whole seconds, to keep retrying build number allocation before failing when
+      build-version is empty. Must be a positive integer.
+    required: true
   publish:
     description: >-
       Whether to publish/deploy build outputs: 'true' or 'false' (case-insensitive); any other
@@ -504,6 +509,7 @@ runs:
       uses: ./.github/actions/build-version
       with:
         github-token: "${{inputs.github-token}}"
+        allocation-timeout-seconds: "${{inputs.build-number-allocation-timeout-seconds}}"
 
     - name: "Use Allocated Build Number"
       if: inputs.build-version != ''
