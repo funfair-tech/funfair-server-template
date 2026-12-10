@@ -7,7 +7,7 @@ inputs:
     description: "Tool to install"
     required: true
   tool-version:
-    description: "Tool version to install"
+    description: "Tool version to install; empty or 'latest' installs the latest version"
     required: false
     default: "latest"
 
