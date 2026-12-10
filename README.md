@@ -171,11 +171,12 @@ only one of them can create each tag, so every other build waits a random 2 to 1
 a number or a time limit passes. There is no concurrency group and no fixed number of attempts, because either could
 fail builds when more of them start together.
 
-- `BUILD_NUMBER_ALLOCATION_TIMEOUT_MINUTES`: how many minutes a build keeps retrying before it fails. A positive whole
-  number; defaults to `15` when unset. Any other value fails the job: a non-numeric one before it starts, and zero or a
-  negative or fractional one at the allocation step.
-- The job's own time limit is 60 minutes for a value up to 45, and 360 minutes (the most a GitHub-hosted runner allows)
-  for anything larger, so values above 345 are cut short by the job time limit.
+- `BUILD_NUMBER_ALLOCATION_TIMEOUT_SECONDS`: how many seconds a build keeps retrying before it fails. A positive whole
+  number; the workflows pass `900` (15 minutes) when it is unset, because the `build-version` and `build` actions take
+  the limit as a required input with no default. Any other value fails the job: a non-numeric one before it starts, and
+  zero or a negative or fractional one at the allocation step.
+- The job's own time limit is 60 minutes for a value up to 2700 (45 minutes), and 360 minutes (the most a GitHub-hosted
+  runner allows) for anything larger, so values above 20700 (345 minutes) are cut short by the job time limit.
 
 ## Changelog
 

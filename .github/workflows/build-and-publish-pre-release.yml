@@ -65,7 +65,7 @@ jobs:
     # Expressions have no arithmetic, so the job limit steps up to stay above the allocation limit plus time for
     # checkout and tool installation.
     timeout-minutes: >-
-      ${{fromJSON(vars.BUILD_NUMBER_ALLOCATION_TIMEOUT_MINUTES || '15') <= 45 && 60 || 360}}
+      ${{fromJSON(vars.BUILD_NUMBER_ALLOCATION_TIMEOUT_SECONDS || '900') <= 2700 && 60 || 360}}
 
     outputs:
       build-version: "${{steps.build-version.outputs.build-version}}"
@@ -136,7 +136,7 @@ jobs:
         uses: ./.github/actions/build-version
         with:
           github-token: "${{secrets.SOURCE_PUSH_TOKEN}}"
-          allocation-timeout-minutes: "${{vars.BUILD_NUMBER_ALLOCATION_TIMEOUT_MINUTES || '15'}}"
+          allocation-timeout-seconds: "${{vars.BUILD_NUMBER_ALLOCATION_TIMEOUT_SECONDS || '900'}}"
 
       - name: "Export Build Number"
         id: build-version
@@ -324,6 +324,7 @@ jobs:
             || env.IS_DEPENDABOT == 'true'
             && format('0.0.0-dependabot.{0}', github.run_number)
             || needs.allocate-build-number.outputs.build-version}}
+          build-number-allocation-timeout-seconds: "${{vars.BUILD_NUMBER_ALLOCATION_TIMEOUT_SECONDS || '900'}}"
           npm-production-packager-version: "${{vars.PRODUCTION_PACKAGER_VERSION}}"
           npm-content-package-wallet-password: "${{env.NO_PUBLISH != 'true' && secrets.CONTENT_PACKAGE_WALLET_PASSWORD || ''}}"
           npm-package-store-signing-wallet: "${{env.NO_PUBLISH != 'true' && secrets.PACKAGE_STORE_SIGNING_WALLET || ''}}"

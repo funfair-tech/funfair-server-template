@@ -7,12 +7,11 @@ inputs:
   github-token:
     description: "Github Token"
     required: true
-  allocation-timeout-minutes:
+  allocation-timeout-seconds:
     description: >-
-      How long, in whole minutes, to keep retrying build number allocation before failing.
+      How long, in whole seconds, to keep retrying build number allocation before failing.
       Must be a positive integer.
-    required: false
-    default: "15"
+    required: true
 
 runs:
   using: "composite"
@@ -29,21 +28,21 @@ runs:
         TMP: "${{runner.temp}}"
         WORKSPACE: "${{github.workspace}}"
         BUILD_VERSION_GITHUB_TOKEN: "${{inputs.github-token}}"
-        ALLOCATION_TIMEOUT_MINUTES: "${{inputs.allocation-timeout-minutes}}"
+        ALLOCATION_TIMEOUT_SECONDS: "${{inputs.allocation-timeout-seconds}}"
       with:
         script: |
           const fs = require('fs');
 
-          const timeoutMinutes = process.env.ALLOCATION_TIMEOUT_MINUTES;
-          if (!/^[1-9][0-9]*$/.test(timeoutMinutes)) {
-            core.setFailed('❌ allocation-timeout-minutes must be a positive integer');
+          const timeoutSeconds = process.env.ALLOCATION_TIMEOUT_SECONDS;
+          if (!/^[1-9][0-9]*$/.test(timeoutSeconds)) {
+            core.setFailed('❌ allocation-timeout-seconds must be a positive integer');
             return;
           }
 
           const token = process.env.BUILD_VERSION_GITHUB_TOKEN;
           core.setSecret(token);
 
-          const limitSeconds = Number(timeoutMinutes) * 60;
+          const limitSeconds = Number(timeoutSeconds);
           const started = Date.now();
           const elapsedSeconds = () => Math.floor((Date.now() - started) / 1000);
 
@@ -84,7 +83,7 @@ runs:
             fs.truncateSync(process.env.GITHUB_OUTPUT, outputSize);
             const delaySeconds = Math.floor(Math.random() * 9) + 2;
             if (elapsed + delaySeconds >= limitSeconds) {
-              core.setFailed(`❌ Could not allocate a build number: ${attempt} attempts failed in ${elapsed}s (limit ${timeoutMinutes} minutes)`);
+              core.setFailed(`❌ Could not allocate a build number: ${attempt} attempts failed in ${elapsed}s (limit ${limitSeconds}s)`);
               return;
             }
 
