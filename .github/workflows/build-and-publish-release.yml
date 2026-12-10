@@ -21,9 +21,10 @@ permissions:
   packages: write
 
 jobs:
-  # Allocates the build number in its own job so that number allocation is serialised
-  # across every branch of the repository, not just per ref
-  allocate-build-number:
+  # Defines the single build version that build-release uses, by allocating the next build number
+  # from the tag sequence. Only pushes to release/* and hotfix/* run this workflow, so there is no
+  # fork pull request or Dependabot version to choose instead.
+  define-build-version:
 
     runs-on: &release-build-runner >-
       ${{startsWith(vars.RELEASE_BUILD_ENVIRONMENT, '[')
@@ -117,7 +118,7 @@ jobs:
 
   build-release:
 
-    needs: [allocate-build-number]
+    needs: [define-build-version]
 
     runs-on: *release-build-runner
 
@@ -178,7 +179,7 @@ jobs:
         uses: ./.github/actions/build
         with:
           production-build: "true"
-          build-version: "${{needs.allocate-build-number.outputs.build-version}}"
+          build-version: "${{needs.define-build-version.outputs.build-version}}"
           npm-production-packager-version: "${{vars.PRODUCTION_PACKAGER_VERSION}}"
           npm-content-package-wallet-password: "${{secrets.CONTENT_PACKAGE_WALLET_PASSWORD}}"
           npm-package-store-signing-wallet: "${{secrets.PACKAGE_STORE_SIGNING_WALLET}}"
