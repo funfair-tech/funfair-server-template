@@ -118,6 +118,12 @@ jobs:
           tool-name: "Example.Empty"
           tool-version: ""
 
+      - name: "Whitespace-only version installs the latest"
+        uses: ./.github/actions/dotnet-tool
+        with:
+          tool-name: "Example.Blank"
+          tool-version: "  "
+
       - name: "Latest version installs the latest"
         uses: ./.github/actions/dotnet-tool
         with:
@@ -129,6 +135,12 @@ jobs:
         with:
           tool-name: "Example.LatestUpper"
           tool-version: "LATEST"
+
+      - name: "Whitespace-padded mixed-case latest version installs the latest"
+        uses: ./.github/actions/dotnet-tool
+        with:
+          tool-name: "Example.LatestPadded"
+          tool-version: " Latest "
 
       - name: "Pinned version installs that version"
         uses: ./.github/actions/dotnet-tool
@@ -209,9 +221,13 @@ jobs:
             '[--create-manifest-if-needed]' '[--ignore-failed-sources]' '[--verbosity]' '[diag]' '---' \
             '[tool]' '[install]' '[--local]' '[Example.Empty]' \
             '[--create-manifest-if-needed]' '[--ignore-failed-sources]' '[--verbosity]' '[diag]' '---' \
+            '[tool]' '[install]' '[--local]' '[Example.Blank]' \
+            '[--create-manifest-if-needed]' '[--ignore-failed-sources]' '[--verbosity]' '[diag]' '---' \
             '[tool]' '[install]' '[--local]' '[Example.Latest]' \
             '[--create-manifest-if-needed]' '[--ignore-failed-sources]' '[--verbosity]' '[diag]' '---' \
             '[tool]' '[install]' '[--local]' '[Example.LatestUpper]' \
+            '[--create-manifest-if-needed]' '[--ignore-failed-sources]' '[--verbosity]' '[diag]' '---' \
+            '[tool]' '[install]' '[--local]' '[Example.LatestPadded]' \
             '[--create-manifest-if-needed]' '[--ignore-failed-sources]' '[--verbosity]' '[diag]' '---' \
             '[tool]' '[install]' '[--local]' '[Example.Pinned]' '[--version]' '[1.2.3]' \
             '[--create-manifest-if-needed]' '[--ignore-failed-sources]' '[--verbosity]' '[diag]' '---' \
