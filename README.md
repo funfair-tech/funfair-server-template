@@ -191,7 +191,8 @@ The `allocate-build-number` job in `build-and-publish-pre-release.yml` and `buil
 build number by creating a tag. When several builds start at once (for example when a burst of Dependabot pull requests merges),
 only one of them can create each tag, so every other build waits a random 2 to 10 seconds and tries again until it gets
 a number or a time limit passes. There is no concurrency group and no fixed number of attempts, because either could
-fail builds when more of them start together.
+fail builds when more of them start together. A build that took a number and then failed (for example on a version
+detection error) fails straight away rather than retrying, because every retry would take another number.
 
 - `BUILD_NUMBER_ALLOCATION_TIMEOUT_SECONDS`: how many seconds a build keeps retrying before it fails. A positive whole
   number; the workflows pass `900` (15 minutes) when it is unset, because the `build-version` and `build` actions take
