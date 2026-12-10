@@ -189,7 +189,7 @@ inputs:
   # DOTNET TOOLS (empty installs the latest version)
   # Sort order: alphabetical, ascending, case-insensitive
   dotnet-tool-credfeto-changelog-cmd-version:
-    description: "Version of the Credfeto.Changelog.Cmd dotnet tool to install; empty installs the latest"
+    description: "Version of the Credfeto.ChangeLog.Cmd dotnet tool to install; empty installs the latest"
     required: false
   dotnet-tool-credfeto-dotnet-code-analysis-overrides-cmd-version:
     description: "Version of the Credfeto.DotNet.Code.Analysis.Overrides.Cmd dotnet tool to install; empty installs the latest"
@@ -564,7 +564,7 @@ runs:
       if: steps.build_tools.outputs.BUILD_ENV == 'true'
       uses: ./.github/actions/dotnet-tool
       with:
-        tool-name: "Credfeto.Changelog.Cmd"
+        tool-name: "Credfeto.ChangeLog.Cmd"
         tool-version: "${{inputs.dotnet-tool-credfeto-changelog-cmd-version}}"
 
     - name: "Create Release Notes"
