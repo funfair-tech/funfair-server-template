@@ -42,6 +42,8 @@ runs:
           core.setSecret(token);
 
           const limitSeconds = Number(timeoutSeconds);
+          // Matches the 'timeout 10m' that dotnet-tool-run applies to a single tool run; keep the two in step.
+          const maxAttemptSeconds = 600;
           const started = Date.now();
           const elapsedSeconds = () => Math.floor((Date.now() - started) / 1000);
 
@@ -52,7 +54,7 @@ runs:
             const outputSize = fs.statSync(process.env.GITHUB_OUTPUT).size;
             const remainingSeconds = limitSeconds - elapsedSeconds();
             // timeout treats 0s as no limit, so an attempt always gets at least a second.
-            const attemptTimeoutSeconds = Math.max(1, Math.min(remainingSeconds, 600));
+            const attemptTimeoutSeconds = Math.max(1, Math.min(remainingSeconds, maxAttemptSeconds));
             // silent stops exec echoing its command line, which carries the token; the listeners still pass the
             // tool's own output through to the log.
             const exitCode = await exec.exec(
