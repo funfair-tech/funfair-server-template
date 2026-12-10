@@ -46,12 +46,12 @@ runs:
           const maxAttemptSeconds = 600;
           const started = Date.now();
           const elapsedSeconds = () => Math.floor((Date.now() - started) / 1000);
+          // A failed run may have written part of its result before failing; trimming both files back to their
+          // size before the first attempt stops that reaching later steps alongside a later attempt's result.
+          const envSize = fs.statSync(process.env.GITHUB_ENV).size;
+          const outputSize = fs.statSync(process.env.GITHUB_OUTPUT).size;
 
           for (let attempt = 1; ; attempt++) {
-            // A failed run may have written part of its result before failing; trimming both files back to their
-            // size before the attempt stops that reaching later steps alongside a later attempt's result.
-            const envSize = fs.statSync(process.env.GITHUB_ENV).size;
-            const outputSize = fs.statSync(process.env.GITHUB_OUTPUT).size;
             const remainingSeconds = limitSeconds - elapsedSeconds();
             // timeout treats 0s as no limit, so an attempt always gets at least a second.
             const attemptTimeoutSeconds = Math.max(1, Math.min(remainingSeconds, maxAttemptSeconds));
