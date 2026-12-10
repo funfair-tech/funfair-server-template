@@ -173,13 +173,12 @@ fail builds when more of them start together. A build that took a number and the
 detection error) fails straight away rather than retrying, because every retry would take another number.
 
 - `BUILD_NUMBER_ALLOCATION_TIMEOUT_SECONDS`: how many seconds a build keeps retrying before it fails. A positive whole
-  number; the workflows pass `900` (15 minutes) when it is unset, because the `build-version` and `build` actions take
-  the limit as a required input with no default. Any other value fails the job: one that is not valid JSON (for example
-  `abc`) before it starts, because the job time limit reads it with `fromJSON`, and any other value that is not a
-  positive whole number (zero, a negative or fractional number, or JSON such as `true` or `null`) at the allocation
-  step.
-- The job's own time limit is 60 minutes for a value up to 2700 (45 minutes), and 360 minutes (the most a GitHub-hosted
-  runner allows) for anything larger, so values above 20700 (345 minutes) are cut short by the job time limit.
+  number; the workflows pass `900` (15 minutes) when it is unset, because the `build-version` action takes the limit as
+  a required input with no default. Any other value fails the job: one that is not valid JSON (for example `abc`)
+  before it starts, because the job time limit reads it with `fromJSON`, and any other value that is not a positive
+  whole number (zero, a negative or fractional number, or JSON such as `true` or `null`) at the allocation step.
+- The job's own time limit is 60 minutes when the value is 2700 (45 minutes) or less, and otherwise 360 minutes (the
+  most a GitHub-hosted runner allows), so values above 20700 (345 minutes) are cut short by the job time limit.
 
 ## Changelog
 
