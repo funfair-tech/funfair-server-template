@@ -98,8 +98,9 @@ Exceptions:
   second holds a writable token while handling one.
 - `on-pr-closed.yml` skips pull requests from forks, because their read-only token cannot delete caches;
   those caches are left to expire.
-- In `build-and-publish-pre-release.yml`, a `build-pre-release` run that did not allocate a build number runs on
-  `ubuntu-latest`: a fork pull request, an in-repo pull request run that does not build, or a failed or cancelled allocation.
+- In `build-and-publish-pre-release.yml`, the `define-build-version` and `build-pre-release` jobs run on `ubuntu-latest`
+  for a fork pull request and an in-repo pull request run that does not build. `define-build-version` also does for a
+  Dependabot build, and `build-pre-release` also does after a failed or cancelled `define-build-version`.
 
 The fork exceptions in `pr-lint.yml`, `test-check-no-files-actions.yml`, `test-dotnet-tool-run-action.yml`,
 `pr-update.yml`, `on-pr-closed.yml` and `build-and-publish-pre-release.yml` are best effort, not an enforced boundary. A `pull_request` run uses the workflow
@@ -122,7 +123,7 @@ for fork pull requests by default:
 - `pr-lint.yml` uses `github.token` in place of `SOURCE_PUSH_TOKEN` and skips its required-secret checks.
 - `build-and-publish-pre-release.yml` blanks every secret input to the build action except the NuGet feed, which
   falls back to the public `https://api.nuget.org/v3/index.json`. It uses `github.token` as its token, does not
-  publish, and skips the build number allocation job, which needs `SOURCE_PUSH_TOKEN`.
+  publish, and skips every step of the `define-build-version` job that needs `SOURCE_PUSH_TOKEN`, using a local version.
 - The build action passes the AWS and Docker Hub credentials to `docker-setup` only when it publishes, so a fork
   pull request's Docker image must build from public base images.
 - `pr-update.yml` and `on-pr-closed.yml` skip fork pull requests, and `pr-update-fork.yml` and
@@ -187,8 +188,9 @@ delete it.
 
 ## Build number allocation
 
-The `allocate-build-number` job in `build-and-publish-pre-release.yml` and `build-and-publish-release.yml` takes the next
-build number by creating a tag. When several builds start at once (for example when a burst of Dependabot pull requests merges),
+The `define-build-version` job in `build-and-publish-pre-release.yml` and `build-and-publish-release.yml` defines the one
+build version that every later job uses. It takes the next build number by creating a tag, except for a pull request from
+a fork, a Dependabot build or a pull request run that does not build, which use a local version instead. When several builds start at once (for example when a burst of Dependabot pull requests merges),
 only one of them can create each tag, so every other build waits a random 2 to 10 seconds and tries again until it gets
 a number or a time limit passes. There is no concurrency group and no fixed number of attempts, because either could
 fail builds when more of them start together. A build that took a number and then failed (for example on a version

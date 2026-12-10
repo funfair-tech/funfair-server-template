@@ -36,27 +36,31 @@ permissions:
   packages: write
 
 jobs:
-  # Allocates the build number in its own job so that number allocation is serialised
-  # across every branch of the repository, not just per ref
-  # Pull requests from forks cannot allocate a build number: their token is read-only.
-  # Dependabot builds never allocate one either: they never publish, so they build with a local
-  # version. A Dependabot build is a dependabot/ branch (github.ref on push, github.head_ref on a
-  # pull request) or the dependabot[bot] actor, so a push to its branch by anyone else never
-  # allocates, publishes or deploys.
-  allocate-build-number:
+  # Defines the single build version that every later job uses. It runs for every event, so the
+  # build job never chooses between version sources itself.
+  # Only a trusted run allocates a build number from the tag sequence: a pull request from a fork
+  # cannot (its token is read-only), a Dependabot build never needs one (it never publishes), and
+  # an in-repo pull request run that does not build has nothing to number. Every step that uses a
+  # secret or allocates runs only when IS_FORK_PR, IS_DEPENDABOT and SKIP_BUILD are all 'false', so
+  # a flag that evaluates to anything else skips them. A Dependabot build is a dependabot/ branch
+  # (github.ref on push, github.head_ref on a pull request) or the dependabot[bot] actor, so a push
+  # to its branch by anyone else never allocates, publishes or deploys.
+  define-build-version:
 
-    if: >-
-      (github.event_name != 'pull_request'
+    # A fork pull request, a Dependabot build and an in-repo pull request run that does not build
+    # only format a local version, so they use ubuntu-latest. Keeping a fork pull request off the
+    # configured runner is best effort, not an enforced boundary (see build-pre-release).
+    runs-on: >-
+      ${{(github.event_name != 'pull_request'
       || (github.event.action == 'ready_for_review'
       && github.event.pull_request.head.repo.full_name == github.repository))
       && !startsWith(github.ref, 'refs/heads/dependabot/')
       && !startsWith(github.head_ref, 'dependabot/')
       && github.actor != 'dependabot[bot]'
-
-    runs-on: >-
-      ${{startsWith(vars.PRE_RELEASE_BUILD_ENVIRONMENT, '[')
+      && (startsWith(vars.PRE_RELEASE_BUILD_ENVIRONMENT, '[')
       && fromJSON(vars.PRE_RELEASE_BUILD_ENVIRONMENT)
       || vars.PRE_RELEASE_BUILD_ENVIRONMENT
+      || 'ubuntu-latest')
       || 'ubuntu-latest'}}
 
     # No concurrency group: the number of builds allocating at once is unbounded, and a group cancels every
@@ -71,6 +75,19 @@ jobs:
       build-version: "${{steps.build-version.outputs.build-version}}"
 
     env:
+      IS_FORK_PR: >-
+        ${{github.event_name == 'pull_request'
+        && github.event.pull_request.head.repo.full_name != github.repository}}
+      # Must match the Dependabot test in NO_PUBLISH in build-pre-release.
+      IS_DEPENDABOT: >-
+        ${{startsWith(github.ref, 'refs/heads/dependabot/')
+        || startsWith(github.head_ref, 'dependabot/')
+        || github.actor == 'dependabot[bot]'}}
+      # Must match SKIP_BUILD in build-pre-release.
+      SKIP_BUILD: >-
+        ${{github.event_name == 'pull_request'
+        && github.event.action != 'ready_for_review'
+        && github.event.pull_request.head.repo.full_name == github.repository}}
       # Nuget caching
       USE_NUGET_CACHE: "${{vars.USE_NUGET_CACHE}}"
       NUGET_BAGET_CACHE: ""
@@ -79,6 +96,7 @@ jobs:
 
     steps:
       - name: "Check Required Secrets"
+        if: env.IS_FORK_PR == 'false' && env.IS_DEPENDABOT == 'false' && env.SKIP_BUILD == 'false'
         shell: bash
         run: |
           if [ -z "$SOURCE_PUSH_TOKEN" ]; then
@@ -89,11 +107,14 @@ jobs:
           SOURCE_PUSH_TOKEN: "${{secrets.SOURCE_PUSH_TOKEN}}"
 
       - name: "Initialise Workspace"
-        if: runner.environment == 'self-hosted'
+        if: >-
+          runner.environment == 'self-hosted'
+          && env.IS_FORK_PR == 'false' && env.IS_DEPENDABOT == 'false' && env.SKIP_BUILD == 'false'
         shell: bash
         run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
 
       - name: "Set Active Environment"
+        if: env.IS_FORK_PR == 'false' && env.IS_DEPENDABOT == 'false' && env.SKIP_BUILD == 'false'
         shell: bash
         run: |
           {
@@ -105,6 +126,7 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: "Checkout Source"
+        if: env.IS_FORK_PR == 'false' && env.IS_DEPENDABOT == 'false' && env.SKIP_BUILD == 'false'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: "${{github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.ref}}"
@@ -113,6 +135,7 @@ jobs:
           fetch-tags: true
 
       - name: "Setup Build Cache"
+        if: env.IS_FORK_PR == 'false' && env.IS_DEPENDABOT == 'false' && env.SKIP_BUILD == 'false'
         uses: ./.github/actions/setup-build-cache
         with:
           use-nuget-cache: "${{vars.USE_NUGET_CACHE}}"
@@ -122,6 +145,7 @@ jobs:
           npm-cache: "${{vars.NPM_CACHE}}"
 
       - name: "Install Build tools"
+        if: env.IS_FORK_PR == 'false' && env.IS_DEPENDABOT == 'false' && env.SKIP_BUILD == 'false'
         uses: ./.github/actions/build-tools
         with:
           github-token: "${{secrets.SOURCE_PUSH_TOKEN}}"
@@ -134,16 +158,41 @@ jobs:
           dotnet-tool-funfair-buildversion-version: "${{vars.DOTNET_TOOL_FUNFAIR_BUILDVERSION_VERSION}}"
 
       - name: "Get Unique Build Number"
+        if: env.IS_FORK_PR == 'false' && env.IS_DEPENDABOT == 'false' && env.SKIP_BUILD == 'false'
         uses: ./.github/actions/build-version
         with:
           github-token: "${{secrets.SOURCE_PUSH_TOKEN}}"
           allocation-timeout-seconds: "${{vars.BUILD_NUMBER_ALLOCATION_TIMEOUT_SECONDS || '900'}}"
 
-      - name: "Export Build Number"
+      # The only step that sets the job output. A fork pull request (including one from a
+      # dependabot/ branch) and an in-repo pull request run that does not build take the pull
+      # request version, a Dependabot build takes the Dependabot version, and a trusted run takes
+      # the allocated number, which the build-version action exports as BUILD_VERSION. A run whose
+      # flags evaluate to anything else allocated nothing, so the version is empty and this fails.
+      - name: "Export Build Version"
         id: build-version
-        shell: bash
-        run: |
-          echo "build-version=$BUILD_VERSION" >> "$GITHUB_OUTPUT"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          DEFINED_BUILD_VERSION: >-
+            ${{(env.IS_FORK_PR == 'true' || env.SKIP_BUILD == 'true')
+            && format('0.0.0-pr{0}.{1}', github.event.pull_request.number, github.run_number)
+            || env.IS_DEPENDABOT == 'true'
+            && format('0.0.0-dependabot.{0}', github.run_number)
+            || env.BUILD_VERSION}}
+        with:
+          script: |
+            const buildVersion = process.env.DEFINED_BUILD_VERSION ?? '';
+            if (buildVersion === '') {
+              core.setFailed('❌ No build version was defined');
+              return;
+            }
+            if (/[\r\n]/.test(buildVersion)) {
+              core.setFailed('❌ The build version must not contain newlines');
+              return;
+            }
+            core.info(`✅ Build version: \u001b[38;5;6m${buildVersion}`);
+            core.notice(`Build version: ${buildVersion}`);
+            core.setOutput('build-version', buildVersion);
 
   # @@required: merge
   build-pre-release:
@@ -162,34 +211,30 @@ jobs:
       || 'build-pre-release (built by push)')
       || 'build-pre-release'}}
 
-    needs: [allocate-build-number]
+    needs: [define-build-version]
 
-    # Allocation is skipped only for runs that cannot or need not allocate: fork pull requests
-    # and Dependabot builds (which build with a local version) and in-repo runs that do not build.
-    # A failed or cancelled allocation still runs the job, so that it fails the required check
-    # instead of skipping it. This relies on cancelled() being true only for a cancelled workflow
-    # run, not for a cancelled allocation job alone, which GitHub implies but does not document.
+    # define-build-version runs for every event, so it is never skipped. A failed or cancelled
+    # define-build-version still runs this job, so that it fails the required check instead of
+    # skipping it. This relies on cancelled() being true only for a cancelled workflow run, not for
+    # a cancelled define-build-version job alone, which GitHub implies but does not document.
     if: "${{!cancelled()}}"
 
-    # A run that allocated a build number, or a Dependabot build that would have allocated one
-    # (it passes the allocation job's event and fork test), builds on the configured runner, where
-    # the internal restore feeds it keeps are reachable. Every other run (a fork pull request,
-    # including one from a dependabot/ branch, an in-repo run that does not build, or a failed or
-    # cancelled allocation) uses ubuntu-latest, so the event and fork test here must match the
-    # allocation job's if:.
+    # A run that passes the event and fork test (a push, or an in-repo pull request marked ready
+    # for review, including a Dependabot build) builds on the configured runner, where the internal
+    # restore feeds it keeps are reachable, once define-build-version has succeeded. Every other
+    # run (a fork pull request, including one from a dependabot/ branch, an in-repo run that does
+    # not build, or a failed or cancelled define-build-version) uses ubuntu-latest, so the event and
+    # fork test here must match the one in define-build-version's runs-on.
     # Keeping a fork pull request on ubuntu-latest is best effort, not an enforced boundary: a
     # pull_request run uses the workflow files from the pull request's merge ref, so a fork can
     # edit it. The enforced controls are the repository or organisation settings that require
     # approval for fork pull request workflows and that stop self-hosted runner groups being used
     # by public repositories or fork pull requests.
     runs-on: >-
-      ${{(needs.allocate-build-number.result == 'success'
-      || ((github.event_name != 'pull_request'
+      ${{needs.define-build-version.result == 'success'
+      && (github.event_name != 'pull_request'
       || (github.event.action == 'ready_for_review'
       && github.event.pull_request.head.repo.full_name == github.repository))
-      && (startsWith(github.ref, 'refs/heads/dependabot/')
-      || startsWith(github.head_ref, 'dependabot/')
-      || github.actor == 'dependabot[bot]')))
       && (startsWith(vars.PRE_RELEASE_BUILD_ENVIRONMENT, '[')
       && fromJSON(vars.PRE_RELEASE_BUILD_ENVIRONMENT)
       || vars.PRE_RELEASE_BUILD_ENVIRONMENT
@@ -197,15 +242,11 @@ jobs:
       || 'ubuntu-latest'}}
 
     env:
-      ALLOCATION_RESULT: "${{needs.allocate-build-number.result}}"
+      DEFINE_BUILD_VERSION_RESULT: "${{needs.define-build-version.result}}"
+      # Must match IS_FORK_PR in define-build-version.
       IS_FORK_PR: >-
         ${{github.event_name == 'pull_request'
         && github.event.pull_request.head.repo.full_name != github.repository}}
-      # Must match the Dependabot test in the allocation job's if:.
-      IS_DEPENDABOT: >-
-        ${{startsWith(github.ref, 'refs/heads/dependabot/')
-        || startsWith(github.head_ref, 'dependabot/')
-        || github.actor == 'dependabot[bot]'}}
       # Fork pull requests and Dependabot builds never publish or deploy and are never passed a
       # publish, deploy or push secret. Only fork pull requests also lose the internal restore
       # feeds: those stay gated on IS_FORK_PR alone, because a fork can name its branch dependabot/.
@@ -215,6 +256,7 @@ jobs:
         || startsWith(github.ref, 'refs/heads/dependabot/')
         || startsWith(github.head_ref, 'dependabot/')
         || github.actor == 'dependabot[bot]'}}
+      # Must match SKIP_BUILD in define-build-version.
       SKIP_BUILD: >-
         ${{github.event_name == 'pull_request'
         && github.event.action != 'ready_for_review'
@@ -233,14 +275,16 @@ jobs:
       RELEASE_BAGET_CACHE: ""
 
     steps:
-      # Failing here, rather than skipping the job, stops a run with no build number satisfying
+      # Failing here, rather than skipping the job, stops a run with no build version satisfying
       # the required build-pre-release check. No later step has a status check function in its
       # if:, so none of them runs after this one fails.
-      - name: "Check Build Number Allocated"
-        if: env.ALLOCATION_RESULT == 'failure' || env.ALLOCATION_RESULT == 'cancelled'
+      - name: "Check Build Version Defined"
+        if: >-
+          env.DEFINE_BUILD_VERSION_RESULT != 'success'
+          || needs.define-build-version.outputs.build-version == ''
         shell: bash
         run: |
-          echo "::error::❌ Not building: allocate-build-number finished with result '$ALLOCATION_RESULT', so there is no build number."
+          echo "::error::❌ Not building: define-build-version finished with result '$DEFINE_BUILD_VERSION_RESULT' and no build version."
           exit 1
 
       - name: "Built by Push"
@@ -319,12 +363,7 @@ jobs:
         with:
           production-build: "false"
           publish: "${{env.NO_PUBLISH != 'true'}}"
-          build-version: >-
-            ${{env.IS_FORK_PR == 'true'
-            && format('0.0.0-pr{0}.{1}', github.event.pull_request.number, github.run_number)
-            || env.IS_DEPENDABOT == 'true'
-            && format('0.0.0-dependabot.{0}', github.run_number)
-            || needs.allocate-build-number.outputs.build-version}}
+          build-version: "${{needs.define-build-version.outputs.build-version}}"
           npm-content-package-wallet-password: "${{env.NO_PUBLISH != 'true' && secrets.CONTENT_PACKAGE_WALLET_PASSWORD || ''}}"
           npm-package-store-signing-wallet: "${{env.NO_PUBLISH != 'true' && secrets.PACKAGE_STORE_SIGNING_WALLET || ''}}"
           npm-package-store-signing-wallet-password: "${{env.NO_PUBLISH != 'true' && secrets.PACKAGE_STORE_SIGNING_WALLET_PASSWORD || ''}}"
