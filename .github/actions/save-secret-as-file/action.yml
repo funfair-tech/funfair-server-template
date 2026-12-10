@@ -19,8 +19,6 @@ runs:
       shell: bash
       run: |
         echo "file=$RUNNER_TEMP/$(openssl rand -base64 40 | tr '/+' '_-' | tr -d '=').tmp" >> "${GITHUB_OUTPUT}"
-      env:
-        RUNNER_TEMP: "${{runner.temp}}"
 
     - name: "Write secret to file"
       id: write-file
