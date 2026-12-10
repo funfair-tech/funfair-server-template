@@ -61,14 +61,14 @@ runs:
           # the action's own annotations come after the closing marker.
           STOP_TOKEN=$(head -c 32 /dev/urandom | base64 -w0 | tr -dc 'A-Za-z0-9')
           echo "::stop-commands::$STOP_TOKEN"
-          timeout 10m dotnet tool run --allow-roll-forward "$TOOL_NAME" "${TOOL_ARGS[@]}" || EXIT_CODE=$?
+          timeout "${TOOL_TIMEOUT_MINUTES}m" dotnet tool run --allow-roll-forward "$TOOL_NAME" "${TOOL_ARGS[@]}" || EXIT_CODE=$?
           # Leading newline so the closing marker starts its own line even if the output lacks a final newline.
           printf '\n::%s::\n' "$STOP_TOKEN"
         else
-          timeout 10m dotnet tool run --allow-roll-forward "$TOOL_NAME" "${TOOL_ARGS[@]}" || EXIT_CODE=$?
+          timeout "${TOOL_TIMEOUT_MINUTES}m" dotnet tool run --allow-roll-forward "$TOOL_NAME" "${TOOL_ARGS[@]}" || EXIT_CODE=$?
         fi
         if [ "$EXIT_CODE" -eq 124 ]; then
-          echo "::error::❌ ${TOOL_NAME//[$'\r\n']/ } timed out after 10 minutes"
+          echo "::error::❌ ${TOOL_NAME//[$'\r\n']/ } timed out after $TOOL_TIMEOUT_MINUTES minutes"
         fi
         exit "$EXIT_CODE"
       env:
@@ -77,3 +77,4 @@ runs:
         TOOL_ARGUMENTS: "${{inputs.tool-arguments}}"
         SINGLE_ARGUMENT: "${{inputs.single-argument}}"
         UNTRUSTED_OUTPUT: "${{inputs.untrusted-output}}"
+        TOOL_TIMEOUT_MINUTES: "10"

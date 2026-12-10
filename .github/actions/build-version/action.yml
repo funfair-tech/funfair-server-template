@@ -42,7 +42,7 @@ runs:
           core.setSecret(token);
 
           const limitSeconds = Number(timeoutSeconds);
-          // Matches the 'timeout 10m' that dotnet-tool-run applies to a single tool run; keep the two in step.
+          // Matches TOOL_TIMEOUT_MINUTES (10 minutes) in dotnet-tool-run's tool step; keep the two in step.
           const maxAttemptSeconds = 600;
           const started = Date.now();
           const elapsedSeconds = () => Math.floor((Date.now() - started) / 1000);

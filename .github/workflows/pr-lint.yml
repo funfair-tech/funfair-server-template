@@ -28,6 +28,8 @@ env:
   IS_FORK_PR: >-
     ${{github.event_name == 'pull_request'
     && github.event.pull_request.head.repo.full_name != github.repository}}
+  # Shared by the changelog-template-unreleased-is-empty and changelog-has-no-placeholders jobs.
+  CHANGELOG_TOOL_TIMEOUT: "10m"
 
 jobs:
   repo-info:
@@ -292,7 +294,8 @@ jobs:
             echo "::$token::"
           }
 
-          output=$(timeout 10m dotnet tool run --allow-roll-forward changelog --changelog "$CHANGELOG_FILE" --un-released 2>"$CHANGELOG_STDERR_FILE") || {
+          output=$(timeout "$CHANGELOG_TOOL_TIMEOUT" dotnet tool run --allow-roll-forward changelog \
+            --changelog "$CHANGELOG_FILE" --un-released 2>"$CHANGELOG_STDERR_FILE") || {
             print_untrusted "$output"$'\n'"$(cat "$CHANGELOG_STDERR_FILE")"
             echo "::error::❌ Changelog tool failed to read the [Unreleased] section"
             exit 1
@@ -371,7 +374,8 @@ jobs:
             echo "::$token::"
           }
 
-          output=$(timeout 10m dotnet tool run --allow-roll-forward changelog --changelog "$CHANGELOG_FILE" --un-released 2>"$CHANGELOG_STDERR_FILE") || {
+          output=$(timeout "$CHANGELOG_TOOL_TIMEOUT" dotnet tool run --allow-roll-forward changelog \
+            --changelog "$CHANGELOG_FILE" --un-released 2>"$CHANGELOG_STDERR_FILE") || {
             print_untrusted "$output"$'\n'"$(cat "$CHANGELOG_STDERR_FILE")"
             echo "::error::❌ Changelog tool failed to read the [Unreleased] section"
             exit 1
