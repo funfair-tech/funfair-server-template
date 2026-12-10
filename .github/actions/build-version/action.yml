@@ -80,8 +80,22 @@ runs:
               return;
             }
 
+            // The tool creates the build-number tag before it detects and publishes the version, so a run that
+            // published BUILD_VERSION and still failed (e.g. version detection logged an error) has already taken a
+            // number; retrying would take another each time, so fail without retrying. Matches the tool's plain
+            // NAME=value line and the NAME<<delimiter form. An exception after the tag but before publishing is
+            // still retried and can skip a number: a known, accepted gap until the tool fixes it
+            // (https://github.com/funfair-tech/funfair-build-version/issues/437).
+            const appendedEnv = fs.readFileSync(process.env.GITHUB_ENV).subarray(envSize).toString('utf8');
+            const publishedVersion = /^BUILD_VERSION(=|<<)/m.test(appendedEnv);
             fs.truncateSync(process.env.GITHUB_ENV, envSize);
             fs.truncateSync(process.env.GITHUB_OUTPUT, outputSize);
+            if (publishedVersion) {
+              core.setFailed(
+                `❌ Attempt ${attempt} failed with exit code ${exitCode} after taking a build number (BUILD_VERSION was published); not retrying`);
+              return;
+            }
+
             const delaySeconds = Math.floor(Math.random() * 9) + 2;
             if (elapsed + delaySeconds >= limitSeconds) {
               core.setFailed(`❌ Could not allocate a build number: ${attempt} attempts failed in ${elapsed}s (limit ${limitSeconds}s)`);
