@@ -20,9 +20,8 @@ runs:
       run: |
         VERSION="${TOOL_VERSION#"${TOOL_VERSION%%[![:space:]]*}"}"
         VERSION="${VERSION%"${VERSION##*[![:space:]]}"}"
-        VERSION_LOWER="$(printf '%s' "$VERSION" | tr '[:upper:]' '[:lower:]')"
         VERSION_ARGS=()
-        if [ -n "$VERSION" ] && [ "$VERSION_LOWER" != 'latest' ]; then
+        if [ -n "$VERSION" ] && [ "${VERSION,,}" != 'latest' ]; then
           VERSION_ARGS=(--version "$VERSION")
         fi
         attempts=5
