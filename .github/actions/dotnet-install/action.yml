@@ -323,7 +323,8 @@ runs:
           const comparePre = (a, b) => {
             const left = a.split('.');
             const right = b.split('.');
-            for (let i = 0; i < Math.max(left.length, right.length); i++) {
+            const length = Math.max(left.length, right.length);
+            for (let i = 0; i < length; i++) {
               if (left[i] === undefined) {
                 return -1;
               }
