@@ -171,7 +171,7 @@ A missing or empty variable, or the value `latest`, installs the latest stable r
 
 <!-- Sort order: alphabetical by variable name, ascending, case-insensitive -->
 
-- `DOTNET_TOOL_CREDFETO_CHANGELOG_CMD_VERSION`: `Credfeto.Changelog.Cmd`.
+- `DOTNET_TOOL_CREDFETO_CHANGELOG_CMD_VERSION`: `Credfeto.ChangeLog.Cmd`.
 - `DOTNET_TOOL_CREDFETO_DOTNET_CODE_ANALYSIS_OVERRIDES_CMD_VERSION`: `Credfeto.DotNet.Code.Analysis.Overrides.Cmd`.
 - `DOTNET_TOOL_FUNFAIR_BUILDCHECK_VERSION`: `FunFair.BuildCheck`.
 - `DOTNET_TOOL_FUNFAIR_BUILDVERSION_VERSION`: `FunFair.BuildVersion`.
