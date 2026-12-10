@@ -163,6 +163,20 @@ No workflow uses the `pull_request_target` trigger, because GitHub's default Act
 repositories. The `no-privileged-pull-request-trigger` job in `pr-lint.yml` fails a pull request that adds it to any
 file under `.github/workflows/`.
 
+## Build number allocation
+
+The `allocate-build-number` job in `build-and-publish-pre-release.yml` and `build-and-publish-release.yml` takes the next
+build number by creating a tag. When several builds start at once (for example when a burst of Dependabot pull requests merges),
+only one of them can create each tag, so every other build waits a random 2 to 10 seconds and tries again until it gets
+a number or a time limit passes. There is no concurrency group and no fixed number of attempts, because either could
+fail builds when more of them start together.
+
+- `BUILD_NUMBER_ALLOCATION_TIMEOUT_MINUTES`: how many minutes a build keeps retrying before it fails. A positive whole
+  number; defaults to `15` when unset. Any other value fails the job: a non-numeric one before it starts, and zero or a
+  negative or fractional one at the allocation step.
+- The job's own time limit is 60 minutes for a value up to 45, and 360 minutes (the most a GitHub-hosted runner allows)
+  for anything larger, so values above 345 are cut short by the job time limit.
+
 ## Changelog
 
 View [changelog](CHANGELOG.md)

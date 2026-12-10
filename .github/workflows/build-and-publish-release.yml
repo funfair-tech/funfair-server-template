@@ -31,9 +31,13 @@ jobs:
       || vars.RELEASE_BUILD_ENVIRONMENT
       || 'ubuntu-latest'}}
 
-    concurrency:
-      group: "${{github.repository}}-build-number-${{github.ref}}"
-      cancel-in-progress: false
+    # No concurrency group: the number of builds allocating at once is unbounded, and a group cancels every
+    # pending job beyond one. Creating the tag ref is atomic, so the build-version action retries lost races
+    # until its time limit instead; do not reintroduce a concurrency group here.
+    # Expressions have no arithmetic, so the job limit steps up to stay above the allocation limit plus time for
+    # checkout and tool installation.
+    timeout-minutes: >-
+      ${{fromJSON(vars.BUILD_NUMBER_ALLOCATION_TIMEOUT_MINUTES || '15') <= 45 && 60 || 360}}
 
     outputs:
       build-version: "${{steps.build-version.outputs.build-version}}"
@@ -103,6 +107,7 @@ jobs:
         uses: ./.github/actions/build-version
         with:
           github-token: "${{secrets.SOURCE_PUSH_TOKEN}}"
+          allocation-timeout-minutes: "${{vars.BUILD_NUMBER_ALLOCATION_TIMEOUT_MINUTES || '15'}}"
 
       - name: "Export Build Number"
         id: build-version

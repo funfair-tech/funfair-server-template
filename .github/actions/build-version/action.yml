@@ -7,20 +7,65 @@ inputs:
   github-token:
     description: "Github Token"
     required: true
+  allocation-timeout-minutes:
+    description: >-
+      How long, in whole minutes, to keep retrying build number allocation before failing.
+      Must be a positive integer.
+    required: false
+    default: "15"
 
 runs:
   using: "composite"
   steps:
+    # The number of builds allocating at once is unbounded (a burst of Dependabot merges can start dozens together), so a
+    # concurrency group, which cancels pending jobs beyond one, or a fixed attempt count can always be exceeded.
+    # Creating the tag ref is atomic, so the tag itself is the lock: every lost race means another build took a
+    # number and progressed. Retry until the time limit instead, and do not reintroduce a concurrency group or a
+    # fixed attempt cap. The tool is run directly rather than through dotnet-tool-run because a uses: step cannot
+    # be looped; each run re-reads the latest tag, so it starts fresh.
     - name: "Define Build Version"
-      uses: ./.github/actions/dotnet-tool-run
-      with:
-        working-directory: "${{github.workspace}}"
-        tool-name: "buildversion"
-        tool-arguments: |
-          --GithubToken
-          ${{inputs.github-token}}
-          --TagPrefix
-          github
+      shell: bash
+      working-directory: "${{github.workspace}}"
+      run: |
+        if ! [[ "$ALLOCATION_TIMEOUT_MINUTES" =~ ^[1-9][0-9]*$ ]]; then
+          echo "::error::❌ allocation-timeout-minutes must be a positive integer"
+          exit 1
+        fi
+        LIMIT_SECONDS=$((ALLOCATION_TIMEOUT_MINUTES * 60))
+        STARTED=$SECONDS
+        ATTEMPT=0
+        while true; do
+          ATTEMPT=$((ATTEMPT + 1))
+          # A failed run may have written part of its result before failing; trimming both files back to their
+          # size before the attempt stops that reaching later steps alongside a later attempt's result.
+          ENV_SIZE=$(stat -c %s "$GITHUB_ENV")
+          OUTPUT_SIZE=$(stat -c %s "$GITHUB_OUTPUT")
+          REMAINING_SECONDS=$((LIMIT_SECONDS - (SECONDS - STARTED)))
+          # timeout treats 0s as no limit, so an attempt always gets at least a second.
+          ATTEMPT_TIMEOUT_SECONDS=$((REMAINING_SECONDS < 1 ? 1 : REMAINING_SECONDS < 600 ? REMAINING_SECONDS : 600))
+          EXIT_CODE=0
+          timeout "${ATTEMPT_TIMEOUT_SECONDS}s" dotnet tool run --allow-roll-forward buildversion \
+            --GithubToken "$BUILD_VERSION_GITHUB_TOKEN" \
+            --TagPrefix github || EXIT_CODE=$?
+          ELAPSED_SECONDS=$((SECONDS - STARTED))
+          if [ "$EXIT_CODE" -eq 0 ]; then
+            echo "✅ Build number allocated on attempt $ATTEMPT after ${ELAPSED_SECONDS}s"
+            exit 0
+          fi
+          truncate -s "$ENV_SIZE" "$GITHUB_ENV"
+          truncate -s "$OUTPUT_SIZE" "$GITHUB_OUTPUT"
+          DELAY_SECONDS=$((RANDOM % 9 + 2))
+          if [ $((ELAPSED_SECONDS + DELAY_SECONDS)) -ge "$LIMIT_SECONDS" ]; then
+            echo "::error::❌ Could not allocate a build number: $ATTEMPT attempts failed in ${ELAPSED_SECONDS}s (limit ${ALLOCATION_TIMEOUT_MINUTES} minutes)"
+            exit 1
+          fi
+          echo "⚠️ Attempt $ATTEMPT failed with exit code $EXIT_CODE after ${ELAPSED_SECONDS}s; retrying in ${DELAY_SECONDS}s"
+          sleep "$DELAY_SECONDS"
+        done
+      env:
+        TMP: "${{runner.temp}}"
+        BUILD_VERSION_GITHUB_TOKEN: "${{inputs.github-token}}"
+        ALLOCATION_TIMEOUT_MINUTES: "${{inputs.allocation-timeout-minutes}}"
 
     - name: "Log build version"
       shell: bash
