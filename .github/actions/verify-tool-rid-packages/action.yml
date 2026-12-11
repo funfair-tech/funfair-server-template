@@ -18,7 +18,8 @@ outputs:
   rid-packages:
     description: >-
       Absolute paths of the packages a pointer package names as its RID packages, sorted, one per line;
-      push these before other-packages so a pointer never reaches a feed before its RID packages
+      push these before other-packages so a feed accepts them before the pointer (nuget.org indexes packages
+      asynchronously, so this does not guarantee the order in which they become installable)
     value: "${{steps.verify.outputs.rid-packages}}"
   other-packages:
     description: "Absolute paths of every other package (pointers, libraries and plain tools), sorted, one per line"
