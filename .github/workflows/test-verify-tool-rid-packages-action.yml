@@ -256,6 +256,11 @@ jobs:
                 ],
               },
               {
+                // Stands in for a package the reader cannot parse, such as a ZIP64 library
+                name: 'unreadable-library',
+                packages: [{ fileName: `MyLib.${VERSION}.nupkg`, content: Buffer.from('not a zip archive', 'utf8') }],
+              },
+              {
                 name: 'wrong-version',
                 packages: [
                   pointer(COMPRESSION_DEFLATED),
@@ -354,6 +359,12 @@ jobs:
         with:
           package-directory: "${{runner.temp}}/rid-fixtures/tfm-pointer-all-present"
 
+      - name: "Unreadable library package is warned about and kept in other-packages"
+        id: unreadable-library
+        uses: ./.github/actions/verify-tool-rid-packages
+        with:
+          package-directory: "${{runner.temp}}/rid-fixtures/unreadable-library"
+
       - name: "Real tool with all RID packages present passes"
         id: real-all-present
         uses: ./.github/actions/verify-tool-rid-packages
@@ -385,6 +396,9 @@ jobs:
           TFM_POINTER_ALL_PRESENT_OUTCOME: "${{steps.tfm-pointer-all-present.outcome}}"
           TFM_POINTER_ALL_PRESENT_POINTERS: "${{steps.tfm-pointer-all-present.outputs.pointers-checked}}"
           TFM_POINTER_ALL_PRESENT_FOUND: "${{steps.tfm-pointer-all-present.outputs.rid-packages-found}}"
+          UNREADABLE_LIBRARY_OUTCOME: "${{steps.unreadable-library.outcome}}"
+          UNREADABLE_LIBRARY_POINTERS: "${{steps.unreadable-library.outputs.pointers-checked}}"
+          UNREADABLE_LIBRARY_OTHER_PACKAGES: "${{steps.unreadable-library.outputs.other-packages}}"
           REAL_ALL_PRESENT_OUTCOME: "${{steps.real-all-present.outcome}}"
           REAL_ALL_PRESENT_POINTERS: "${{steps.real-all-present.outputs.pointers-checked}}"
           REAL_ALL_PRESENT_FOUND: "${{steps.real-all-present.outputs.rid-packages-found}}"
@@ -435,6 +449,13 @@ jobs:
                 name: 'tfm-pointer-all-present RID packages found',
                 actual: env.TFM_POINTER_ALL_PRESENT_FOUND,
                 expected: '2',
+              },
+              { name: 'unreadable-library outcome', actual: env.UNREADABLE_LIBRARY_OUTCOME, expected: 'success' },
+              { name: 'unreadable-library pointers checked', actual: env.UNREADABLE_LIBRARY_POINTERS, expected: '0' },
+              {
+                name: 'unreadable-library other-packages',
+                actual: env.UNREADABLE_LIBRARY_OTHER_PACKAGES,
+                expected: fixturePath('unreadable-library', 'MyLib.1.2.3.nupkg'),
               },
               { name: 'real-all-present outcome', actual: env.REAL_ALL_PRESENT_OUTCOME, expected: 'success' },
               { name: 'real-all-present pointers checked', actual: env.REAL_ALL_PRESENT_POINTERS, expected: '1' },
