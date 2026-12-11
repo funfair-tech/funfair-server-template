@@ -26,7 +26,9 @@ runs:
               return;
             }
 
-            core.setFailed(`❌ git grep failed (exit ${error.status}): ${error.stderr || error.message}`);
+            // A kill leaves error.status null, so the signal is reported instead
+            const outcome = error.signal ? `signal ${error.signal}` : `exit ${error.status}`;
+            core.setFailed(`❌ git grep failed (${outcome}): ${error.stderr || error.message}`);
             return;
           }
 
