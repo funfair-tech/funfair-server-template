@@ -15,9 +15,6 @@ outputs:
   rid-packages-found:
     description: "Number of RID packages found for the pointer packages checked"
     value: "${{steps.verify.outputs.rid-packages-found}}"
-  rid-packages-missing:
-    description: "Number of RID packages missing for the pointer packages checked"
-    value: "${{steps.verify.outputs.rid-packages-missing}}"
   rid-packages:
     description: >-
       Absolute paths of the packages a pointer package names as its RID packages, sorted, one per line;
@@ -197,7 +194,6 @@ runs:
 
           core.setOutput('pointers-checked', pointersChecked);
           core.setOutput('rid-packages-found', runtimeIdentifierPackagesFound);
-          core.setOutput('rid-packages-missing', missing.length);
 
           const isRuntimeIdentifierPackage = (name) => runtimeIdentifierPackageNames.has(name.toLowerCase());
           const toPathList = (names) => names.map((name) => path.join(packageDirectory, name)).join('\n');
