@@ -166,7 +166,6 @@ runs:
           const missing = [];
           const runtimeIdentifierPackageNames = new Set();
           let pointersChecked = 0;
-          let runtimeIdentifierPackagesFound = 0;
 
           for (const packageFile of packageFiles) {
             let pointer;
@@ -184,7 +183,6 @@ runs:
             for (const { runtimeIdentifier, id } of pointer.runtimeIdentifierPackages) {
               const expected = `${id}.${pointer.version}.nupkg`;
               if (availablePackages.has(expected.toLowerCase())) {
-                runtimeIdentifierPackagesFound++;
                 runtimeIdentifierPackageNames.add(expected.toLowerCase());
               } else {
                 missing.push(`${packageFile}: RID '${runtimeIdentifier}' expects ${expected}`);
@@ -193,7 +191,7 @@ runs:
           }
 
           core.setOutput('pointers-checked', pointersChecked);
-          core.setOutput('rid-packages-found', runtimeIdentifierPackagesFound);
+          core.setOutput('rid-packages-found', runtimeIdentifierPackageNames.size);
 
           const isRuntimeIdentifierPackage = (name) => runtimeIdentifierPackageNames.has(name.toLowerCase());
           const toPathList = (names) => names.map((name) => path.join(packageDirectory, name)).join('\n');
@@ -210,4 +208,4 @@ runs:
             return;
           }
 
-          core.info(`✅ Checked ${pointersChecked} tool pointer package(s); found all ${runtimeIdentifierPackagesFound} RID package(s)`);
+          core.info(`✅ Checked ${pointersChecked} tool pointer package(s); found all ${runtimeIdentifierPackageNames.size} RID package(s)`);
