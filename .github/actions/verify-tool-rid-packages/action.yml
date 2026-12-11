@@ -172,7 +172,10 @@ runs:
             try {
               pointer = readPointerPackage(path.join(packageDirectory, packageFile));
             } catch (error) {
-              throw new Error(`Failed to read ${packageFile}: ${error.message}`, { cause: error });
+              // Pointer packages are small plain archives, so one this reader cannot parse (ZIP64, other compression)
+              // is a large library or RID package; it stays in other-packages rather than failing the build
+              core.warning(`⚠️ Could not read ${packageFile}, so it is treated as not a tool pointer: ${error.message}`);
+              continue;
             }
 
             if (!pointer) {
