@@ -148,7 +148,9 @@ runs:
               '--tags', `App=${stack}`, `Version=${process.env.BUILD_VERSION}`,
             ], { stdio: 'inherit' });
           } catch (error) {
-            core.setFailed(`❌ AWS Cloudformation deploy failed with exit code ${error.status}`);
+            // A kill leaves error.status null, so the signal is reported instead
+            const outcome = error.signal ? `was stopped by signal ${error.signal}` : `failed with exit code ${error.status}`;
+            core.setFailed(`❌ AWS Cloudformation deploy ${outcome}`);
             return;
           }
 
