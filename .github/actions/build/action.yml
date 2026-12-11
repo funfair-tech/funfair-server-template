@@ -246,7 +246,7 @@ runs:
         BUILD_VERSION_INPUT: "${{inputs.build-version}}"
       with:
         script: |
-          const buildVersion = process.env.BUILD_VERSION_INPUT ?? '';
+          const buildVersion = process.env.BUILD_VERSION_INPUT;
           if (buildVersion === '') {
             core.setFailed('❌ build-version must be supplied');
           } else if (/[\r\n]/.test(buildVersion)) {
