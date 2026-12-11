@@ -95,8 +95,10 @@ jobs:
       RELEASE_BAGET_CACHE: ""
 
     steps:
+      # Every later step in this job that uses a secret or allocates reuses this condition through the *trusted-run
+      # alias, so the trust test is written once. "Initialise Workspace" spells it out because it adds a runner test.
       - name: "Check Required Secrets"
-        if: env.IS_FORK_PR == 'false' && env.IS_DEPENDABOT == 'false' && env.SKIP_BUILD == 'false'
+        if: &trusted-run env.IS_FORK_PR == 'false' && env.IS_DEPENDABOT == 'false' && env.SKIP_BUILD == 'false'
         shell: bash
         run: |
           if [ -z "$SOURCE_PUSH_TOKEN" ]; then
@@ -114,7 +116,7 @@ jobs:
         run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
 
       - name: "Set Active Environment"
-        if: env.IS_FORK_PR == 'false' && env.IS_DEPENDABOT == 'false' && env.SKIP_BUILD == 'false'
+        if: *trusted-run
         shell: bash
         run: |
           {
@@ -126,7 +128,7 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: "Checkout Source"
-        if: env.IS_FORK_PR == 'false' && env.IS_DEPENDABOT == 'false' && env.SKIP_BUILD == 'false'
+        if: *trusted-run
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: "${{github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.ref}}"
@@ -135,7 +137,7 @@ jobs:
           fetch-tags: true
 
       - name: "Setup Build Cache"
-        if: env.IS_FORK_PR == 'false' && env.IS_DEPENDABOT == 'false' && env.SKIP_BUILD == 'false'
+        if: *trusted-run
         uses: ./.github/actions/setup-build-cache
         with:
           use-nuget-cache: "${{vars.USE_NUGET_CACHE}}"
@@ -145,7 +147,7 @@ jobs:
           npm-cache: "${{vars.NPM_CACHE}}"
 
       - name: "Install Build tools"
-        if: env.IS_FORK_PR == 'false' && env.IS_DEPENDABOT == 'false' && env.SKIP_BUILD == 'false'
+        if: *trusted-run
         uses: ./.github/actions/build-tools
         with:
           github-token: "${{secrets.SOURCE_PUSH_TOKEN}}"
@@ -158,7 +160,7 @@ jobs:
           dotnet-tool-funfair-buildversion-version: "${{vars.DOTNET_TOOL_FUNFAIR_BUILDVERSION_VERSION}}"
 
       - name: "Get Unique Build Number"
-        if: env.IS_FORK_PR == 'false' && env.IS_DEPENDABOT == 'false' && env.SKIP_BUILD == 'false'
+        if: *trusted-run
         uses: ./.github/actions/build-version
         with:
           github-token: "${{secrets.SOURCE_PUSH_TOKEN}}"
