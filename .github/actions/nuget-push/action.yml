@@ -68,7 +68,9 @@ runs:
         script: |
           const { execFileSync } = require('node:child_process');
 
-          const TIMEOUT_EXIT_CODE = 124;
+          // One limit for the whole push, as the single dotnet nuget push call has
+          const TIMEOUT_MINUTES = 10;
+          const deadline = Date.now() + TIMEOUT_MINUTES * 60 * 1000;
           const toList = (text) => (text || '').split('\n').map((line) => line.trim()).filter((line) => line !== '');
 
           // Sort order: push order
@@ -76,20 +78,32 @@ runs:
 
           // dotnet nuget push takes one path or glob per call, so each package is pushed on its own to keep the order
           for (const packagePath of packages) {
+            // execFileSync treats a timeout of 0 as no limit, so a spent budget must stop here
+            const remainingMs = deadline - Date.now();
+            if (remainingMs <= 0) {
+              core.setFailed(`❌ Pushing timed out after ${TIMEOUT_MINUTES} minutes, before ${packagePath}`);
+              return;
+            }
+
             core.info(`Pushing ${packagePath}`);
             // Sort order: command line order
             const commandArguments = [
-              '10m', 'dotnet', 'nuget', 'push', packagePath,
+              'nuget', 'push', packagePath,
               '--source', process.env.NUGET_FEED,
               '--api-key', process.env.NUGET_API_KEY,
               '--skip-duplicate',
             ];
             try {
-              execFileSync('timeout', commandArguments, { cwd: process.env.GITHUB_WORKSPACE, stdio: 'inherit' });
+              execFileSync('dotnet', commandArguments, {
+                cwd: process.env.GITHUB_WORKSPACE,
+                stdio: 'inherit',
+                timeout: remainingMs,
+              });
             } catch (error) {
               // The error message is not used: it repeats the command line, which holds the API key.
-              core.setFailed(error.status === TIMEOUT_EXIT_CODE
-                ? `❌ Pushing ${packagePath} timed out after 10 minutes`
+              // A timeout leaves error.status null, so error.code is checked first
+              core.setFailed(error.code === 'ETIMEDOUT'
+                ? `❌ Pushing ${packagePath} timed out: the whole push is limited to ${TIMEOUT_MINUTES} minutes`
                 : `❌ Pushing ${packagePath} failed with exit code ${error.status}`);
               return;
             }
