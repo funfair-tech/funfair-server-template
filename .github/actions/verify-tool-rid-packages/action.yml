@@ -1,0 +1,202 @@
+--- # Verify that every RID-specific dotnet tool pointer package has its RID packages alongside it
+# Maintain in repo: funfair-server-template
+name: "Verify tool RID packages"
+description: >-
+  Fails if a dotnet tool pointer package (one whose DotnetToolSettings.xml lists RuntimeIdentifierPackage entries)
+  is missing any of the RID-specific packages it points at, at the same version, in the package directory
+inputs:
+  package-directory:
+    description: "Directory holding the .nupkg files to check"
+    required: true
+outputs:
+  pointers-checked:
+    description: "Number of tool pointer packages checked"
+    value: "${{steps.verify.outputs.pointers-checked}}"
+  rid-packages-found:
+    description: "Number of RID packages found for the pointer packages checked"
+    value: "${{steps.verify.outputs.rid-packages-found}}"
+  rid-packages-missing:
+    description: "Number of RID packages missing for the pointer packages checked"
+    value: "${{steps.verify.outputs.rid-packages-missing}}"
+
+runs:
+  using: "composite"
+  steps:
+
+    - name: "Verify tool RID packages"
+      id: verify
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        PACKAGE_DIRECTORY: "${{inputs.package-directory}}"
+      with:
+        script: |
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const zlib = require('node:zlib');
+
+          const END_OF_CENTRAL_DIRECTORY_SIGNATURE = 0x06054b50;
+          const CENTRAL_DIRECTORY_SIGNATURE = 0x02014b50;
+          const LOCAL_FILE_HEADER_SIGNATURE = 0x04034b50;
+          const END_OF_CENTRAL_DIRECTORY_SIZE = 22;
+          const MAX_ZIP_COMMENT_SIZE = 0xffff;
+          const ZIP64_ENTRY_COUNT_MARKER = 0xffff;
+          const ZIP64_OFFSET_MARKER = 0xffffffff;
+          const COMPRESSION_STORED = 0;
+          const COMPRESSION_DEFLATED = 8;
+
+          const toolSettingsPattern = /^tools\/[^/]+\/any\/DotnetToolSettings\.xml$/i;
+          const nuspecPattern = /^[^/]+\.nuspec$/i;
+
+          function findEndOfCentralDirectory(buffer) {
+            // The record is followed by a comment of up to 64KB, so scan backwards for its signature
+            const lowest = Math.max(0, buffer.length - END_OF_CENTRAL_DIRECTORY_SIZE - MAX_ZIP_COMMENT_SIZE);
+            for (let offset = buffer.length - END_OF_CENTRAL_DIRECTORY_SIZE; offset >= lowest; offset--) {
+              if (buffer.readUInt32LE(offset) === END_OF_CENTRAL_DIRECTORY_SIGNATURE) {
+                return offset;
+              }
+            }
+
+            throw new Error('end of central directory record not found');
+          }
+
+          function readZipEntries(buffer) {
+            const endOfCentralDirectory = findEndOfCentralDirectory(buffer);
+            const entryCount = buffer.readUInt16LE(endOfCentralDirectory + 10);
+            let offset = buffer.readUInt32LE(endOfCentralDirectory + 16);
+
+            if (entryCount === ZIP64_ENTRY_COUNT_MARKER || offset === ZIP64_OFFSET_MARKER) {
+              throw new Error('ZIP64 archives are not supported');
+            }
+
+            const entries = [];
+            for (let index = 0; index < entryCount; index++) {
+              if (buffer.readUInt32LE(offset) !== CENTRAL_DIRECTORY_SIGNATURE) {
+                throw new Error(`invalid central directory entry at offset ${offset}`);
+              }
+
+              const nameLength = buffer.readUInt16LE(offset + 28);
+              const extraLength = buffer.readUInt16LE(offset + 30);
+              const commentLength = buffer.readUInt16LE(offset + 32);
+
+              entries.push({
+                name: buffer.toString('utf8', offset + 46, offset + 46 + nameLength),
+                method: buffer.readUInt16LE(offset + 10),
+                compressedSize: buffer.readUInt32LE(offset + 20),
+                localHeaderOffset: buffer.readUInt32LE(offset + 42),
+              });
+
+              offset += 46 + nameLength + extraLength + commentLength;
+            }
+
+            return entries;
+          }
+
+          function readEntryText(buffer, entry) {
+            const header = entry.localHeaderOffset;
+            if (buffer.readUInt32LE(header) !== LOCAL_FILE_HEADER_SIGNATURE) {
+              throw new Error(`invalid local file header for ${entry.name}`);
+            }
+
+            // Sizes come from the central directory because the local header holds zeros when a data descriptor is used
+            const dataStart = header + 30 + buffer.readUInt16LE(header + 26) + buffer.readUInt16LE(header + 28);
+            const data = buffer.subarray(dataStart, dataStart + entry.compressedSize);
+
+            if (entry.method === COMPRESSION_STORED) {
+              return data.toString('utf8');
+            }
+
+            if (entry.method === COMPRESSION_DEFLATED) {
+              return zlib.inflateRawSync(data).toString('utf8');
+            }
+
+            throw new Error(`unsupported compression method ${entry.method} for ${entry.name}`);
+          }
+
+          function readAttribute(element, name) {
+            const match = element.match(new RegExp(`\\s${name}\\s*=\\s*(["'])(.*?)\\1`));
+            return match ? match[2] : undefined;
+          }
+
+          function readRuntimeIdentifierPackages(toolSettings) {
+            const elements = toolSettings.match(/<RuntimeIdentifierPackage\b[^>]*>/g) ?? [];
+            return elements.map((element) => ({
+              runtimeIdentifier: readAttribute(element, 'RuntimeIdentifier'),
+              id: readAttribute(element, 'Id'),
+            }));
+          }
+
+          function readPointerPackage(file) {
+            const buffer = fs.readFileSync(file);
+            const entries = readZipEntries(buffer);
+
+            const toolSettingsEntry = entries.find((entry) => toolSettingsPattern.test(entry.name));
+            if (!toolSettingsEntry) {
+              return undefined;
+            }
+
+            const runtimeIdentifierPackages = readRuntimeIdentifierPackages(readEntryText(buffer, toolSettingsEntry));
+            if (runtimeIdentifierPackages.length === 0) {
+              return undefined;
+            }
+
+            const nuspecEntry = entries.find((entry) => nuspecPattern.test(entry.name));
+            if (!nuspecEntry) {
+              throw new Error('no root .nuspec found');
+            }
+
+            const version = readEntryText(buffer, nuspecEntry).match(/<version>\s*([^<]+?)\s*<\/version>/i);
+            if (!version) {
+              throw new Error(`no <version> element in ${nuspecEntry.name}`);
+            }
+
+            return { version: version[1], runtimeIdentifierPackages };
+          }
+
+          const packageDirectory = process.env.PACKAGE_DIRECTORY;
+          const packageFiles = fs.readdirSync(packageDirectory)
+            .filter((name) => name.toLowerCase().endsWith('.nupkg'))
+            .sort();
+          const availablePackages = new Set(packageFiles.map((name) => name.toLowerCase()));
+
+          const missing = [];
+          let pointersChecked = 0;
+          let runtimeIdentifierPackagesFound = 0;
+
+          for (const packageFile of packageFiles) {
+            let pointer;
+            try {
+              pointer = readPointerPackage(path.join(packageDirectory, packageFile));
+            } catch (error) {
+              throw new Error(`Failed to read ${packageFile}: ${error.message}`, { cause: error });
+            }
+
+            if (!pointer) {
+              continue;
+            }
+
+            pointersChecked++;
+            for (const { runtimeIdentifier, id } of pointer.runtimeIdentifierPackages) {
+              const expected = `${id}.${pointer.version}.nupkg`;
+              if (availablePackages.has(expected.toLowerCase())) {
+                runtimeIdentifierPackagesFound++;
+              } else {
+                missing.push(`${packageFile}: RID '${runtimeIdentifier}' expects ${expected}`);
+              }
+            }
+          }
+
+          core.setOutput('pointers-checked', pointersChecked);
+          core.setOutput('rid-packages-found', runtimeIdentifierPackagesFound);
+          core.setOutput('rid-packages-missing', missing.length);
+
+          if (missing.length > 0) {
+            core.setFailed(`❌ Tool RID packages missing from ${packageDirectory}:\n${missing.join('\n')}`);
+            return;
+          }
+
+          if (pointersChecked === 0) {
+            core.info(`No tool pointer packages found in ${packageDirectory}; RID package check skipped`);
+            return;
+          }
+
+          core.info(`✅ Checked ${pointersChecked} tool pointer package(s); found all ${runtimeIdentifierPackagesFound} RID package(s)`);
