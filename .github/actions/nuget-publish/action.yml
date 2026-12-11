@@ -104,7 +104,9 @@ runs:
       with:
         package-directory: "${{github.workspace}}/dist"
 
-    # RID packages go first so a tool pointer package never appears on a feed before the packages it points at
+    # RID packages are pushed first, so a feed accepts them before the tool pointer package that points at them. On
+    # nuget.org validation and indexing run asynchronously after a push, so this narrows the window in which a pointer
+    # can be installable before its RID packages; it does not guarantee they become installable in that order
     - name: "Dotnet: Publish Packages to Nuget (Trusted Publishing)"
       if: inputs.nuget-feed-type == 'NUGET'
       uses: ./.github/actions/nuget-trusted-publish
