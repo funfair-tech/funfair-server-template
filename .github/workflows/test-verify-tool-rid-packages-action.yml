@@ -1,0 +1,655 @@
+--- # Tests how the verify-tool-rid-packages action judges fixture tool pointer, RID and library packages
+# TEMPORARY for #1158: proves the action on that pull request's CI and must be removed before merge
+# Maintain in repo: funfair-server-template
+name: "Repo: Test verify-tool-rid-packages action"
+on:
+  pull_request:
+    branches:
+      - main
+    # Sort order: alphabetical, ascending, case-insensitive
+    paths:
+      - ".github/actions/verify-tool-rid-packages/**"
+      - ".github/workflows/test-verify-tool-rid-packages-action.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "${{github.workflow}}-${{github.ref}}"
+  cancel-in-progress: true
+
+# Pull requests from forks should not run on self-hosted runners, so they run every job on GitHub-hosted
+# runners instead. No job here needs a secret or write access, so they run unchanged otherwise.
+# The env context is not available to runs-on, so the fork test there is the check-runner anchor on the first job,
+# which every other job reuses as *check-runner.
+# The runs-on guard is best effort, not an enforced boundary: a pull_request run uses the workflow
+# files from the pull request's merge ref, so a fork can edit it. The enforced controls are the
+# repository or organisation settings that require approval for fork pull request workflows and
+# that stop self-hosted runner groups being used by public repositories or fork pull requests.
+jobs:
+  repo-info:
+    runs-on: &check-runner >-
+      ${{github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name != github.repository
+      && 'ubuntu-latest'
+      || (startsWith(vars.CHECK_ENVIRONMENT, '[')
+      && fromJSON(vars.CHECK_ENVIRONMENT)
+      || vars.CHECK_ENVIRONMENT
+      || 'ubuntu-latest')}}
+    outputs:
+      is_template: "${{steps.visibility.outputs.is-template}}"
+    steps:
+      - name: "Initialise Workspace"
+        if: runner.environment == 'self-hosted'
+        shell: bash
+        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+
+      - name: "Set Active Environment"
+        shell: bash
+        run: |
+          {
+            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
+            echo "ACTIVE_HOSTNAME=$HOSTNAME"
+            echo "ACTIVE_USER=$USER"
+          } >> "$GITHUB_ENV"
+
+      - name: "Checkout Source"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: true
+          fetch-depth: 1
+
+      - name: "Check repo visibility"
+        id: visibility
+        uses: ./.github/actions/check-repo-visibility
+
+  test-verify-tool-rid-packages-action:
+    needs: [repo-info]
+    if: needs.repo-info.outputs.is_template == 'true'
+    runs-on: *check-runner
+    steps:
+      - name: "Initialise Workspace"
+        if: runner.environment == 'self-hosted'
+        shell: bash
+        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+
+      - name: "Set Active Environment"
+        shell: bash
+        run: |
+          {
+            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
+            echo "ACTIVE_HOSTNAME=$HOSTNAME"
+            echo "ACTIVE_USER=$USER"
+          } >> "$GITHUB_ENV"
+
+      - name: "Checkout Source"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: true
+          fetch-depth: 1
+
+      # Each fixture directory stands in for dist after a pack. The packages mirror the layout dotnet pack gives a
+      # RID-specific tool: the pointer holds tools/any/any/DotnetToolSettings.xml listing its RID packages, and each
+      # RID package holds its own tools/any/<rid>/DotnetToolSettings.xml with no RID package entries.
+      - name: "Create fixture packages"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const fs = require('node:fs');
+            const path = require('node:path');
+            const zlib = require('node:zlib');
+
+            const COMPRESSION_STORED = 0;
+            const COMPRESSION_DEFLATED = 8;
+            const ZIP_VERSION = 20;
+            // 1980-01-01, the earliest date a zip entry can hold
+            const DOS_DATE = (1 << 5) | 1;
+            const VERSION = '1.2.3';
+            const OTHER_VERSION = '1.2.4';
+
+            function zip(entries) {
+              const localParts = [];
+              const centralParts = [];
+              let offset = 0;
+
+              for (const { name, text, method } of entries) {
+                const nameBytes = Buffer.from(name, 'utf8');
+                const data = Buffer.from(text, 'utf8');
+                const body = method === COMPRESSION_DEFLATED ? zlib.deflateRawSync(data) : data;
+                const crc = zlib.crc32(data);
+
+                const local = Buffer.alloc(30);
+                local.writeUInt32LE(0x04034b50, 0);
+                local.writeUInt16LE(ZIP_VERSION, 4);
+                local.writeUInt16LE(method, 8);
+                local.writeUInt16LE(DOS_DATE, 12);
+                local.writeUInt32LE(crc, 14);
+                local.writeUInt32LE(body.length, 18);
+                local.writeUInt32LE(data.length, 22);
+                local.writeUInt16LE(nameBytes.length, 26);
+
+                const central = Buffer.alloc(46);
+                central.writeUInt32LE(0x02014b50, 0);
+                central.writeUInt16LE(ZIP_VERSION, 4);
+                central.writeUInt16LE(ZIP_VERSION, 6);
+                central.writeUInt16LE(method, 10);
+                central.writeUInt16LE(DOS_DATE, 14);
+                central.writeUInt32LE(crc, 16);
+                central.writeUInt32LE(body.length, 20);
+                central.writeUInt32LE(data.length, 24);
+                central.writeUInt16LE(nameBytes.length, 28);
+                central.writeUInt32LE(offset, 42);
+
+                localParts.push(local, nameBytes, body);
+                centralParts.push(central, nameBytes);
+                offset += local.length + nameBytes.length + body.length;
+              }
+
+              const centralDirectory = Buffer.concat(centralParts);
+              const end = Buffer.alloc(22);
+              end.writeUInt32LE(0x06054b50, 0);
+              end.writeUInt16LE(entries.length, 8);
+              end.writeUInt16LE(entries.length, 10);
+              end.writeUInt32LE(centralDirectory.length, 12);
+              end.writeUInt32LE(offset, 16);
+
+              return Buffer.concat([...localParts, centralDirectory, end]);
+            }
+
+            const nuspec = (id, version) => `<?xml version="1.0" encoding="utf-8"?>
+            <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+              <metadata>
+                <id>${id}</id>
+                <version>${version}</version>
+                <dependencies><dependency id="Other" version="9.9.9" /></dependencies>
+              </metadata>
+            </package>`;
+
+            const runtimeIdentifierPackageElement = (rid) =>
+              `<RuntimeIdentifierPackage RuntimeIdentifier="${rid}" Id="MyTool.${rid}" />`;
+
+            const pointerToolSettingsListing = (elements) => `<?xml version="1.0" encoding="utf-8"?>
+            <DotNetCliTool Version="2">
+              <Commands>
+                <Command Name="mytool" />
+              </Commands>
+              <RuntimeIdentifierPackages>
+                ${elements.join('\n')}
+              </RuntimeIdentifierPackages>
+            </DotNetCliTool>`;
+
+            const pointerToolSettings = pointerToolSettingsListing(['linux-x64', 'any'].map(runtimeIdentifierPackageElement));
+
+            const plainToolSettings = `<?xml version="1.0" encoding="utf-8"?>
+            <DotNetCliTool Version="1">
+              <Commands>
+                <Command Name="mytool" EntryPoint="mytool.dll" Runner="dotnet" />
+              </Commands>
+            </DotNetCliTool>`;
+
+            function nupkg({ fileName, id, version, toolSettings }) {
+              // Sort order: archive entry order, as dotnet pack writes the entries
+              const entries = [
+                { name: '_rels/.rels', text: '<Relationships />', method: COMPRESSION_DEFLATED },
+                { name: `${id}.nuspec`, text: nuspec(id, version), method: COMPRESSION_DEFLATED },
+                // toolSettings is one settings entry, or an array of them for a multi-targeted tool
+                ...(toolSettings ? [toolSettings].flat() : []),
+                { name: '[Content_Types].xml', text: '<Types />', method: COMPRESSION_DEFLATED },
+              ];
+              return { fileName, content: zip(entries) };
+            }
+
+            // fileVersion is the normalised version dotnet pack puts in the file name, which can differ from the nuspec
+            const pointer = (method, {
+              toolSettingsName = 'tools/any/any/DotnetToolSettings.xml',
+              version = VERSION,
+              fileVersion = version,
+            } = {}) => nupkg({
+              fileName: `MyTool.${fileVersion}.nupkg`,
+              id: 'MyTool',
+              version,
+              toolSettings: { name: toolSettingsName, text: pointerToolSettings, method },
+            });
+
+            const ridPackage = (rid, version, fileVersion = version) => nupkg({
+              fileName: `mytool.${rid}.${fileVersion}.nupkg`,
+              id: `MyTool.${rid}`,
+              version,
+              toolSettings: {
+                name: `tools/any/${rid}/DotnetToolSettings.xml`,
+                text: plainToolSettings,
+                method: COMPRESSION_DEFLATED,
+              },
+            });
+
+            // A pointer whose settings files are given in full, as [archive entry name, settings text] pairs
+            const pointerWithSettings = (settings) => nupkg({
+              fileName: `MyTool.${VERSION}.nupkg`,
+              id: 'MyTool',
+              version: VERSION,
+              toolSettings: settings.map(([name, text]) => ({ name, text, method: COMPRESSION_DEFLATED })),
+            });
+
+            // The first target framework lists only linux-x64, so the any RID package is named only by the second
+            // Sort order: archive entry order, as dotnet pack writes the entries
+            const multiTargetPointer = () => pointerWithSettings([
+              [
+                'tools/net8.0/any/DotnetToolSettings.xml',
+                pointerToolSettingsListing(['linux-x64'].map(runtimeIdentifierPackageElement)),
+              ],
+              [
+                'tools/net10.0/any/DotnetToolSettings.xml',
+                pointerToolSettingsListing(['linux-x64', 'any'].map(runtimeIdentifierPackageElement)),
+              ],
+            ]);
+
+            const pointerListing = (elements) => pointerWithSettings([
+              ['tools/any/any/DotnetToolSettings.xml', pointerToolSettingsListing(elements)],
+            ]);
+
+            // Sort order: alphabetical by fixture name, ascending, case-insensitive
+            const fixtures = [
+              {
+                name: 'all-present-deflated',
+                packages: [pointer(COMPRESSION_DEFLATED), ridPackage('linux-x64', VERSION), ridPackage('any', VERSION)],
+              },
+              {
+                name: 'all-present-stored',
+                packages: [pointer(COMPRESSION_STORED), ridPackage('linux-x64', VERSION), ridPackage('any', VERSION)],
+              },
+              {
+                name: 'any-missing',
+                packages: [pointer(COMPRESSION_DEFLATED), ridPackage('linux-x64', VERSION)],
+              },
+              {
+                // The nuspecs hold SemVer2 build metadata, which dotnet pack leaves out of the file names
+                name: 'build-metadata-all-present',
+                packages: [
+                  pointer(COMPRESSION_DEFLATED, { version: `${VERSION}+abc123`, fileVersion: VERSION }),
+                  ridPackage('linux-x64', `${VERSION}+abc123`, VERSION),
+                  ridPackage('any', `${VERSION}+abc123`, VERSION),
+                ],
+              },
+              {
+                name: 'invalid-element-no-id',
+                packages: [
+                  pointerListing(['<RuntimeIdentifierPackage RuntimeIdentifier="linux-x64" />', runtimeIdentifierPackageElement('any')]),
+                  ridPackage('linux-x64', VERSION),
+                  ridPackage('any', VERSION),
+                ],
+              },
+              {
+                name: 'invalid-element-no-runtime-identifier',
+                packages: [
+                  pointerListing([runtimeIdentifierPackageElement('linux-x64'), '<RuntimeIdentifierPackage Id="MyTool.any" />']),
+                  ridPackage('linux-x64', VERSION),
+                  ridPackage('any', VERSION),
+                ],
+              },
+              {
+                name: 'multi-tfm-all-present',
+                packages: [multiTargetPointer(), ridPackage('linux-x64', VERSION), ridPackage('any', VERSION)],
+              },
+              {
+                name: 'multi-tfm-any-missing',
+                packages: [multiTargetPointer(), ridPackage('linux-x64', VERSION)],
+              },
+              {
+                name: 'plain-library',
+                packages: [nupkg({ fileName: `MyLib.${VERSION}.nupkg`, id: 'MyLib', version: VERSION })],
+              },
+              {
+                name: 'plain-tool',
+                packages: [
+                  nupkg({
+                    fileName: `MyTool.${VERSION}.nupkg`,
+                    id: 'MyTool',
+                    version: VERSION,
+                    toolSettings: {
+                      name: 'tools/net10.0/any/DotnetToolSettings.xml',
+                      text: plainToolSettings,
+                      method: COMPRESSION_DEFLATED,
+                    },
+                  }),
+                ],
+              },
+              {
+                // The pointer settings sit under a target framework folder rather than tools/any/any
+                name: 'tfm-pointer-all-present',
+                packages: [
+                  pointer(COMPRESSION_DEFLATED, { toolSettingsName: 'tools/net10.0/any/DotnetToolSettings.xml' }),
+                  ridPackage('linux-x64', VERSION),
+                  ridPackage('any', VERSION),
+                ],
+              },
+              {
+                // Stands in for a package the reader cannot parse, such as a ZIP64 library
+                name: 'unreadable-library',
+                packages: [{ fileName: `MyLib.${VERSION}.nupkg`, content: Buffer.from('not a zip archive', 'utf8') }],
+              },
+              {
+                name: 'wrong-version',
+                packages: [
+                  pointer(COMPRESSION_DEFLATED),
+                  ridPackage('linux-x64', OTHER_VERSION),
+                  ridPackage('any', OTHER_VERSION),
+                ],
+              },
+              {
+                // The pointer nuspec has a zero fourth part that the RID nuspecs and every file name leave out
+                name: 'zero-revision-all-present',
+                packages: [
+                  pointer(COMPRESSION_DEFLATED, { version: `${VERSION}.0`, fileVersion: VERSION }),
+                  ridPackage('linux-x64', VERSION),
+                  ridPackage('any', VERSION),
+                ],
+              },
+            ];
+
+            for (const fixture of fixtures) {
+              const directory = path.join(process.env.RUNNER_TEMP, 'rid-fixtures', fixture.name);
+              fs.mkdirSync(directory, { recursive: true });
+              for (const { fileName, content } of fixture.packages) {
+                fs.writeFileSync(path.join(directory, fileName), content);
+              }
+            }
+
+      # Real dotnet-packed archives guard against the fixture zip writer and the action's zip reader sharing a mistake.
+      # nuget.org's flat container serves lower-case file names while the pointer lists mixed-case Ids, so these also
+      # prove the match does not depend on file names. The version is pinned so the packages never change under the test.
+      - name: "Download real tool packages"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const fs = require('node:fs');
+            const path = require('node:path');
+
+            const VERSION = '1.10.221.3058';
+            const fixtureRoot = path.join(process.env.RUNNER_TEMP, 'rid-fixtures');
+
+            // Sort order: alphabetical by package id, ascending, case-insensitive
+            const packages = [
+              { id: 'credfeto.changelog.cmd', directories: ['real-all-present', 'real-any-missing'] },
+              { id: 'credfeto.changelog.cmd.any', directories: ['real-all-present'] },
+              { id: 'credfeto.changelog.cmd.linux-x64', directories: ['real-all-present', 'real-any-missing'] },
+            ];
+
+            for (const { id, directories } of packages) {
+              const fileName = `${id}.${VERSION}.nupkg`;
+              const url = `https://api.nuget.org/v3-flatcontainer/${id}/${VERSION}/${fileName}`;
+              const response = await fetch(url);
+              if (!response.ok) {
+                core.setFailed(`❌ Failed to download ${url}: HTTP ${response.status}`);
+                return;
+              }
+
+              const content = Buffer.from(await response.arrayBuffer());
+              for (const directory of directories) {
+                const target = path.join(fixtureRoot, directory);
+                fs.mkdirSync(target, { recursive: true });
+                fs.writeFileSync(path.join(target, fileName), content);
+              }
+            }
+
+      - name: "All RID packages present, pointer settings deflated, passes"
+        id: all-present-deflated
+        uses: ./.github/actions/verify-tool-rid-packages
+        with:
+          package-directory: "${{runner.temp}}/rid-fixtures/all-present-deflated"
+
+      - name: "All RID packages present, pointer settings stored, passes"
+        id: all-present-stored
+        uses: ./.github/actions/verify-tool-rid-packages
+        with:
+          package-directory: "${{runner.temp}}/rid-fixtures/all-present-stored"
+
+      - name: "Missing any RID package fails"
+        id: any-missing
+        continue-on-error: true
+        uses: ./.github/actions/verify-tool-rid-packages
+        with:
+          package-directory: "${{runner.temp}}/rid-fixtures/any-missing"
+
+      - name: "RID packages at another version fail"
+        id: wrong-version
+        continue-on-error: true
+        uses: ./.github/actions/verify-tool-rid-packages
+        with:
+          package-directory: "${{runner.temp}}/rid-fixtures/wrong-version"
+
+      - name: "Plain library package is skipped"
+        id: plain-library
+        uses: ./.github/actions/verify-tool-rid-packages
+        with:
+          package-directory: "${{runner.temp}}/rid-fixtures/plain-library"
+
+      - name: "Plain tool package with no RID packages is skipped"
+        id: plain-tool
+        uses: ./.github/actions/verify-tool-rid-packages
+        with:
+          package-directory: "${{runner.temp}}/rid-fixtures/plain-tool"
+
+      - name: "Pointer settings under a target framework folder, all RID packages present, passes"
+        id: tfm-pointer-all-present
+        uses: ./.github/actions/verify-tool-rid-packages
+        with:
+          package-directory: "${{runner.temp}}/rid-fixtures/tfm-pointer-all-present"
+
+      - name: "Unreadable library package is warned about and kept in other-packages"
+        id: unreadable-library
+        uses: ./.github/actions/verify-tool-rid-packages
+        with:
+          package-directory: "${{runner.temp}}/rid-fixtures/unreadable-library"
+
+      - name: "Versions with build metadata, all RID packages present, passes"
+        id: build-metadata-all-present
+        uses: ./.github/actions/verify-tool-rid-packages
+        with:
+          package-directory: "${{runner.temp}}/rid-fixtures/build-metadata-all-present"
+
+      - name: "Pointer version with a zero fourth part, all RID packages present, passes"
+        id: zero-revision-all-present
+        uses: ./.github/actions/verify-tool-rid-packages
+        with:
+          package-directory: "${{runner.temp}}/rid-fixtures/zero-revision-all-present"
+
+      - name: "Multi-targeted pointer, all RID packages present, passes"
+        id: multi-tfm-all-present
+        uses: ./.github/actions/verify-tool-rid-packages
+        with:
+          package-directory: "${{runner.temp}}/rid-fixtures/multi-tfm-all-present"
+
+      - name: "Multi-targeted pointer missing the RID package only its second framework names fails"
+        id: multi-tfm-any-missing
+        continue-on-error: true
+        uses: ./.github/actions/verify-tool-rid-packages
+        with:
+          package-directory: "${{runner.temp}}/rid-fixtures/multi-tfm-any-missing"
+
+      - name: "RID package entry without an Id fails"
+        id: invalid-element-no-id
+        continue-on-error: true
+        uses: ./.github/actions/verify-tool-rid-packages
+        with:
+          package-directory: "${{runner.temp}}/rid-fixtures/invalid-element-no-id"
+
+      - name: "RID package entry without a RuntimeIdentifier fails"
+        id: invalid-element-no-runtime-identifier
+        continue-on-error: true
+        uses: ./.github/actions/verify-tool-rid-packages
+        with:
+          package-directory: "${{runner.temp}}/rid-fixtures/invalid-element-no-runtime-identifier"
+
+      - name: "Real tool with all RID packages present passes"
+        id: real-all-present
+        uses: ./.github/actions/verify-tool-rid-packages
+        with:
+          package-directory: "${{runner.temp}}/rid-fixtures/real-all-present"
+
+      - name: "Real tool missing its any RID package fails"
+        id: real-any-missing
+        continue-on-error: true
+        uses: ./.github/actions/verify-tool-rid-packages
+        with:
+          package-directory: "${{runner.temp}}/rid-fixtures/real-any-missing"
+
+      - name: "Assert the action judged each fixture as expected"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          ALL_PRESENT_DEFLATED_OUTCOME: "${{steps.all-present-deflated.outcome}}"
+          ALL_PRESENT_DEFLATED_POINTERS: "${{steps.all-present-deflated.outputs.pointers-checked}}"
+          ALL_PRESENT_DEFLATED_FOUND: "${{steps.all-present-deflated.outputs.rid-packages-found}}"
+          ALL_PRESENT_STORED_OUTCOME: "${{steps.all-present-stored.outcome}}"
+          ALL_PRESENT_STORED_POINTERS: "${{steps.all-present-stored.outputs.pointers-checked}}"
+          ALL_PRESENT_STORED_FOUND: "${{steps.all-present-stored.outputs.rid-packages-found}}"
+          ANY_MISSING_OUTCOME: "${{steps.any-missing.outcome}}"
+          ANY_MISSING_POINTERS: "${{steps.any-missing.outputs.pointers-checked}}"
+          WRONG_VERSION_OUTCOME: "${{steps.wrong-version.outcome}}"
+          WRONG_VERSION_POINTERS: "${{steps.wrong-version.outputs.pointers-checked}}"
+          PLAIN_LIBRARY_OUTCOME: "${{steps.plain-library.outcome}}"
+          PLAIN_LIBRARY_POINTERS: "${{steps.plain-library.outputs.pointers-checked}}"
+          PLAIN_TOOL_OUTCOME: "${{steps.plain-tool.outcome}}"
+          PLAIN_TOOL_POINTERS: "${{steps.plain-tool.outputs.pointers-checked}}"
+          TFM_POINTER_ALL_PRESENT_OUTCOME: "${{steps.tfm-pointer-all-present.outcome}}"
+          TFM_POINTER_ALL_PRESENT_POINTERS: "${{steps.tfm-pointer-all-present.outputs.pointers-checked}}"
+          TFM_POINTER_ALL_PRESENT_FOUND: "${{steps.tfm-pointer-all-present.outputs.rid-packages-found}}"
+          UNREADABLE_LIBRARY_OUTCOME: "${{steps.unreadable-library.outcome}}"
+          UNREADABLE_LIBRARY_POINTERS: "${{steps.unreadable-library.outputs.pointers-checked}}"
+          UNREADABLE_LIBRARY_OTHER_PACKAGES: "${{steps.unreadable-library.outputs.other-packages}}"
+          BUILD_METADATA_OUTCOME: "${{steps.build-metadata-all-present.outcome}}"
+          BUILD_METADATA_FOUND: "${{steps.build-metadata-all-present.outputs.rid-packages-found}}"
+          BUILD_METADATA_RID_PACKAGES: "${{steps.build-metadata-all-present.outputs.rid-packages}}"
+          ZERO_REVISION_OUTCOME: "${{steps.zero-revision-all-present.outcome}}"
+          ZERO_REVISION_FOUND: "${{steps.zero-revision-all-present.outputs.rid-packages-found}}"
+          MULTI_TFM_ALL_PRESENT_OUTCOME: "${{steps.multi-tfm-all-present.outcome}}"
+          MULTI_TFM_ALL_PRESENT_FOUND: "${{steps.multi-tfm-all-present.outputs.rid-packages-found}}"
+          MULTI_TFM_ALL_PRESENT_RID_PACKAGES: "${{steps.multi-tfm-all-present.outputs.rid-packages}}"
+          MULTI_TFM_ANY_MISSING_OUTCOME: "${{steps.multi-tfm-any-missing.outcome}}"
+          MULTI_TFM_ANY_MISSING_POINTERS: "${{steps.multi-tfm-any-missing.outputs.pointers-checked}}"
+          INVALID_NO_ID_OUTCOME: "${{steps.invalid-element-no-id.outcome}}"
+          INVALID_NO_ID_POINTERS: "${{steps.invalid-element-no-id.outputs.pointers-checked}}"
+          INVALID_NO_RID_OUTCOME: "${{steps.invalid-element-no-runtime-identifier.outcome}}"
+          INVALID_NO_RID_POINTERS: "${{steps.invalid-element-no-runtime-identifier.outputs.pointers-checked}}"
+          REAL_ALL_PRESENT_OUTCOME: "${{steps.real-all-present.outcome}}"
+          REAL_ALL_PRESENT_POINTERS: "${{steps.real-all-present.outputs.pointers-checked}}"
+          REAL_ALL_PRESENT_FOUND: "${{steps.real-all-present.outputs.rid-packages-found}}"
+          REAL_ALL_PRESENT_RID_PACKAGES: "${{steps.real-all-present.outputs.rid-packages}}"
+          REAL_ALL_PRESENT_OTHER_PACKAGES: "${{steps.real-all-present.outputs.other-packages}}"
+          PLAIN_LIBRARY_RID_PACKAGES: "${{steps.plain-library.outputs.rid-packages}}"
+          PLAIN_LIBRARY_OTHER_PACKAGES: "${{steps.plain-library.outputs.other-packages}}"
+          REAL_ANY_MISSING_OUTCOME: "${{steps.real-any-missing.outcome}}"
+          REAL_ANY_MISSING_POINTERS: "${{steps.real-any-missing.outputs.pointers-checked}}"
+        with:
+          script: |
+            const path = require('node:path');
+
+            const env = process.env;
+            const fixturePath = (fixture, fileName) => path.join(env.RUNNER_TEMP, 'rid-fixtures', fixture, fileName);
+            const realVersion = '1.10.221.3058';
+
+            // Sort order: file name, ascending (the order the action lists them in)
+            const realRuntimeIdentifierPackages = [
+              fixturePath('real-all-present', `credfeto.changelog.cmd.any.${realVersion}.nupkg`),
+              fixturePath('real-all-present', `credfeto.changelog.cmd.linux-x64.${realVersion}.nupkg`),
+            ].join('\n');
+            const realPointerPackage = fixturePath('real-all-present', `credfeto.changelog.cmd.${realVersion}.nupkg`);
+            const plainLibraryPackage = fixturePath('plain-library', 'MyLib.1.2.3.nupkg');
+
+            // Sort order: the order the steps under test run in
+            const expectations = [
+              { name: 'all-present-deflated outcome', actual: env.ALL_PRESENT_DEFLATED_OUTCOME, expected: 'success' },
+              { name: 'all-present-deflated pointers checked', actual: env.ALL_PRESENT_DEFLATED_POINTERS, expected: '1' },
+              { name: 'all-present-deflated RID packages found', actual: env.ALL_PRESENT_DEFLATED_FOUND, expected: '2' },
+              { name: 'all-present-stored outcome', actual: env.ALL_PRESENT_STORED_OUTCOME, expected: 'success' },
+              { name: 'all-present-stored pointers checked', actual: env.ALL_PRESENT_STORED_POINTERS, expected: '1' },
+              { name: 'all-present-stored RID packages found', actual: env.ALL_PRESENT_STORED_FOUND, expected: '2' },
+              // A crash also gives failure, so pointers checked proves the action reached the RID comparison
+              { name: 'any-missing outcome', actual: env.ANY_MISSING_OUTCOME, expected: 'failure' },
+              { name: 'any-missing pointers checked', actual: env.ANY_MISSING_POINTERS, expected: '1' },
+              { name: 'wrong-version outcome', actual: env.WRONG_VERSION_OUTCOME, expected: 'failure' },
+              { name: 'wrong-version pointers checked', actual: env.WRONG_VERSION_POINTERS, expected: '1' },
+              { name: 'plain-library outcome', actual: env.PLAIN_LIBRARY_OUTCOME, expected: 'success' },
+              { name: 'plain-library pointers checked', actual: env.PLAIN_LIBRARY_POINTERS, expected: '0' },
+              { name: 'plain-library rid-packages', actual: env.PLAIN_LIBRARY_RID_PACKAGES, expected: '' },
+              { name: 'plain-library other-packages', actual: env.PLAIN_LIBRARY_OTHER_PACKAGES, expected: plainLibraryPackage },
+              { name: 'plain-tool outcome', actual: env.PLAIN_TOOL_OUTCOME, expected: 'success' },
+              { name: 'plain-tool pointers checked', actual: env.PLAIN_TOOL_POINTERS, expected: '0' },
+              { name: 'tfm-pointer-all-present outcome', actual: env.TFM_POINTER_ALL_PRESENT_OUTCOME, expected: 'success' },
+              {
+                name: 'tfm-pointer-all-present pointers checked',
+                actual: env.TFM_POINTER_ALL_PRESENT_POINTERS,
+                expected: '1',
+              },
+              {
+                name: 'tfm-pointer-all-present RID packages found',
+                actual: env.TFM_POINTER_ALL_PRESENT_FOUND,
+                expected: '2',
+              },
+              { name: 'unreadable-library outcome', actual: env.UNREADABLE_LIBRARY_OUTCOME, expected: 'success' },
+              { name: 'unreadable-library pointers checked', actual: env.UNREADABLE_LIBRARY_POINTERS, expected: '0' },
+              {
+                name: 'unreadable-library other-packages',
+                actual: env.UNREADABLE_LIBRARY_OTHER_PACKAGES,
+                expected: fixturePath('unreadable-library', 'MyLib.1.2.3.nupkg'),
+              },
+              { name: 'build-metadata-all-present outcome', actual: env.BUILD_METADATA_OUTCOME, expected: 'success' },
+              { name: 'build-metadata-all-present RID packages found', actual: env.BUILD_METADATA_FOUND, expected: '2' },
+              {
+                name: 'build-metadata-all-present rid-packages',
+                actual: env.BUILD_METADATA_RID_PACKAGES,
+                expected: [
+                  fixturePath('build-metadata-all-present', 'mytool.any.1.2.3.nupkg'),
+                  fixturePath('build-metadata-all-present', 'mytool.linux-x64.1.2.3.nupkg'),
+                ].join('\n'),
+              },
+              { name: 'zero-revision-all-present outcome', actual: env.ZERO_REVISION_OUTCOME, expected: 'success' },
+              { name: 'zero-revision-all-present RID packages found', actual: env.ZERO_REVISION_FOUND, expected: '2' },
+              { name: 'multi-tfm-all-present outcome', actual: env.MULTI_TFM_ALL_PRESENT_OUTCOME, expected: 'success' },
+              { name: 'multi-tfm-all-present RID packages found', actual: env.MULTI_TFM_ALL_PRESENT_FOUND, expected: '2' },
+              {
+                name: 'multi-tfm-all-present rid-packages',
+                actual: env.MULTI_TFM_ALL_PRESENT_RID_PACKAGES,
+                expected: [
+                  fixturePath('multi-tfm-all-present', 'mytool.any.1.2.3.nupkg'),
+                  fixturePath('multi-tfm-all-present', 'mytool.linux-x64.1.2.3.nupkg'),
+                ].join('\n'),
+              },
+              { name: 'multi-tfm-any-missing outcome', actual: env.MULTI_TFM_ANY_MISSING_OUTCOME, expected: 'failure' },
+              { name: 'multi-tfm-any-missing pointers checked', actual: env.MULTI_TFM_ANY_MISSING_POINTERS, expected: '1' },
+              { name: 'invalid-element-no-id outcome', actual: env.INVALID_NO_ID_OUTCOME, expected: 'failure' },
+              { name: 'invalid-element-no-id pointers checked', actual: env.INVALID_NO_ID_POINTERS, expected: '1' },
+              { name: 'invalid-element-no-runtime-identifier outcome', actual: env.INVALID_NO_RID_OUTCOME, expected: 'failure' },
+              {
+                name: 'invalid-element-no-runtime-identifier pointers checked',
+                actual: env.INVALID_NO_RID_POINTERS,
+                expected: '1',
+              },
+              { name: 'real-all-present outcome', actual: env.REAL_ALL_PRESENT_OUTCOME, expected: 'success' },
+              { name: 'real-all-present pointers checked', actual: env.REAL_ALL_PRESENT_POINTERS, expected: '1' },
+              { name: 'real-all-present RID packages found', actual: env.REAL_ALL_PRESENT_FOUND, expected: '2' },
+              {
+                name: 'real-all-present rid-packages',
+                actual: env.REAL_ALL_PRESENT_RID_PACKAGES,
+                expected: realRuntimeIdentifierPackages,
+              },
+              {
+                name: 'real-all-present other-packages',
+                actual: env.REAL_ALL_PRESENT_OTHER_PACKAGES,
+                expected: realPointerPackage,
+              },
+              { name: 'real-any-missing outcome', actual: env.REAL_ANY_MISSING_OUTCOME, expected: 'failure' },
+              { name: 'real-any-missing pointers checked', actual: env.REAL_ANY_MISSING_POINTERS, expected: '1' },
+            ];
+
+            const mismatches = expectations.filter((expectation) => expectation.actual !== expectation.expected);
+            for (const { name, actual, expected } of mismatches) {
+              core.error(`❌ ${name}: expected '${expected}', got '${actual}'`);
+            }
+
+            if (mismatches.length > 0) {
+              core.setFailed('❌ The verify-tool-rid-packages action did not judge the fixtures as expected');
+              return;
+            }
+
+            core.info('✅ The verify-tool-rid-packages action judged every fixture as expected');

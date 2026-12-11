@@ -10,6 +10,19 @@ inputs:
     description: "API key to authenticate when pushing packages"
     required: true
 
+  # PUSH ORDER (empty first-packages pushes every package in dist in one call, as nothing needs ordering)
+  # Sort order: push order
+  first-packages:
+    description: "Absolute paths of packages to push first, one per line"
+    required: false
+    default: ""
+  remaining-packages:
+    description: >-
+      Absolute paths of packages to push after first-packages, one per line;
+      only used when first-packages is set
+    required: false
+    default: ""
+
 runs:
   using: "composite"
   steps:
@@ -34,6 +47,7 @@ runs:
           }
 
     - name: "NuGet Push"
+      if: inputs.first-packages == ''
       working-directory: "${{github.workspace}}"
       shell: bash
       run: |
@@ -41,3 +55,62 @@ runs:
       env:
         NUGET_FEED: "${{inputs.nuget-feed}}"
         NUGET_API_KEY: "${{inputs.nuget-api-key}}"
+
+    - name: "NuGet Push (in order)"
+      if: inputs.first-packages != ''
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        NUGET_FEED: "${{inputs.nuget-feed}}"
+        NUGET_API_KEY: "${{inputs.nuget-api-key}}"
+        FIRST_PACKAGES: "${{inputs.first-packages}}"
+        REMAINING_PACKAGES: "${{inputs.remaining-packages}}"
+      with:
+        script: |
+          const { execFileSync } = require('node:child_process');
+
+          // One limit for the whole push, as the single dotnet nuget push call has
+          const TIMEOUT_MINUTES = 10;
+          const deadline = Date.now() + TIMEOUT_MINUTES * 60 * 1000;
+          const toList = (text) => text.split('\n').map((line) => line.trim()).filter((line) => line !== '');
+
+          // Sort order: push order
+          const packages = [...toList(process.env.FIRST_PACKAGES), ...toList(process.env.REMAINING_PACKAGES)];
+
+          // dotnet nuget push takes one path or glob per call, so each package is pushed on its own to keep the order
+          for (const packagePath of packages) {
+            // execFileSync treats a timeout of 0 as no limit, so a spent budget must stop here
+            const remainingMs = deadline - Date.now();
+            if (remainingMs <= 0) {
+              core.setFailed(`❌ Pushing timed out after ${TIMEOUT_MINUTES} minutes, before ${packagePath}`);
+              return;
+            }
+
+            core.info(`ℹ️ Pushing ${packagePath}`);
+            // Sort order: command line order
+            const commandArguments = [
+              'nuget', 'push', packagePath,
+              '--source', process.env.NUGET_FEED,
+              '--api-key', process.env.NUGET_API_KEY,
+              '--skip-duplicate',
+            ];
+            try {
+              execFileSync('dotnet', commandArguments, {
+                cwd: process.env.GITHUB_WORKSPACE,
+                stdio: 'inherit',
+                timeout: remainingMs,
+              });
+            } catch (error) {
+              // The error message is not used: it repeats the command line, which holds the API key.
+              // A timeout or any other kill leaves error.status null, so error.code and error.signal are checked first;
+              // a process that could not be started at all (ENOENT, EACCES) has neither a signal nor a status
+              const outcome = error.signal
+                ? `was stopped by signal ${error.signal}`
+                : error.status != null ? `failed with exit code ${error.status}` : `could not be started (${error.code})`;
+              core.setFailed(error.code === 'ETIMEDOUT'
+                ? `❌ Pushing ${packagePath} timed out: the whole push is limited to ${TIMEOUT_MINUTES} minutes`
+                : `❌ Pushing ${packagePath} ${outcome}`);
+              return;
+            }
+          }
+
+          core.info(`✅ Pushed ${packages.length} package(s) in order`);

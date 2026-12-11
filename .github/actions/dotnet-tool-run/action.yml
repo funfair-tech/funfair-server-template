@@ -107,6 +107,11 @@ runs:
             const name = toolName.replace(/[\r\n]/g, ' ');
             const timedOut = error.code === 'ETIMEDOUT';
             // The error message is not used: it repeats the command line, and the arguments may hold a secret.
-            core.setFailed(timedOut ? `❌ ${name} timed out after 10 minutes` : `❌ ${name} failed with exit code ${error.status}`);
+            // Any other kill also leaves error.status null, so the signal is reported instead; a process that could not
+            // be started at all (ENOENT, EACCES) has neither, so its error code is reported
+            const outcome = error.signal
+              ? `was stopped by signal ${error.signal}`
+              : error.status != null ? `failed with exit code ${error.status}` : `could not be started (${error.code})`;
+            core.setFailed(timedOut ? `❌ ${name} timed out after 10 minutes` : `❌ ${name} ${outcome}`);
             return;
           }
