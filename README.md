@@ -98,8 +98,9 @@ Exceptions:
   second holds a writable token while handling one.
 - `on-pr-closed.yml` skips pull requests from forks, because their read-only token cannot delete caches;
   those caches are left to expire.
-- In `build-and-publish-pre-release.yml`, a `build-pre-release` run that did not allocate a build number runs on
-  `ubuntu-latest`: a fork pull request, an in-repo pull request run that does not build, or a failed or cancelled allocation.
+- In `build-and-publish-pre-release.yml`, the `define-build-version` and `build-pre-release` jobs run on `ubuntu-latest`
+  for a fork pull request and an in-repo pull request run that does not build. `define-build-version` also does for a
+  Dependabot build, and `build-pre-release` also does after a failed or cancelled `define-build-version`.
 
 The fork exceptions in `pr-lint.yml`, `test-check-no-files-actions.yml`, `test-dotnet-tool-run-action.yml`,
 `pr-update.yml`, `on-pr-closed.yml` and `build-and-publish-pre-release.yml` are best effort, not an enforced boundary. A `pull_request` run uses the workflow
@@ -122,7 +123,7 @@ for fork pull requests by default:
 - `pr-lint.yml` uses `github.token` in place of `SOURCE_PUSH_TOKEN` and skips its required-secret checks.
 - `build-and-publish-pre-release.yml` blanks every secret input to the build action except the NuGet feed, which
   falls back to the public `https://api.nuget.org/v3/index.json`. It uses `github.token` as its token, does not
-  publish, and skips the build number allocation job, which needs `SOURCE_PUSH_TOKEN`.
+  publish, and skips every step of the `define-build-version` job that needs `SOURCE_PUSH_TOKEN`, using a local version.
 - The build action passes the AWS and Docker Hub credentials to `docker-setup` only when it publishes, so a fork
   pull request's Docker image must build from public base images.
 - `pr-update.yml` and `on-pr-closed.yml` skip fork pull requests, and `pr-update-fork.yml` and
@@ -184,6 +185,27 @@ A missing or empty variable, or the value `latest`, installs the latest stable r
 `PRODUCTION_PACKAGER_VERSION` is no longer read. It is replaced by `DOTNET_TOOL_FUNFAIR_CONTENT_PACKAGER_CMD_VERSION`
 and `DOTNET_TOOL_FUNFAIR_CONTENT_PACKAGESIGNER_CMD_VERSION`; move any value it holds to those two variables, then
 delete it.
+
+## Build number allocation
+
+The `define-build-version` job in `build-and-publish-pre-release.yml` and `build-and-publish-release.yml` defines the one
+build version that every later job uses. It takes the next build number by creating a tag, except for a pull request from
+a fork, a Dependabot build or a pull request run that does not build, which use a local version instead. When several
+builds start at once (for example when a burst of Dependabot pull requests merges), only one of them can create each
+tag. The `buildversion` tool (FunFair.BuildVersion) retries a lost race itself, with backoff, until it gets a number or
+its `--BuildNumberTimeout` passes, and fails at once on an error that retrying cannot fix; the `build-version` action
+runs it once and passes the time limit below. There is no concurrency group, because it would cancel builds when more
+of them start together. This needs a FunFair.BuildVersion version that supports `--BuildNumberTimeout`
+(`DOTNET_TOOL_FUNFAIR_BUILDVERSION_VERSION`); an older version does not accept the option, so the job fails.
+
+- `BUILD_NUMBER_ALLOCATION_TIMEOUT_SECONDS`: how many seconds a build keeps retrying before it fails. A positive whole
+  number, rounded up to whole minutes because the tool takes its timeout in minutes; the workflows pass `900`
+  (15 minutes) when it is unset, because the `build-version` action takes the limit as a required input with no
+  default. Any other value fails the job: one that is not valid JSON (for example `abc`) before it starts, because the
+  job time limit reads it with `fromJSON`, and any other value that is not a positive whole number (zero, a negative or
+  fractional number, or JSON such as `true` or `null`) at the allocation step.
+- The job's own time limit is 60 minutes when the value is 2700 (45 minutes) or less, and otherwise 360 minutes (the
+  most a GitHub-hosted runner allows), so values above 20700 (345 minutes) are cut short by the job time limit.
 
 ## Changelog
 
