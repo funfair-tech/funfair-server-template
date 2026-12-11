@@ -9,28 +9,26 @@ inputs:
     required: true
   allocation-timeout-seconds:
     description: >-
-      How long, in whole seconds, to keep retrying build number allocation before failing.
-      Must be a positive integer.
+      How long, in whole seconds, the buildversion tool keeps retrying build number allocation before failing.
+      Must be a positive integer; it is rounded up to whole minutes, the unit the tool takes.
     required: true
 
 runs:
   using: "composite"
   steps:
-    # The number of builds allocating at once is unbounded (a burst of Dependabot merges can start dozens together), so a
-    # concurrency group, which cancels pending jobs beyond one, or a fixed attempt count can always be exceeded.
-    # Creating the tag ref is atomic, so the tag itself is the lock: every lost race means another build took a
-    # number and progressed. Retry until the time limit instead, and do not reintroduce a concurrency group or a
-    # fixed attempt cap. The tool is run directly rather than through dotnet-tool-run because a uses: step cannot
-    # be looped; each run re-reads the latest tag, so it starts fresh.
-    - name: "Define Build Version"
+    # The buildversion tool retries lost allocation races itself until its --BuildNumberTimeout, so the tool is run
+    # once here. No concurrency group is used: the number of builds allocating at once is unbounded, and a group
+    # cancels every pending job beyond one.
+    - name: "Check build number allocation timeout"
+      id: allocation-timeout
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
-        TMP: "${{runner.temp}}"
         BUILD_VERSION_GITHUB_TOKEN: "${{inputs.github-token}}"
         ALLOCATION_TIMEOUT_SECONDS: "${{inputs.allocation-timeout-seconds}}"
       with:
         script: |
-          const fs = require('fs');
+          // Masked before the next step, whose log header lists its inputs, including the token.
+          core.setSecret(process.env.BUILD_VERSION_GITHUB_TOKEN);
 
           // Trimmed because the workflows read the same repository variable with fromJSON, which allows surrounding
           // whitespace, so a value saved as e.g. "900\n" must be accepted here too.
@@ -40,123 +38,27 @@ runs:
             return;
           }
 
-          const token = process.env.BUILD_VERSION_GITHUB_TOKEN;
-          core.setSecret(token);
+          // Rounded up because the tool takes whole minutes and rejects 0.
+          const toolTimeoutMinutes = Math.ceil(Number(timeoutSeconds) / 60);
+          // The tool's timeout bounds only its allocation retries; the margin covers a request in flight when it
+          // expires and the version detection after it, so the tool's own timeout fires first.
+          const runTimeoutMinutes = toolTimeoutMinutes + 5;
+          core.setOutput('tool-timeout-minutes', String(toolTimeoutMinutes));
+          core.setOutput('run-timeout-minutes', String(runTimeoutMinutes));
 
-          const limitSeconds = Number(timeoutSeconds);
-          // One attempt of the tool is stopped after 10 minutes so a hung run cannot use up the whole allocation limit;
-          // it is the same 10-minute limit the repository gives other single tool runs.
-          const maxAttemptSeconds = 600;
-          // A retry with less time than this left would be killed before it could allocate, and killing it after the
-          // tag is created skips a number, so stop instead. This applies only to retries: a limit below it still gets
-          // one attempt with all of its time.
-          const minAttemptSeconds = 30;
-          // timeout only sends SIGTERM at an attempt's limit, so a tool that ignores it would run on unbounded; it
-          // is sent SIGKILL this long after. The grace is outside the allocation limit rather than taken from each
-          // attempt, so a short limit still gets its whole time and a tool that exits on SIGTERM loses nothing; the
-          // jobs' timeout-minutes leave room above the allocation limit for it.
-          const killAfterSeconds = 30;
-          // timeout's own exit codes for an attempt it stopped: 124 when the tool exited on the SIGTERM sent at the
-          // attempt's limit, and 137 (128 + SIGKILL) when the tool ignored it and was killed after the grace. Named so
-          // a timed-out attempt is logged as a timeout rather than as an unexplained exit code. Neither code proves a
-          // timeout on its own: timeout passes the tool's own exit code through, so a tool that exits 124 itself, or
-          // is SIGKILLed for another reason (the OOM killer, a runner shutdown), gives the same code. So a code is
-          // only called a timeout when the attempt also ran for its whole limit.
-          const timedOutExitCode = 124;
-          const forceKilledExitCode = 137;
-          // timeout's own exit codes when it could not run the tool: 125 when timeout itself failed, 126 when the
-          // command was found but could not be run and 127 when it was not found. They usually come from timeout
-          // rather than the tool, so they are almost never a lost race and retrying them would only hide the error until
-          // the limit.
-          const timeoutFailedExitCodes = new Map([
-            [125, 'timeout itself failed'],
-            [126, 'the command could not be run'],
-            [127, 'the command was not found'],
-          ]);
-          const describeFailure = (exitCode, attemptTimeoutSeconds, attemptMilliseconds) => {
-            // The grace only starts once the limit is reached, so reaching the limit is the test for 137 as well.
-            const reachedLimit = attemptMilliseconds >= attemptTimeoutSeconds * 1000;
-            if (exitCode === timedOutExitCode && reachedLimit) {
-              return `timed out after ${attemptTimeoutSeconds}s`;
-            }
-            if (exitCode === forceKilledExitCode && reachedLimit) {
-              return `timed out after ${attemptTimeoutSeconds}s and was force-killed after a further ${killAfterSeconds}s`;
-            }
-            if (exitCode === forceKilledExitCode) {
-              return `failed with exit code ${exitCode} (killed)`;
-            }
-            return `failed with exit code ${exitCode}`;
-          };
-          const started = Date.now();
-          const elapsedSeconds = () => Math.floor((Date.now() - started) / 1000);
-          // A failed run may have written part of its result before failing; trimming both files back to their
-          // size before the first attempt stops that reaching later steps alongside a later attempt's result.
-          const envSize = fs.statSync(process.env.GITHUB_ENV).size;
-          const outputSize = fs.statSync(process.env.GITHUB_OUTPUT).size;
-
-          for (let attempt = 1; ; attempt++) {
-            const remainingSeconds = limitSeconds - elapsedSeconds();
-            // timeout treats 0s as no limit, so an attempt always gets at least a second.
-            const attemptTimeoutSeconds = Math.max(1, Math.min(remainingSeconds, maxAttemptSeconds));
-            // silent stops exec echoing its command line, which carries the token; the listeners still pass the
-            // tool's own output through to the log.
-            const attemptStarted = Date.now();
-            const exitCode = await exec.exec(
-              'timeout',
-              [
-                `--kill-after=${killAfterSeconds}s`,
-                `${attemptTimeoutSeconds}s`,
-                'dotnet', 'tool', 'run', '--allow-roll-forward', 'buildversion',
-                '--GithubToken', token,
-                '--TagPrefix', 'github',
-              ],
-              {
-                cwd: process.env.GITHUB_WORKSPACE,
-                ignoreReturnCode: true,
-                silent: true,
-                listeners: {
-                  stdout: (data) => process.stdout.write(data),
-                  stderr: (data) => process.stderr.write(data),
-                },
-              });
-            const attemptMilliseconds = Date.now() - attemptStarted;
-            const elapsed = elapsedSeconds();
-            if (exitCode === 0) {
-              core.info(`✅ Build number allocated on attempt ${attempt} after ${elapsed}s`);
-              return;
-            }
-
-            const failure = describeFailure(exitCode, attemptTimeoutSeconds, attemptMilliseconds);
-            // The tool creates the build-number tag before it detects and publishes the version, so a run that
-            // published BUILD_VERSION and still failed (e.g. version detection logged an error) has already taken a
-            // number; retrying would take another each time, so fail without retrying. Matches the tool's plain
-            // NAME=value line and the NAME<<delimiter form. An exception after the tag but before publishing is
-            // still retried and can skip a number: a known, accepted gap until the tool fixes it
-            // (https://github.com/funfair-tech/funfair-build-version/issues/437).
-            const appendedEnv = fs.readFileSync(process.env.GITHUB_ENV).subarray(envSize).toString('utf8');
-            const publishedVersion = /^BUILD_VERSION(=|<<)/m.test(appendedEnv);
-            fs.truncateSync(process.env.GITHUB_ENV, envSize);
-            fs.truncateSync(process.env.GITHUB_OUTPUT, outputSize);
-            if (timeoutFailedExitCodes.has(exitCode)) {
-              core.setFailed(
-                `❌ Attempt ${attempt} ${failure}: ${timeoutFailedExitCodes.get(exitCode)} (usually timeout itself, not the tool); not retrying`);
-              return;
-            }
-            if (publishedVersion) {
-              core.setFailed(`❌ Attempt ${attempt} ${failure} after taking a build number (BUILD_VERSION was published); not retrying`);
-              return;
-            }
-
-            const delaySeconds = Math.floor(Math.random() * 9) + 2;
-            if (limitSeconds - (elapsed + delaySeconds) < minAttemptSeconds) {
-              core.setFailed(
-                `❌ Could not allocate a build number: ${attempt} attempts failed in ${elapsed}s (limit ${limitSeconds}s); the last attempt ${failure}`);
-              return;
-            }
-
-            core.info(`⚠️ Attempt ${attempt} ${failure} (${elapsed}s elapsed); retrying in ${delaySeconds}s`);
-            await new Promise((resolve) => setTimeout(resolve, delaySeconds * 1000));
-          }
+    - name: "Define Build Version"
+      uses: ./.github/actions/dotnet-tool-run
+      with:
+        working-directory: "${{github.workspace}}"
+        tool-name: "buildversion"
+        tool-arguments: |
+          --GithubToken
+          ${{inputs.github-token}}
+          --TagPrefix
+          github
+          --BuildNumberTimeout
+          ${{steps.allocation-timeout.outputs.tool-timeout-minutes}}
+        timeout-minutes: "${{steps.allocation-timeout.outputs.run-timeout-minutes}}"
 
     - name: "Log build version"
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0

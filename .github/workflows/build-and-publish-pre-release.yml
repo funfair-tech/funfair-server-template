@@ -64,7 +64,7 @@ jobs:
       || 'ubuntu-latest'}}
 
     # No concurrency group: the number of builds allocating at once is unbounded, and a group cancels every
-    # pending job beyond one. Creating the tag ref is atomic, so the build-version action retries lost races
+    # pending job beyond one. Creating the tag ref is atomic, so the buildversion tool retries lost races
     # until its time limit instead; do not reintroduce a concurrency group here.
     # Expressions have no arithmetic, so the job limit steps up to stay above the allocation limit plus time for
     # checkout and tool installation.

@@ -190,17 +190,20 @@ delete it.
 
 The `define-build-version` job in `build-and-publish-pre-release.yml` and `build-and-publish-release.yml` defines the one
 build version that every later job uses. It takes the next build number by creating a tag, except for a pull request from
-a fork, a Dependabot build or a pull request run that does not build, which use a local version instead. When several builds start at once (for example when a burst of Dependabot pull requests merges),
-only one of them can create each tag, so every other build waits a random 2 to 10 seconds and tries again until it gets
-a number or a time limit passes. There is no concurrency group and no fixed number of attempts, because either could
-fail builds when more of them start together. A build that took a number and then failed (for example on a version
-detection error) fails straight away rather than retrying, because every retry would take another number.
+a fork, a Dependabot build or a pull request run that does not build, which use a local version instead. When several
+builds start at once (for example when a burst of Dependabot pull requests merges), only one of them can create each
+tag. The `buildversion` tool (FunFair.BuildVersion) retries a lost race itself, with backoff, until it gets a number or
+its `--BuildNumberTimeout` passes, and fails at once on an error that retrying cannot fix; the `build-version` action
+runs it once and passes the time limit below. There is no concurrency group, because it would cancel builds when more
+of them start together. This needs a FunFair.BuildVersion version that supports `--BuildNumberTimeout`
+(`DOTNET_TOOL_FUNFAIR_BUILDVERSION_VERSION`); an older version does not accept the option, so the job fails.
 
 - `BUILD_NUMBER_ALLOCATION_TIMEOUT_SECONDS`: how many seconds a build keeps retrying before it fails. A positive whole
-  number; the workflows pass `900` (15 minutes) when it is unset, because the `build-version` action takes the limit as
-  a required input with no default. Any other value fails the job: one that is not valid JSON (for example `abc`)
-  before it starts, because the job time limit reads it with `fromJSON`, and any other value that is not a positive
-  whole number (zero, a negative or fractional number, or JSON such as `true` or `null`) at the allocation step.
+  number, rounded up to whole minutes because the tool takes its timeout in minutes; the workflows pass `900`
+  (15 minutes) when it is unset, because the `build-version` action takes the limit as a required input with no
+  default. Any other value fails the job: one that is not valid JSON (for example `abc`) before it starts, because the
+  job time limit reads it with `fromJSON`, and any other value that is not a positive whole number (zero, a negative or
+  fractional number, or JSON such as `true` or `null`) at the allocation step.
 - The job's own time limit is 60 minutes when the value is 2700 (45 minutes) or less, and otherwise 360 minutes (the
   most a GitHub-hosted runner allows), so values above 20700 (345 minutes) are cut short by the job time limit.
 

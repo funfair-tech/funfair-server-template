@@ -30,6 +30,12 @@ inputs:
       when 'true' its output cannot issue workflow commands.
     required: false
     default: "false"
+  timeout-minutes:
+    description: >-
+      How long, in whole minutes, the tool may run before it is stopped and the action fails.
+      Must be a positive integer.
+    required: false
+    default: "10"
 
 runs:
   using: "composite"
@@ -42,13 +48,20 @@ runs:
         TOOL_ARGUMENTS: "${{inputs.tool-arguments}}"
         SINGLE_ARGUMENT: "${{inputs.single-argument}}"
         UNTRUSTED_OUTPUT: "${{inputs.untrusted-output}}"
+        TIMEOUT_MINUTES: "${{inputs.timeout-minutes}}"
         WORKING_DIRECTORY: "${{inputs.working-directory}}"
       with:
         script: |
           const crypto = require('node:crypto');
           const { execFileSync } = require('node:child_process');
 
-          const timeoutMinutes = 10;
+          const timeoutText = process.env.TIMEOUT_MINUTES.trim();
+          if (!/^[1-9][0-9]*$/.test(timeoutText)) {
+            core.setFailed('❌ timeout-minutes must be a positive integer');
+            return;
+          }
+
+          const timeoutMinutes = Number(timeoutText);
           const timeoutMs = timeoutMinutes * 60 * 1000;
           const toolName = process.env.TOOL_NAME;
           const argumentsText = process.env.TOOL_ARGUMENTS.replace(/\n$/, '');
