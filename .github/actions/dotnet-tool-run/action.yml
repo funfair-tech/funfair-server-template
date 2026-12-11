@@ -48,7 +48,8 @@ runs:
           const crypto = require('node:crypto');
           const { execFileSync } = require('node:child_process');
 
-          const timeoutMs = 10 * 60 * 1000;
+          const timeoutMinutes = 10;
+          const timeoutMs = timeoutMinutes * 60 * 1000;
           const toolName = process.env.TOOL_NAME;
           const argumentsText = (process.env.TOOL_ARGUMENTS || '').replace(/\n$/, '');
 
@@ -107,6 +108,6 @@ runs:
             const name = toolName.replace(/[\r\n]/g, ' ');
             const timedOut = error.code === 'ETIMEDOUT';
             // The error message is not used: it repeats the command line, and the arguments may hold a secret.
-            core.setFailed(timedOut ? `❌ ${name} timed out after 10 minutes` : `❌ ${name} failed with exit code ${error.status}`);
+            core.setFailed(timedOut ? `❌ ${name} timed out after ${timeoutMinutes} minutes` : `❌ ${name} failed with exit code ${error.status}`);
             return;
           }

@@ -42,7 +42,7 @@ runs:
           core.setSecret(token);
 
           const limitSeconds = Number(timeoutSeconds);
-          // Matches the 'timeout 10m' that dotnet-tool-run applies to a single tool run; keep the two in step.
+          // Matches timeoutMinutes (10) in dotnet-tool-run, its limit for a single tool run; keep the two in step.
           const maxAttemptSeconds = 600;
           // A retry with less time than this left would be killed before it could allocate, and killing it after the
           // tag is created skips a number, so stop instead. This applies only to retries: a limit below it still gets
