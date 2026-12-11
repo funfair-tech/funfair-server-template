@@ -85,7 +85,7 @@ runs:
               return;
             }
 
-            core.info(`Pushing ${packagePath}`);
+            core.info(`ℹ️ Pushing ${packagePath}`);
             // Sort order: command line order
             const commandArguments = [
               'nuget', 'push', packagePath,
