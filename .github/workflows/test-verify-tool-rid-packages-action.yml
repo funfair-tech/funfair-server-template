@@ -370,10 +370,26 @@ jobs:
           REAL_ALL_PRESENT_OUTCOME: "${{steps.real-all-present.outcome}}"
           REAL_ALL_PRESENT_POINTERS: "${{steps.real-all-present.outputs.pointers-checked}}"
           REAL_ALL_PRESENT_FOUND: "${{steps.real-all-present.outputs.rid-packages-found}}"
+          REAL_ALL_PRESENT_RID_PACKAGES: "${{steps.real-all-present.outputs.rid-packages}}"
+          REAL_ALL_PRESENT_OTHER_PACKAGES: "${{steps.real-all-present.outputs.other-packages}}"
+          PLAIN_LIBRARY_RID_PACKAGES: "${{steps.plain-library.outputs.rid-packages}}"
+          PLAIN_LIBRARY_OTHER_PACKAGES: "${{steps.plain-library.outputs.other-packages}}"
           REAL_ANY_MISSING_OUTCOME: "${{steps.real-any-missing.outcome}}"
         with:
           script: |
+            const path = require('node:path');
+
             const env = process.env;
+            const fixturePath = (fixture, fileName) => path.join(env.RUNNER_TEMP, 'rid-fixtures', fixture, fileName);
+            const realVersion = '1.10.221.3058';
+
+            // Sort order: file name, ascending (the order the action lists them in)
+            const realRuntimeIdentifierPackages = [
+              fixturePath('real-all-present', `credfeto.changelog.cmd.any.${realVersion}.nupkg`),
+              fixturePath('real-all-present', `credfeto.changelog.cmd.linux-x64.${realVersion}.nupkg`),
+            ].join('\n');
+            const realPointerPackage = fixturePath('real-all-present', `credfeto.changelog.cmd.${realVersion}.nupkg`);
+            const plainLibraryPackage = fixturePath('plain-library', 'MyLib.1.2.3.nupkg');
 
             // Sort order: the order the steps under test run in
             const expectations = [
@@ -387,11 +403,23 @@ jobs:
               { name: 'wrong-version outcome', actual: env.WRONG_VERSION_OUTCOME, expected: 'failure' },
               { name: 'plain-library outcome', actual: env.PLAIN_LIBRARY_OUTCOME, expected: 'success' },
               { name: 'plain-library pointers checked', actual: env.PLAIN_LIBRARY_POINTERS, expected: '0' },
+              { name: 'plain-library rid-packages', actual: env.PLAIN_LIBRARY_RID_PACKAGES, expected: '' },
+              { name: 'plain-library other-packages', actual: env.PLAIN_LIBRARY_OTHER_PACKAGES, expected: plainLibraryPackage },
               { name: 'plain-tool outcome', actual: env.PLAIN_TOOL_OUTCOME, expected: 'success' },
               { name: 'plain-tool pointers checked', actual: env.PLAIN_TOOL_POINTERS, expected: '0' },
               { name: 'real-all-present outcome', actual: env.REAL_ALL_PRESENT_OUTCOME, expected: 'success' },
               { name: 'real-all-present pointers checked', actual: env.REAL_ALL_PRESENT_POINTERS, expected: '1' },
               { name: 'real-all-present RID packages found', actual: env.REAL_ALL_PRESENT_FOUND, expected: '2' },
+              {
+                name: 'real-all-present rid-packages',
+                actual: env.REAL_ALL_PRESENT_RID_PACKAGES,
+                expected: realRuntimeIdentifierPackages,
+              },
+              {
+                name: 'real-all-present other-packages',
+                actual: env.REAL_ALL_PRESENT_OTHER_PACKAGES,
+                expected: realPointerPackage,
+              },
               { name: 'real-any-missing outcome', actual: env.REAL_ANY_MISSING_OUTCOME, expected: 'failure' },
             ];
 

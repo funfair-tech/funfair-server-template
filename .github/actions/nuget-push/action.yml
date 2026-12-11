@@ -10,6 +10,17 @@ inputs:
     description: "API key to authenticate when pushing packages"
     required: true
 
+  # PUSH ORDER (both empty pushes every package in dist in one call)
+  # Sort order: push order
+  first-packages:
+    description: "Absolute paths of packages to push first, one per line"
+    required: false
+    default: ""
+  remaining-packages:
+    description: "Absolute paths of packages to push after first-packages, one per line"
+    required: false
+    default: ""
+
 runs:
   using: "composite"
   steps:
@@ -34,6 +45,7 @@ runs:
           }
 
     - name: "NuGet Push"
+      if: inputs.first-packages == '' && inputs.remaining-packages == ''
       working-directory: "${{github.workspace}}"
       shell: bash
       run: |
@@ -41,3 +53,44 @@ runs:
       env:
         NUGET_FEED: "${{inputs.nuget-feed}}"
         NUGET_API_KEY: "${{inputs.nuget-api-key}}"
+
+    - name: "NuGet Push (in order)"
+      if: inputs.first-packages != '' || inputs.remaining-packages != ''
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        NUGET_FEED: "${{inputs.nuget-feed}}"
+        NUGET_API_KEY: "${{inputs.nuget-api-key}}"
+        FIRST_PACKAGES: "${{inputs.first-packages}}"
+        REMAINING_PACKAGES: "${{inputs.remaining-packages}}"
+      with:
+        script: |
+          const { execFileSync } = require('node:child_process');
+
+          const TIMEOUT_EXIT_CODE = 124;
+          const toList = (text) => (text || '').split('\n').map((line) => line.trim()).filter((line) => line !== '');
+
+          // Sort order: push order
+          const packages = [...toList(process.env.FIRST_PACKAGES), ...toList(process.env.REMAINING_PACKAGES)];
+
+          // dotnet nuget push takes one path or glob per call, so each package is pushed on its own to keep the order
+          for (const packagePath of packages) {
+            core.info(`Pushing ${packagePath}`);
+            // Sort order: command line order
+            const commandArguments = [
+              '10m', 'dotnet', 'nuget', 'push', packagePath,
+              '--source', process.env.NUGET_FEED,
+              '--api-key', process.env.NUGET_API_KEY,
+              '--skip-duplicate',
+            ];
+            try {
+              execFileSync('timeout', commandArguments, { cwd: process.env.GITHUB_WORKSPACE, stdio: 'inherit' });
+            } catch (error) {
+              // The error message is not used: it repeats the command line, which holds the API key.
+              core.setFailed(error.status === TIMEOUT_EXIT_CODE
+                ? `❌ Pushing ${packagePath} timed out after 10 minutes`
+                : `❌ Pushing ${packagePath} failed with exit code ${error.status}`);
+              return;
+            }
+          }
+
+          core.info(`✅ Pushed ${packages.length} package(s) in order`);

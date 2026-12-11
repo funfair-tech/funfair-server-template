@@ -10,6 +10,17 @@ inputs:
     description: "Sleet feed to push packages to"
     required: false
 
+  # PUSH ORDER (both empty pushes the whole of dist in one call)
+  # Sort order: push order
+  first-packages:
+    description: "Absolute paths of packages to push first, one per line"
+    required: false
+    default: ""
+  remaining-packages:
+    description: "Absolute paths of packages to push after first-packages, one per line"
+    required: false
+    default: ""
+
   # DOTNET TOOLS (empty installs the latest version)
   # Sort order: alphabetical, ascending, case-insensitive
   dotnet-tool-sleet-version:
@@ -38,6 +49,7 @@ runs:
         secret: "${{inputs.sleet-config}}"
 
     - name: "Sleet: Publish Packages to Nuget (Using Sleet)"
+      if: inputs.first-packages == '' && inputs.remaining-packages == ''
       uses: ./.github/actions/dotnet-tool-run
       with:
         working-directory: "${{github.workspace}}"
@@ -45,6 +57,35 @@ runs:
         tool-arguments: |
           push
           ${{github.workspace}}/dist
+          --config
+          ${{steps.sleet-config.outputs.file}}
+          --source
+          ${{inputs.sleet-feed}}
+
+    # Each package list holds one path per line, so dotnet-tool-run passes every path as its own argument
+    - name: "Sleet: Publish First Packages to Nuget (Using Sleet)"
+      if: inputs.first-packages != ''
+      uses: ./.github/actions/dotnet-tool-run
+      with:
+        working-directory: "${{github.workspace}}"
+        tool-name: "sleet"
+        tool-arguments: |
+          push
+          ${{inputs.first-packages}}
+          --config
+          ${{steps.sleet-config.outputs.file}}
+          --source
+          ${{inputs.sleet-feed}}
+
+    - name: "Sleet: Publish Remaining Packages to Nuget (Using Sleet)"
+      if: inputs.remaining-packages != ''
+      uses: ./.github/actions/dotnet-tool-run
+      with:
+        working-directory: "${{github.workspace}}"
+        tool-name: "sleet"
+        tool-arguments: |
+          push
+          ${{inputs.remaining-packages}}
           --config
           ${{steps.sleet-config.outputs.file}}
           --source
