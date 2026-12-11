@@ -47,7 +47,14 @@ runs:
           const path = require('node:path');
 
           const nvmrc = path.join(process.env.GITHUB_WORKSPACE, '.nvmrc');
-          const exists = fs.existsSync(nvmrc) && fs.statSync(nvmrc).isFile() && (process.env.NVMRC_HASH || '') !== '';
+          const isFile = (file) => {
+            try {
+              return fs.statSync(file).isFile();
+            } catch {
+              return false;
+            }
+          };
+          const exists = isFile(nvmrc) && (process.env.NVMRC_HASH || '') !== '';
 
           core.setOutput('NVMRC_EXIST', exists ? 'true' : 'false');
 
@@ -100,7 +107,13 @@ runs:
           const path = require('node:path');
 
           const workspace = process.env.GITHUB_WORKSPACE;
-          const isFile = (file) => fs.existsSync(file) && fs.statSync(file).isFile();
+          const isFile = (file) => {
+            try {
+              return fs.statSync(file).isFile();
+            } catch {
+              return false;
+            }
+          };
 
           // Sort order: search order (workspace root before src)
           const candidates = [workspace, path.join(workspace, 'src')];
