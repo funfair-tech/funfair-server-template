@@ -32,7 +32,9 @@ runs:
         script: |
           const fs = require('fs');
 
-          const timeoutSeconds = process.env.ALLOCATION_TIMEOUT_SECONDS;
+          // Trimmed because the workflows read the same repository variable with fromJSON, which allows surrounding
+          // whitespace, so a value saved as e.g. "900\n" must be accepted here too.
+          const timeoutSeconds = process.env.ALLOCATION_TIMEOUT_SECONDS.trim();
           if (!/^[1-9][0-9]*$/.test(timeoutSeconds)) {
             core.setFailed('❌ allocation-timeout-seconds must be a positive integer');
             return;
