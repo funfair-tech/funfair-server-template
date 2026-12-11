@@ -10,14 +10,16 @@ inputs:
     description: "Sleet feed to push packages to"
     required: false
 
-  # PUSH ORDER (both empty pushes the whole of dist in one call)
+  # PUSH ORDER (empty first-packages pushes the whole of dist in one call, as nothing needs ordering)
   # Sort order: push order
   first-packages:
     description: "Absolute paths of packages to push first, one per line"
     required: false
     default: ""
   remaining-packages:
-    description: "Absolute paths of packages to push after first-packages, one per line"
+    description: >-
+      Absolute paths of packages to push after first-packages, one per line;
+      only used when first-packages is set
     required: false
     default: ""
 
@@ -49,7 +51,7 @@ runs:
         secret: "${{inputs.sleet-config}}"
 
     - name: "Sleet: Publish Packages to Nuget (Using Sleet)"
-      if: inputs.first-packages == '' && inputs.remaining-packages == ''
+      if: inputs.first-packages == ''
       uses: ./.github/actions/dotnet-tool-run
       with:
         working-directory: "${{github.workspace}}"
@@ -78,7 +80,7 @@ runs:
           ${{inputs.sleet-feed}}
 
     - name: "Sleet: Publish Remaining Packages to Nuget (Using Sleet)"
-      if: inputs.remaining-packages != ''
+      if: inputs.first-packages != '' && inputs.remaining-packages != ''
       uses: ./.github/actions/dotnet-tool-run
       with:
         working-directory: "${{github.workspace}}"

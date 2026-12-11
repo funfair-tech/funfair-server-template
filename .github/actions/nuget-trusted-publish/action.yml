@@ -10,14 +10,16 @@ inputs:
     description: "nuget.org username (profile name) the trusted publishing policy is registered against"
     required: true
 
-  # PUSH ORDER (both empty pushes every package in dist in one call)
+  # PUSH ORDER (empty first-packages pushes every package in dist in one call, as nothing needs ordering)
   # Sort order: push order
   first-packages:
     description: "Absolute paths of packages to push first, one per line"
     required: false
     default: ""
   remaining-packages:
-    description: "Absolute paths of packages to push after first-packages, one per line"
+    description: >-
+      Absolute paths of packages to push after first-packages, one per line;
+      only used when first-packages is set
     required: false
     default: ""
 
