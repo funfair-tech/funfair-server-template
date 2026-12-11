@@ -167,11 +167,15 @@ jobs:
       # The only step that sets the job output. A fork pull request (including one from a
       # dependabot/ branch) and an in-repo pull request run that does not build take the pull
       # request version, a Dependabot build takes the Dependabot version, and a trusted run takes
-      # the allocated number, which the build-version action exports as BUILD_VERSION. A run whose
-      # flags evaluate to anything else allocated nothing, so the version is empty and this fails.
+      # the allocated number, which the build-version action has already checked and exported as
+      # BUILD_VERSION. The local versions are formatted from numbers only. A run whose flags
+      # evaluate to anything else allocated nothing, so the output is empty and build-pre-release's
+      # "Check Build Version Defined" fails.
       - name: "Export Build Version"
         id: build-version
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        shell: bash
+        run: |
+          echo "build-version=$DEFINED_BUILD_VERSION" >> "$GITHUB_OUTPUT"
         env:
           DEFINED_BUILD_VERSION: >-
             ${{(env.IS_FORK_PR == 'true' || env.SKIP_BUILD == 'true')
@@ -179,20 +183,6 @@ jobs:
             || env.IS_DEPENDABOT == 'true'
             && format('0.0.0-dependabot.{0}', github.run_number)
             || env.BUILD_VERSION}}
-        with:
-          script: |
-            const buildVersion = process.env.DEFINED_BUILD_VERSION ?? '';
-            if (buildVersion === '') {
-              core.setFailed('❌ No build version was defined');
-              return;
-            }
-            if (/[\r\n]/.test(buildVersion)) {
-              core.setFailed('❌ The build version must not contain newlines');
-              return;
-            }
-            core.info(`✅ Build version: \u001b[38;5;6m${buildVersion}`);
-            core.notice(`Build version: ${buildVersion}`);
-            core.setOutput('build-version', buildVersion);
 
   # @@required: merge
   build-pre-release:
