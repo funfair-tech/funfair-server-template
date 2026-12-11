@@ -56,6 +56,20 @@ runs:
           // attempt, so a short limit still gets its whole time and a tool that exits on SIGTERM loses nothing; the
           // jobs' timeout-minutes leave room above the allocation limit for it.
           const killAfterSeconds = 30;
+          // timeout's own exit codes for an attempt it stopped: 124 when the tool exited on the SIGTERM sent at the
+          // attempt's limit, and 137 (128 + SIGKILL) when the tool ignored it and was killed after the grace. Named so
+          // a timed-out attempt is logged as a timeout rather than as an unexplained exit code.
+          const timedOutExitCode = 124;
+          const forceKilledExitCode = 137;
+          const describeFailure = (exitCode, attemptTimeoutSeconds) => {
+            if (exitCode === timedOutExitCode) {
+              return `timed out after ${attemptTimeoutSeconds}s`;
+            }
+            if (exitCode === forceKilledExitCode) {
+              return `timed out after ${attemptTimeoutSeconds}s and was force-killed after a further ${killAfterSeconds}s`;
+            }
+            return `failed with exit code ${exitCode}`;
+          };
           const started = Date.now();
           const elapsedSeconds = () => Math.floor((Date.now() - started) / 1000);
           // A failed run may have written part of its result before failing; trimming both files back to their
@@ -93,6 +107,7 @@ runs:
               return;
             }
 
+            const failure = describeFailure(exitCode, attemptTimeoutSeconds);
             // The tool creates the build-number tag before it detects and publishes the version, so a run that
             // published BUILD_VERSION and still failed (e.g. version detection logged an error) has already taken a
             // number; retrying would take another each time, so fail without retrying. Matches the tool's plain
@@ -104,18 +119,18 @@ runs:
             fs.truncateSync(process.env.GITHUB_ENV, envSize);
             fs.truncateSync(process.env.GITHUB_OUTPUT, outputSize);
             if (publishedVersion) {
-              core.setFailed(
-                `❌ Attempt ${attempt} failed with exit code ${exitCode} after taking a build number (BUILD_VERSION was published); not retrying`);
+              core.setFailed(`❌ Attempt ${attempt} ${failure} after taking a build number (BUILD_VERSION was published); not retrying`);
               return;
             }
 
             const delaySeconds = Math.floor(Math.random() * 9) + 2;
             if (limitSeconds - (elapsed + delaySeconds) < minAttemptSeconds) {
-              core.setFailed(`❌ Could not allocate a build number: ${attempt} attempts failed in ${elapsed}s (limit ${limitSeconds}s)`);
+              core.setFailed(
+                `❌ Could not allocate a build number: ${attempt} attempts failed in ${elapsed}s (limit ${limitSeconds}s); the last attempt ${failure}`);
               return;
             }
 
-            core.info(`⚠️ Attempt ${attempt} failed with exit code ${exitCode} after ${elapsed}s; retrying in ${delaySeconds}s`);
+            core.info(`⚠️ Attempt ${attempt} ${failure} (${elapsed}s elapsed); retrying in ${delaySeconds}s`);
             await new Promise((resolve) => setTimeout(resolve, delaySeconds * 1000));
           }
 
