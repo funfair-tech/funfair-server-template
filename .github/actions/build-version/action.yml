@@ -58,7 +58,10 @@ runs:
           const killAfterSeconds = 30;
           // timeout's own exit codes for an attempt it stopped: 124 when the tool exited on the SIGTERM sent at the
           // attempt's limit, and 137 (128 + SIGKILL) when the tool ignored it and was killed after the grace. Named so
-          // a timed-out attempt is logged as a timeout rather than as an unexplained exit code.
+          // a timed-out attempt is logged as a timeout rather than as an unexplained exit code. Neither code proves a
+          // timeout on its own: timeout passes the tool's own exit code through, so a tool that exits 124 itself, or
+          // is SIGKILLed for another reason (the OOM killer, a runner shutdown), gives the same code. So a code is
+          // only called a timeout when the attempt also ran for its whole limit.
           const timedOutExitCode = 124;
           const forceKilledExitCode = 137;
           // timeout's own exit codes when it could not run the tool: 125 when timeout itself failed, 126 when the
@@ -69,12 +72,17 @@ runs:
             [126, 'the command could not be run'],
             [127, 'the command was not found'],
           ]);
-          const describeFailure = (exitCode, attemptTimeoutSeconds) => {
-            if (exitCode === timedOutExitCode) {
+          const describeFailure = (exitCode, attemptTimeoutSeconds, attemptMilliseconds) => {
+            // The grace only starts once the limit is reached, so reaching the limit is the test for 137 as well.
+            const reachedLimit = attemptMilliseconds >= attemptTimeoutSeconds * 1000;
+            if (exitCode === timedOutExitCode && reachedLimit) {
               return `timed out after ${attemptTimeoutSeconds}s`;
             }
-            if (exitCode === forceKilledExitCode) {
+            if (exitCode === forceKilledExitCode && reachedLimit) {
               return `timed out after ${attemptTimeoutSeconds}s and was force-killed after a further ${killAfterSeconds}s`;
+            }
+            if (exitCode === forceKilledExitCode) {
+              return `failed with exit code ${exitCode} (killed)`;
             }
             return `failed with exit code ${exitCode}`;
           };
@@ -91,6 +99,7 @@ runs:
             const attemptTimeoutSeconds = Math.max(1, Math.min(remainingSeconds, maxAttemptSeconds));
             // silent stops exec echoing its command line, which carries the token; the listeners still pass the
             // tool's own output through to the log.
+            const attemptStarted = Date.now();
             const exitCode = await exec.exec(
               'timeout',
               [
@@ -109,13 +118,14 @@ runs:
                   stderr: (data) => process.stderr.write(data),
                 },
               });
+            const attemptMilliseconds = Date.now() - attemptStarted;
             const elapsed = elapsedSeconds();
             if (exitCode === 0) {
               core.info(`✅ Build number allocated on attempt ${attempt} after ${elapsed}s`);
               return;
             }
 
-            const failure = describeFailure(exitCode, attemptTimeoutSeconds);
+            const failure = describeFailure(exitCode, attemptTimeoutSeconds, attemptMilliseconds);
             // The tool creates the build-number tag before it detects and publishes the version, so a run that
             // published BUILD_VERSION and still failed (e.g. version detection logged an error) has already taken a
             // number; retrying would take another each time, so fail without retrying. Matches the tool's plain
