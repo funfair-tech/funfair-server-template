@@ -98,6 +98,8 @@ runs:
             fs.copyFileSync(file, path.join(dist, path.basename(file)));
           }
 
+    # Runs on every pack, including builds that do not publish (empty nuget-feed-type), so a tool pointer with a
+    # missing or invalid RID package is caught as soon as it is built rather than at release time
     - name: "Dotnet: Verify tool RID packages"
       id: verify-rid-packages
       uses: ./.github/actions/verify-tool-rid-packages
