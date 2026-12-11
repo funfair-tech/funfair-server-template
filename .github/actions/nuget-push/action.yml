@@ -101,10 +101,11 @@ runs:
               });
             } catch (error) {
               // The error message is not used: it repeats the command line, which holds the API key.
-              // A timeout leaves error.status null, so error.code is checked first
+              // A timeout or any other kill leaves error.status null, so error.code and error.signal are checked first
+              const outcome = error.signal ? `was stopped by signal ${error.signal}` : `failed with exit code ${error.status}`;
               core.setFailed(error.code === 'ETIMEDOUT'
                 ? `❌ Pushing ${packagePath} timed out: the whole push is limited to ${TIMEOUT_MINUTES} minutes`
-                : `❌ Pushing ${packagePath} failed with exit code ${error.status}`);
+                : `❌ Pushing ${packagePath} ${outcome}`);
               return;
             }
           }
