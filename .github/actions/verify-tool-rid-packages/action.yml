@@ -9,12 +9,6 @@ inputs:
     description: "Directory holding the .nupkg files to check"
     required: true
 outputs:
-  pointers-checked:
-    description: "Number of tool pointer packages checked"
-    value: "${{steps.verify.outputs.pointers-checked}}"
-  rid-packages-found:
-    description: "Number of RID packages found for the pointer packages checked"
-    value: "${{steps.verify.outputs.rid-packages-found}}"
   rid-packages:
     description: >-
       Absolute paths of the packages a pointer package names as its RID packages, sorted, one per line;
@@ -238,9 +232,6 @@ runs:
               }
             }
           }
-
-          core.setOutput('pointers-checked', pointers.length);
-          core.setOutput('rid-packages-found', runtimeIdentifierPackageFiles.size);
 
           const isRuntimeIdentifierPackage = (name) => runtimeIdentifierPackageFiles.has(name);
           const toPathList = (names) => names.map((name) => path.join(packageDirectory, name)).join('\n');
