@@ -50,6 +50,8 @@ runs:
       with:
         secret: "${{inputs.sleet-config}}"
 
+    # Every sleet push passes --skip-existing, so packages already on the feed are skipped rather than failing the
+    # publish, matching --skip-duplicate on the NuGet path
     - name: "Sleet: Publish Packages to Nuget (Using Sleet)"
       if: inputs.first-packages == ''
       uses: ./.github/actions/dotnet-tool-run
@@ -63,11 +65,12 @@ runs:
           ${{steps.sleet-config.outputs.file}}
           --source
           ${{inputs.sleet-feed}}
+          --skip-existing
 
     # Each package list holds one path per line, so dotnet-tool-run passes every path as its own argument.
     # The ordered path is two sleet push calls, so unlike the single call it is not one feed transaction:
-    # --skip-existing lets a re-run after a partial publish (RID packages pushed, then the second call failed) skip
-    # the packages already on the feed and finish the publish.
+    # --skip-existing also lets a re-run after a partial publish (RID packages pushed, then the second call failed)
+    # skip the packages already on the feed and finish the publish.
     # dotnet-tool-run limits each call to 10 minutes, so the ordered path can take up to 20 minutes in total. That is
     # intended: each call commits under its own feed lock, and sharing one deadline would need a deadline input on the
     # shared dotnet-tool-run action
