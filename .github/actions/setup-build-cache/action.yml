@@ -33,7 +33,6 @@ runs:
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
         USE_NUGET_CACHE_INPUT: "${{inputs.use-nuget-cache}}"
-        CACHE_RUNNER_ENVIRONMENT: "${{runner.environment}}"
       with:
         script: |
           const requested = (process.env.USE_NUGET_CACHE_INPUT || '').toLowerCase();
@@ -46,7 +45,7 @@ runs:
           }
 
           // Only self-hosted runners can reach the caches.
-          const useCache = requested === 'true' && process.env.CACHE_RUNNER_ENVIRONMENT === 'self-hosted' ? 'true' : 'false';
+          const useCache = requested === 'true' && process.env.RUNNER_ENVIRONMENT === 'self-hosted' ? 'true' : 'false';
 
           core.exportVariable('USE_NUGET_CACHE', useCache);
           core.setOutput('use-nuget-cache', useCache);
