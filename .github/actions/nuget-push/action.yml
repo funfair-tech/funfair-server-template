@@ -101,8 +101,11 @@ runs:
               });
             } catch (error) {
               // The error message is not used: it repeats the command line, which holds the API key.
-              // A timeout or any other kill leaves error.status null, so error.code and error.signal are checked first
-              const outcome = error.signal ? `was stopped by signal ${error.signal}` : `failed with exit code ${error.status}`;
+              // A timeout or any other kill leaves error.status null, so error.code and error.signal are checked first;
+              // a process that could not be started at all (ENOENT, EACCES) has neither a signal nor a status
+              const outcome = error.signal
+                ? `was stopped by signal ${error.signal}`
+                : error.status != null ? `failed with exit code ${error.status}` : `could not be started (${error.code})`;
               core.setFailed(error.code === 'ETIMEDOUT'
                 ? `❌ Pushing ${packagePath} timed out: the whole push is limited to ${TIMEOUT_MINUTES} minutes`
                 : `❌ Pushing ${packagePath} ${outcome}`);
