@@ -10,14 +10,16 @@ inputs:
     description: "API key to authenticate when pushing packages"
     required: true
 
-  # PUSH ORDER (both empty pushes every package in dist in one call)
+  # PUSH ORDER (empty first-packages pushes every package in dist in one call, as nothing needs ordering)
   # Sort order: push order
   first-packages:
     description: "Absolute paths of packages to push first, one per line"
     required: false
     default: ""
   remaining-packages:
-    description: "Absolute paths of packages to push after first-packages, one per line"
+    description: >-
+      Absolute paths of packages to push after first-packages, one per line;
+      only used when first-packages is set
     required: false
     default: ""
 
@@ -45,7 +47,7 @@ runs:
           }
 
     - name: "NuGet Push"
-      if: inputs.first-packages == '' && inputs.remaining-packages == ''
+      if: inputs.first-packages == ''
       working-directory: "${{github.workspace}}"
       shell: bash
       run: |
@@ -55,7 +57,7 @@ runs:
         NUGET_API_KEY: "${{inputs.nuget-api-key}}"
 
     - name: "NuGet Push (in order)"
-      if: inputs.first-packages != '' || inputs.remaining-packages != ''
+      if: inputs.first-packages != ''
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
         NUGET_FEED: "${{inputs.nuget-feed}}"
