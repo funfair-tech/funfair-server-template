@@ -151,12 +151,21 @@ runs:
               throw new Error(`no <id> or <version> element in ${nuspecEntry.name}`);
             }
 
-            const toolSettingsEntry = entries.find((entry) => toolSettingsPattern.test(entry.name));
-            const runtimeIdentifierPackages = toolSettingsEntry
-              ? readRuntimeIdentifierPackages(readEntryText(buffer, toolSettingsEntry))
-              : [];
+            // A multi-targeted pointer has one settings file per target framework, each listing its own RID packages
+            const runtimeIdentifierPackages = new Map();
+            const invalidElements = [];
+            for (const toolSettingsEntry of entries.filter((entry) => toolSettingsPattern.test(entry.name))) {
+              for (const element of readRuntimeIdentifierPackages(readEntryText(buffer, toolSettingsEntry))) {
+                if (!element.id || !element.runtimeIdentifier) {
+                  invalidElements.push(`${toolSettingsEntry.name} has a RuntimeIdentifierPackage without an Id or RuntimeIdentifier`);
+                  continue;
+                }
 
-            return { id, version, runtimeIdentifierPackages };
+                runtimeIdentifierPackages.set(element.id.toLowerCase(), element);
+              }
+            }
+
+            return { id, version, runtimeIdentifierPackages: [...runtimeIdentifierPackages.values()], invalidElements };
           }
 
           // NuGet compares versions after normalising them: build metadata dropped, leading zeros removed from each
@@ -205,18 +214,22 @@ runs:
 
             const key = identityKey(packageInfo.id, packageInfo.version);
             filesByIdentity.set(key, [...(filesByIdentity.get(key) ?? []), packageFile]);
-            if (packageInfo.runtimeIdentifierPackages.length > 0) {
+            if (packageInfo.runtimeIdentifierPackages.length > 0 || packageInfo.invalidElements.length > 0) {
               pointers.push({ packageFile, ...packageInfo });
             }
           }
 
-          const missing = [];
+          const problems = [];
           const runtimeIdentifierPackageFiles = new Set();
-          for (const { packageFile, version, runtimeIdentifierPackages } of pointers) {
+          for (const { packageFile, version, runtimeIdentifierPackages, invalidElements } of pointers) {
+            for (const invalidElement of invalidElements) {
+              problems.push(`${packageFile}: ${invalidElement}`);
+            }
+
             for (const { runtimeIdentifier, id } of runtimeIdentifierPackages) {
               const files = filesByIdentity.get(identityKey(id, version)) ?? [];
               if (files.length === 0) {
-                missing.push(`${packageFile}: RID '${runtimeIdentifier}' expects ${id} ${version}`);
+                problems.push(`${packageFile}: RID '${runtimeIdentifier}' expects ${id} ${version}, which is missing`);
               }
 
               for (const file of files) {
@@ -233,12 +246,12 @@ runs:
           core.setOutput('rid-packages', toPathList(packageFiles.filter(isRuntimeIdentifierPackage)));
           core.setOutput('other-packages', toPathList(packageFiles.filter((name) => !isRuntimeIdentifierPackage(name))));
 
-          if (missing.length > 0) {
+          if (problems.length > 0) {
             // An unreadable package cannot be matched, so a RID package that is present but unreadable shows as missing
             const unreadableNote = unreadable.length > 0
-              ? `\nThese packages could not be read, so a RID package listed above may be one of them: ${unreadable.join(', ')}`
+              ? `\nThese packages could not be read, so a missing RID package may be one of them: ${unreadable.join(', ')}`
               : '';
-            core.setFailed(`❌ Tool RID packages missing from ${packageDirectory}:\n${missing.join('\n')}${unreadableNote}`);
+            core.setFailed(`❌ Tool RID package check failed in ${packageDirectory}:\n${problems.join('\n')}${unreadableNote}`);
             return;
           }
 
