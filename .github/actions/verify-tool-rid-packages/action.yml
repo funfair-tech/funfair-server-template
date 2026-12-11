@@ -182,8 +182,9 @@ runs:
             pointersChecked++;
             for (const { runtimeIdentifier, id } of pointer.runtimeIdentifierPackages) {
               const expected = `${id}.${pointer.version}.nupkg`;
-              if (availablePackages.has(expected.toLowerCase())) {
-                runtimeIdentifierPackageNames.add(expected.toLowerCase());
+              const expectedKey = expected.toLowerCase();
+              if (availablePackages.has(expectedKey)) {
+                runtimeIdentifierPackageNames.add(expectedKey);
               } else {
                 missing.push(`${packageFile}: RID '${runtimeIdentifier}' expects ${expected}`);
               }
