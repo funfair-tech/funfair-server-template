@@ -210,7 +210,7 @@ runs:
           }
 
           if (pointersChecked === 0) {
-            core.info(`No tool pointer packages found in ${packageDirectory}; RID package check skipped`);
+            core.info(`ℹ️ No tool pointer packages found in ${packageDirectory}, so there are no RID packages to check`);
             return;
           }
 
