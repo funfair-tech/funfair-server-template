@@ -195,15 +195,20 @@ jobs:
               return { fileName, content: zip(entries) };
             }
 
-            const pointer = (method, toolSettingsName = 'tools/any/any/DotnetToolSettings.xml') => nupkg({
-              fileName: `MyTool.${VERSION}.nupkg`,
+            // fileVersion is the normalised version dotnet pack puts in the file name, which can differ from the nuspec
+            const pointer = (method, {
+              toolSettingsName = 'tools/any/any/DotnetToolSettings.xml',
+              version = VERSION,
+              fileVersion = version,
+            } = {}) => nupkg({
+              fileName: `MyTool.${fileVersion}.nupkg`,
               id: 'MyTool',
-              version: VERSION,
+              version,
               toolSettings: { name: toolSettingsName, text: pointerToolSettings, method },
             });
 
-            const ridPackage = (rid, version) => nupkg({
-              fileName: `mytool.${rid}.${version}.nupkg`,
+            const ridPackage = (rid, version, fileVersion = version) => nupkg({
+              fileName: `mytool.${rid}.${fileVersion}.nupkg`,
               id: `MyTool.${rid}`,
               version,
               toolSettings: {
@@ -228,6 +233,15 @@ jobs:
                 packages: [pointer(COMPRESSION_DEFLATED), ridPackage('linux-x64', VERSION)],
               },
               {
+                // The nuspecs hold SemVer2 build metadata, which dotnet pack leaves out of the file names
+                name: 'build-metadata-all-present',
+                packages: [
+                  pointer(COMPRESSION_DEFLATED, { version: `${VERSION}+abc123`, fileVersion: VERSION }),
+                  ridPackage('linux-x64', `${VERSION}+abc123`, VERSION),
+                  ridPackage('any', `${VERSION}+abc123`, VERSION),
+                ],
+              },
+              {
                 name: 'plain-library',
                 packages: [nupkg({ fileName: `MyLib.${VERSION}.nupkg`, id: 'MyLib', version: VERSION })],
               },
@@ -250,7 +264,7 @@ jobs:
                 // The pointer settings sit under a target framework folder rather than tools/any/any
                 name: 'tfm-pointer-all-present',
                 packages: [
-                  pointer(COMPRESSION_DEFLATED, 'tools/net10.0/any/DotnetToolSettings.xml'),
+                  pointer(COMPRESSION_DEFLATED, { toolSettingsName: 'tools/net10.0/any/DotnetToolSettings.xml' }),
                   ridPackage('linux-x64', VERSION),
                   ridPackage('any', VERSION),
                 ],
@@ -268,6 +282,15 @@ jobs:
                   ridPackage('any', OTHER_VERSION),
                 ],
               },
+              {
+                // The pointer nuspec has a zero fourth part that the RID nuspecs and every file name leave out
+                name: 'zero-revision-all-present',
+                packages: [
+                  pointer(COMPRESSION_DEFLATED, { version: `${VERSION}.0`, fileVersion: VERSION }),
+                  ridPackage('linux-x64', VERSION),
+                  ridPackage('any', VERSION),
+                ],
+              },
             ];
 
             for (const fixture of fixtures) {
@@ -280,7 +303,7 @@ jobs:
 
       # Real dotnet-packed archives guard against the fixture zip writer and the action's zip reader sharing a mistake.
       # nuget.org's flat container serves lower-case file names while the pointer lists mixed-case Ids, so these also
-      # exercise the case-insensitive file name match. The version is pinned so the packages never change under the test.
+      # prove the match does not depend on file names. The version is pinned so the packages never change under the test.
       - name: "Download real tool packages"
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
@@ -365,6 +388,18 @@ jobs:
         with:
           package-directory: "${{runner.temp}}/rid-fixtures/unreadable-library"
 
+      - name: "Versions with build metadata, all RID packages present, passes"
+        id: build-metadata-all-present
+        uses: ./.github/actions/verify-tool-rid-packages
+        with:
+          package-directory: "${{runner.temp}}/rid-fixtures/build-metadata-all-present"
+
+      - name: "Pointer version with a zero fourth part, all RID packages present, passes"
+        id: zero-revision-all-present
+        uses: ./.github/actions/verify-tool-rid-packages
+        with:
+          package-directory: "${{runner.temp}}/rid-fixtures/zero-revision-all-present"
+
       - name: "Real tool with all RID packages present passes"
         id: real-all-present
         uses: ./.github/actions/verify-tool-rid-packages
@@ -399,6 +434,11 @@ jobs:
           UNREADABLE_LIBRARY_OUTCOME: "${{steps.unreadable-library.outcome}}"
           UNREADABLE_LIBRARY_POINTERS: "${{steps.unreadable-library.outputs.pointers-checked}}"
           UNREADABLE_LIBRARY_OTHER_PACKAGES: "${{steps.unreadable-library.outputs.other-packages}}"
+          BUILD_METADATA_OUTCOME: "${{steps.build-metadata-all-present.outcome}}"
+          BUILD_METADATA_FOUND: "${{steps.build-metadata-all-present.outputs.rid-packages-found}}"
+          BUILD_METADATA_RID_PACKAGES: "${{steps.build-metadata-all-present.outputs.rid-packages}}"
+          ZERO_REVISION_OUTCOME: "${{steps.zero-revision-all-present.outcome}}"
+          ZERO_REVISION_FOUND: "${{steps.zero-revision-all-present.outputs.rid-packages-found}}"
           REAL_ALL_PRESENT_OUTCOME: "${{steps.real-all-present.outcome}}"
           REAL_ALL_PRESENT_POINTERS: "${{steps.real-all-present.outputs.pointers-checked}}"
           REAL_ALL_PRESENT_FOUND: "${{steps.real-all-present.outputs.rid-packages-found}}"
@@ -457,6 +497,18 @@ jobs:
                 actual: env.UNREADABLE_LIBRARY_OTHER_PACKAGES,
                 expected: fixturePath('unreadable-library', 'MyLib.1.2.3.nupkg'),
               },
+              { name: 'build-metadata-all-present outcome', actual: env.BUILD_METADATA_OUTCOME, expected: 'success' },
+              { name: 'build-metadata-all-present RID packages found', actual: env.BUILD_METADATA_FOUND, expected: '2' },
+              {
+                name: 'build-metadata-all-present rid-packages',
+                actual: env.BUILD_METADATA_RID_PACKAGES,
+                expected: [
+                  fixturePath('build-metadata-all-present', 'mytool.any.1.2.3.nupkg'),
+                  fixturePath('build-metadata-all-present', 'mytool.linux-x64.1.2.3.nupkg'),
+                ].join('\n'),
+              },
+              { name: 'zero-revision-all-present outcome', actual: env.ZERO_REVISION_OUTCOME, expected: 'success' },
+              { name: 'zero-revision-all-present RID packages found', actual: env.ZERO_REVISION_FOUND, expected: '2' },
               { name: 'real-all-present outcome', actual: env.REAL_ALL_PRESENT_OUTCOME, expected: 'success' },
               { name: 'real-all-present pointers checked', actual: env.REAL_ALL_PRESENT_POINTERS, expected: '1' },
               { name: 'real-all-present RID packages found', actual: env.REAL_ALL_PRESENT_FOUND, expected: '2' },
