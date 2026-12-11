@@ -18,6 +18,14 @@ outputs:
   rid-packages-missing:
     description: "Number of RID packages missing for the pointer packages checked"
     value: "${{steps.verify.outputs.rid-packages-missing}}"
+  rid-packages:
+    description: >-
+      Absolute paths of the packages a pointer package names as its RID packages, sorted, one per line;
+      push these before other-packages so a pointer never reaches a feed before its RID packages
+    value: "${{steps.verify.outputs.rid-packages}}"
+  other-packages:
+    description: "Absolute paths of every other package (pointers, libraries and plain tools), sorted, one per line"
+    value: "${{steps.verify.outputs.other-packages}}"
 
 runs:
   using: "composite"
@@ -159,6 +167,7 @@ runs:
           const availablePackages = new Set(packageFiles.map((name) => name.toLowerCase()));
 
           const missing = [];
+          const runtimeIdentifierPackageNames = new Set();
           let pointersChecked = 0;
           let runtimeIdentifierPackagesFound = 0;
 
@@ -179,6 +188,7 @@ runs:
               const expected = `${id}.${pointer.version}.nupkg`;
               if (availablePackages.has(expected.toLowerCase())) {
                 runtimeIdentifierPackagesFound++;
+                runtimeIdentifierPackageNames.add(expected.toLowerCase());
               } else {
                 missing.push(`${packageFile}: RID '${runtimeIdentifier}' expects ${expected}`);
               }
@@ -188,6 +198,11 @@ runs:
           core.setOutput('pointers-checked', pointersChecked);
           core.setOutput('rid-packages-found', runtimeIdentifierPackagesFound);
           core.setOutput('rid-packages-missing', missing.length);
+
+          const isRuntimeIdentifierPackage = (name) => runtimeIdentifierPackageNames.has(name.toLowerCase());
+          const toPathList = (names) => names.map((name) => path.join(packageDirectory, name)).join('\n');
+          core.setOutput('rid-packages', toPathList(packageFiles.filter(isRuntimeIdentifierPackage)));
+          core.setOutput('other-packages', toPathList(packageFiles.filter((name) => !isRuntimeIdentifierPackage(name))));
 
           if (missing.length > 0) {
             core.setFailed(`❌ Tool RID packages missing from ${packageDirectory}:\n${missing.join('\n')}`);
