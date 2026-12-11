@@ -65,8 +65,9 @@ runs:
           const timedOutExitCode = 124;
           const forceKilledExitCode = 137;
           // timeout's own exit codes when it could not run the tool: 125 when timeout itself failed, 126 when the
-          // command was found but could not be run and 127 when it was not found. They come from timeout, not the
-          // tool, so they are never a lost race and retrying them would only hide the error until the limit.
+          // command was found but could not be run and 127 when it was not found. They usually come from timeout
+          // rather than the tool, so they are almost never a lost race and retrying them would only hide the error until
+          // the limit.
           const timeoutFailedExitCodes = new Map([
             [125, 'timeout itself failed'],
             [126, 'the command could not be run'],
@@ -138,7 +139,7 @@ runs:
             fs.truncateSync(process.env.GITHUB_OUTPUT, outputSize);
             if (timeoutFailedExitCodes.has(exitCode)) {
               core.setFailed(
-                `❌ Attempt ${attempt} ${failure}: ${timeoutFailedExitCodes.get(exitCode)} (from timeout, not the buildversion tool); not retrying`);
+                `❌ Attempt ${attempt} ${failure}: ${timeoutFailedExitCodes.get(exitCode)} (usually timeout itself, not the tool); not retrying`);
               return;
             }
             if (publishedVersion) {
