@@ -504,7 +504,9 @@ jobs:
           ALL_PRESENT_STORED_POINTERS: "${{steps.all-present-stored.outputs.pointers-checked}}"
           ALL_PRESENT_STORED_FOUND: "${{steps.all-present-stored.outputs.rid-packages-found}}"
           ANY_MISSING_OUTCOME: "${{steps.any-missing.outcome}}"
+          ANY_MISSING_POINTERS: "${{steps.any-missing.outputs.pointers-checked}}"
           WRONG_VERSION_OUTCOME: "${{steps.wrong-version.outcome}}"
+          WRONG_VERSION_POINTERS: "${{steps.wrong-version.outputs.pointers-checked}}"
           PLAIN_LIBRARY_OUTCOME: "${{steps.plain-library.outcome}}"
           PLAIN_LIBRARY_POINTERS: "${{steps.plain-library.outputs.pointers-checked}}"
           PLAIN_TOOL_OUTCOME: "${{steps.plain-tool.outcome}}"
@@ -537,6 +539,7 @@ jobs:
           PLAIN_LIBRARY_RID_PACKAGES: "${{steps.plain-library.outputs.rid-packages}}"
           PLAIN_LIBRARY_OTHER_PACKAGES: "${{steps.plain-library.outputs.other-packages}}"
           REAL_ANY_MISSING_OUTCOME: "${{steps.real-any-missing.outcome}}"
+          REAL_ANY_MISSING_POINTERS: "${{steps.real-any-missing.outputs.pointers-checked}}"
         with:
           script: |
             const path = require('node:path');
@@ -561,8 +564,11 @@ jobs:
               { name: 'all-present-stored outcome', actual: env.ALL_PRESENT_STORED_OUTCOME, expected: 'success' },
               { name: 'all-present-stored pointers checked', actual: env.ALL_PRESENT_STORED_POINTERS, expected: '1' },
               { name: 'all-present-stored RID packages found', actual: env.ALL_PRESENT_STORED_FOUND, expected: '2' },
+              // A crash also gives failure, so pointers checked proves the action reached the RID comparison
               { name: 'any-missing outcome', actual: env.ANY_MISSING_OUTCOME, expected: 'failure' },
+              { name: 'any-missing pointers checked', actual: env.ANY_MISSING_POINTERS, expected: '1' },
               { name: 'wrong-version outcome', actual: env.WRONG_VERSION_OUTCOME, expected: 'failure' },
+              { name: 'wrong-version pointers checked', actual: env.WRONG_VERSION_POINTERS, expected: '1' },
               { name: 'plain-library outcome', actual: env.PLAIN_LIBRARY_OUTCOME, expected: 'success' },
               { name: 'plain-library pointers checked', actual: env.PLAIN_LIBRARY_POINTERS, expected: '0' },
               { name: 'plain-library rid-packages', actual: env.PLAIN_LIBRARY_RID_PACKAGES, expected: '' },
@@ -633,6 +639,7 @@ jobs:
                 expected: realPointerPackage,
               },
               { name: 'real-any-missing outcome', actual: env.REAL_ANY_MISSING_OUTCOME, expected: 'failure' },
+              { name: 'real-any-missing pointers checked', actual: env.REAL_ANY_MISSING_POINTERS, expected: '1' },
             ];
 
             const mismatches = expectations.filter((expectation) => expectation.actual !== expectation.expected);
