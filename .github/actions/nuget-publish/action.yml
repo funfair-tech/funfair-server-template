@@ -98,6 +98,11 @@ runs:
             fs.copyFileSync(file, path.join(dist, path.basename(file)));
           }
 
+    - name: "Dotnet: Verify tool RID packages"
+      uses: ./.github/actions/verify-tool-rid-packages
+      with:
+        package-directory: "${{github.workspace}}/dist"
+
     - name: "Dotnet: Publish Packages to Nuget (Trusted Publishing)"
       if: inputs.nuget-feed-type == 'NUGET'
       uses: ./.github/actions/nuget-trusted-publish
