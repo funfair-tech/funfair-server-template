@@ -166,16 +166,20 @@ jobs:
               </metadata>
             </package>`;
 
-            const pointerToolSettings = `<?xml version="1.0" encoding="utf-8"?>
+            const runtimeIdentifierPackageElement = (rid) =>
+              `<RuntimeIdentifierPackage RuntimeIdentifier="${rid}" Id="MyTool.${rid}" />`;
+
+            const pointerToolSettingsListing = (elements) => `<?xml version="1.0" encoding="utf-8"?>
             <DotNetCliTool Version="2">
               <Commands>
                 <Command Name="mytool" />
               </Commands>
               <RuntimeIdentifierPackages>
-                <RuntimeIdentifierPackage RuntimeIdentifier="linux-x64" Id="MyTool.linux-x64" />
-                <RuntimeIdentifierPackage RuntimeIdentifier="any" Id="MyTool.any" />
+                ${elements.join('\n')}
               </RuntimeIdentifierPackages>
             </DotNetCliTool>`;
+
+            const pointerToolSettings = pointerToolSettingsListing(['linux-x64', 'any'].map(runtimeIdentifierPackageElement));
 
             const plainToolSettings = `<?xml version="1.0" encoding="utf-8"?>
             <DotNetCliTool Version="1">
@@ -189,7 +193,8 @@ jobs:
               const entries = [
                 { name: '_rels/.rels', text: '<Relationships />', method: COMPRESSION_DEFLATED },
                 { name: `${id}.nuspec`, text: nuspec(id, version), method: COMPRESSION_DEFLATED },
-                ...(toolSettings ? [toolSettings] : []),
+                // toolSettings is one settings entry, or an array of them for a multi-targeted tool
+                ...(toolSettings ? [toolSettings].flat() : []),
                 { name: '[Content_Types].xml', text: '<Types />', method: COMPRESSION_DEFLATED },
               ];
               return { fileName, content: zip(entries) };
@@ -218,6 +223,31 @@ jobs:
               },
             });
 
+            // A pointer whose settings files are given in full, as [archive entry name, settings text] pairs
+            const pointerWithSettings = (settings) => nupkg({
+              fileName: `MyTool.${VERSION}.nupkg`,
+              id: 'MyTool',
+              version: VERSION,
+              toolSettings: settings.map(([name, text]) => ({ name, text, method: COMPRESSION_DEFLATED })),
+            });
+
+            // The first target framework lists only linux-x64, so the any RID package is named only by the second
+            // Sort order: archive entry order, as dotnet pack writes the entries
+            const multiTargetPointer = () => pointerWithSettings([
+              [
+                'tools/net8.0/any/DotnetToolSettings.xml',
+                pointerToolSettingsListing(['linux-x64'].map(runtimeIdentifierPackageElement)),
+              ],
+              [
+                'tools/net10.0/any/DotnetToolSettings.xml',
+                pointerToolSettingsListing(['linux-x64', 'any'].map(runtimeIdentifierPackageElement)),
+              ],
+            ]);
+
+            const pointerListing = (elements) => pointerWithSettings([
+              ['tools/any/any/DotnetToolSettings.xml', pointerToolSettingsListing(elements)],
+            ]);
+
             // Sort order: alphabetical by fixture name, ascending, case-insensitive
             const fixtures = [
               {
@@ -240,6 +270,30 @@ jobs:
                   ridPackage('linux-x64', `${VERSION}+abc123`, VERSION),
                   ridPackage('any', `${VERSION}+abc123`, VERSION),
                 ],
+              },
+              {
+                name: 'invalid-element-no-id',
+                packages: [
+                  pointerListing(['<RuntimeIdentifierPackage RuntimeIdentifier="linux-x64" />', runtimeIdentifierPackageElement('any')]),
+                  ridPackage('linux-x64', VERSION),
+                  ridPackage('any', VERSION),
+                ],
+              },
+              {
+                name: 'invalid-element-no-runtime-identifier',
+                packages: [
+                  pointerListing([runtimeIdentifierPackageElement('linux-x64'), '<RuntimeIdentifierPackage Id="MyTool.any" />']),
+                  ridPackage('linux-x64', VERSION),
+                  ridPackage('any', VERSION),
+                ],
+              },
+              {
+                name: 'multi-tfm-all-present',
+                packages: [multiTargetPointer(), ridPackage('linux-x64', VERSION), ridPackage('any', VERSION)],
+              },
+              {
+                name: 'multi-tfm-any-missing',
+                packages: [multiTargetPointer(), ridPackage('linux-x64', VERSION)],
               },
               {
                 name: 'plain-library',
@@ -400,6 +454,33 @@ jobs:
         with:
           package-directory: "${{runner.temp}}/rid-fixtures/zero-revision-all-present"
 
+      - name: "Multi-targeted pointer, all RID packages present, passes"
+        id: multi-tfm-all-present
+        uses: ./.github/actions/verify-tool-rid-packages
+        with:
+          package-directory: "${{runner.temp}}/rid-fixtures/multi-tfm-all-present"
+
+      - name: "Multi-targeted pointer missing the RID package only its second framework names fails"
+        id: multi-tfm-any-missing
+        continue-on-error: true
+        uses: ./.github/actions/verify-tool-rid-packages
+        with:
+          package-directory: "${{runner.temp}}/rid-fixtures/multi-tfm-any-missing"
+
+      - name: "RID package entry without an Id fails"
+        id: invalid-element-no-id
+        continue-on-error: true
+        uses: ./.github/actions/verify-tool-rid-packages
+        with:
+          package-directory: "${{runner.temp}}/rid-fixtures/invalid-element-no-id"
+
+      - name: "RID package entry without a RuntimeIdentifier fails"
+        id: invalid-element-no-runtime-identifier
+        continue-on-error: true
+        uses: ./.github/actions/verify-tool-rid-packages
+        with:
+          package-directory: "${{runner.temp}}/rid-fixtures/invalid-element-no-runtime-identifier"
+
       - name: "Real tool with all RID packages present passes"
         id: real-all-present
         uses: ./.github/actions/verify-tool-rid-packages
@@ -439,6 +520,15 @@ jobs:
           BUILD_METADATA_RID_PACKAGES: "${{steps.build-metadata-all-present.outputs.rid-packages}}"
           ZERO_REVISION_OUTCOME: "${{steps.zero-revision-all-present.outcome}}"
           ZERO_REVISION_FOUND: "${{steps.zero-revision-all-present.outputs.rid-packages-found}}"
+          MULTI_TFM_ALL_PRESENT_OUTCOME: "${{steps.multi-tfm-all-present.outcome}}"
+          MULTI_TFM_ALL_PRESENT_FOUND: "${{steps.multi-tfm-all-present.outputs.rid-packages-found}}"
+          MULTI_TFM_ALL_PRESENT_RID_PACKAGES: "${{steps.multi-tfm-all-present.outputs.rid-packages}}"
+          MULTI_TFM_ANY_MISSING_OUTCOME: "${{steps.multi-tfm-any-missing.outcome}}"
+          MULTI_TFM_ANY_MISSING_POINTERS: "${{steps.multi-tfm-any-missing.outputs.pointers-checked}}"
+          INVALID_NO_ID_OUTCOME: "${{steps.invalid-element-no-id.outcome}}"
+          INVALID_NO_ID_POINTERS: "${{steps.invalid-element-no-id.outputs.pointers-checked}}"
+          INVALID_NO_RID_OUTCOME: "${{steps.invalid-element-no-runtime-identifier.outcome}}"
+          INVALID_NO_RID_POINTERS: "${{steps.invalid-element-no-runtime-identifier.outputs.pointers-checked}}"
           REAL_ALL_PRESENT_OUTCOME: "${{steps.real-all-present.outcome}}"
           REAL_ALL_PRESENT_POINTERS: "${{steps.real-all-present.outputs.pointers-checked}}"
           REAL_ALL_PRESENT_FOUND: "${{steps.real-all-present.outputs.rid-packages-found}}"
@@ -509,6 +599,26 @@ jobs:
               },
               { name: 'zero-revision-all-present outcome', actual: env.ZERO_REVISION_OUTCOME, expected: 'success' },
               { name: 'zero-revision-all-present RID packages found', actual: env.ZERO_REVISION_FOUND, expected: '2' },
+              { name: 'multi-tfm-all-present outcome', actual: env.MULTI_TFM_ALL_PRESENT_OUTCOME, expected: 'success' },
+              { name: 'multi-tfm-all-present RID packages found', actual: env.MULTI_TFM_ALL_PRESENT_FOUND, expected: '2' },
+              {
+                name: 'multi-tfm-all-present rid-packages',
+                actual: env.MULTI_TFM_ALL_PRESENT_RID_PACKAGES,
+                expected: [
+                  fixturePath('multi-tfm-all-present', 'mytool.any.1.2.3.nupkg'),
+                  fixturePath('multi-tfm-all-present', 'mytool.linux-x64.1.2.3.nupkg'),
+                ].join('\n'),
+              },
+              { name: 'multi-tfm-any-missing outcome', actual: env.MULTI_TFM_ANY_MISSING_OUTCOME, expected: 'failure' },
+              { name: 'multi-tfm-any-missing pointers checked', actual: env.MULTI_TFM_ANY_MISSING_POINTERS, expected: '1' },
+              { name: 'invalid-element-no-id outcome', actual: env.INVALID_NO_ID_OUTCOME, expected: 'failure' },
+              { name: 'invalid-element-no-id pointers checked', actual: env.INVALID_NO_ID_POINTERS, expected: '1' },
+              { name: 'invalid-element-no-runtime-identifier outcome', actual: env.INVALID_NO_RID_OUTCOME, expected: 'failure' },
+              {
+                name: 'invalid-element-no-runtime-identifier pointers checked',
+                actual: env.INVALID_NO_RID_POINTERS,
+                expected: '1',
+              },
               { name: 'real-all-present outcome', actual: env.REAL_ALL_PRESENT_OUTCOME, expected: 'success' },
               { name: 'real-all-present pointers checked', actual: env.REAL_ALL_PRESENT_POINTERS, expected: '1' },
               { name: 'real-all-present RID packages found', actual: env.REAL_ALL_PRESENT_FOUND, expected: '2' },
