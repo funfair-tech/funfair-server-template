@@ -51,6 +51,11 @@ runs:
           // tag is created skips a number, so stop instead. This applies only to retries: a limit below it still gets
           // one attempt with all of its time.
           const minAttemptSeconds = 30;
+          // timeout only sends SIGTERM at an attempt's limit, so a tool that ignores it would run on unbounded; it
+          // is sent SIGKILL this long after. The grace is outside the allocation limit rather than taken from each
+          // attempt, so a short limit still gets its whole time and a tool that exits on SIGTERM loses nothing; the
+          // jobs' timeout-minutes leave room above the allocation limit for it.
+          const killAfterSeconds = 30;
           const started = Date.now();
           const elapsedSeconds = () => Math.floor((Date.now() - started) / 1000);
           // A failed run may have written part of its result before failing; trimming both files back to their
@@ -67,6 +72,7 @@ runs:
             const exitCode = await exec.exec(
               'timeout',
               [
+                `--kill-after=${killAfterSeconds}s`,
                 `${attemptTimeoutSeconds}s`,
                 'dotnet', 'tool', 'run', '--allow-roll-forward', 'buildversion',
                 '--GithubToken', token,
