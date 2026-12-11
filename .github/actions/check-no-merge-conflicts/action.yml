@@ -26,8 +26,11 @@ runs:
               return;
             }
 
-            // A kill leaves error.status null, so the signal is reported instead
-            const outcome = error.signal ? `signal ${error.signal}` : `exit ${error.status}`;
+            // A kill leaves error.status null, so the signal is reported instead; a process that could not be started
+            // at all (ENOENT, EACCES) has neither, so its error code is reported
+            const outcome = error.signal
+              ? `signal ${error.signal}`
+              : error.status != null ? `exit ${error.status}` : `could not be started: ${error.code}`;
             core.setFailed(`❌ git grep failed (${outcome}): ${error.stderr || error.message}`);
             return;
           }
