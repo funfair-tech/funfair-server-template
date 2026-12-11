@@ -36,4 +36,4 @@ runs:
         script: |
           const fs = require('node:fs');
 
-          fs.writeFileSync(process.env.FILE, process.env.VALUE || '');
+          fs.writeFileSync(process.env.FILE, process.env.VALUE);

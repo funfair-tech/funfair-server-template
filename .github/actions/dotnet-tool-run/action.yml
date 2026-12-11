@@ -51,7 +51,7 @@ runs:
           const timeoutMinutes = 10;
           const timeoutMs = timeoutMinutes * 60 * 1000;
           const toolName = process.env.TOOL_NAME;
-          const argumentsText = (process.env.TOOL_ARGUMENTS || '').replace(/\n$/, '');
+          const argumentsText = process.env.TOOL_ARGUMENTS.replace(/\n$/, '');
 
           const isOneLineWithSeveralArguments = () => {
             if (argumentsText.includes('\n') || !/\s/.test(argumentsText)) {

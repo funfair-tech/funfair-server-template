@@ -223,7 +223,7 @@ runs:
         PRODUCTION_BUILD: "${{inputs.production-build}}"
       with:
         script: |
-          const productionBuild = (process.env.PRODUCTION_BUILD || '').toLowerCase();
+          const productionBuild = process.env.PRODUCTION_BUILD.toLowerCase();
           if (productionBuild !== 'true' && productionBuild !== 'false') {
             core.setFailed("❌ production-build must be 'true' or 'false'");
           }
@@ -234,7 +234,7 @@ runs:
         PUBLISH: "${{inputs.publish}}"
       with:
         script: |
-          const publish = (process.env.PUBLISH || '').toLowerCase();
+          const publish = process.env.PUBLISH.toLowerCase();
           if (publish !== 'true' && publish !== 'false') {
             core.setFailed("❌ publish must be 'true' or 'false'");
           }
