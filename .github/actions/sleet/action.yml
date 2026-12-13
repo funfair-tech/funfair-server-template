@@ -71,9 +71,9 @@ runs:
     # The ordered path is two sleet push calls, so unlike the single call it is not one feed transaction:
     # --skip-existing also lets a re-run after a partial publish (RID packages pushed, then the second call failed)
     # skip the packages already on the feed and finish the publish.
-    # dotnet-tool-run limits each call to 10 minutes, so the ordered path can take up to 20 minutes in total. That is
-    # intended: each call commits under its own feed lock, and sharing one deadline would need a deadline input on the
-    # shared dotnet-tool-run action
+    # dotnet-tool-run limits each call to its timeout-minutes input (10 by default), so the ordered path can take up to
+    # 20 minutes in total. That is intended: each call commits under its own feed lock, and sharing one deadline would
+    # need a deadline input on the shared dotnet-tool-run action
     - name: "Sleet: Publish First Packages to Nuget (Using Sleet)"
       if: inputs.first-packages != ''
       uses: ./.github/actions/dotnet-tool-run
