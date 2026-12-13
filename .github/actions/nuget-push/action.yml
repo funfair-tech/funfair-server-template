@@ -80,7 +80,7 @@ runs:
 
           // dotnet nuget push takes one path or glob per call, so each package is pushed on its own to keep the order
           for (const packagePath of packages) {
-            // execFileSync treats a timeout of 0 as no limit, so a spent budget must stop here
+            // timeout treats a duration of 0 as no limit, so a spent budget must stop here
             const remainingMs = deadline - Date.now();
             if (remainingMs <= 0) {
               core.setFailed(`❌ Pushing timed out after ${TIMEOUT_MINUTES} minutes, before ${packagePath}`);
@@ -88,27 +88,36 @@ runs:
             }
 
             core.info(`ℹ️ Pushing ${packagePath}`);
+            // Wrapped in timeout as the single push is: execFileSync's own timeout only sends SIGTERM, and
+            // --kill-after sends SIGKILL if the push ignores it, so a hung push cannot outlive the deadline.
             // Sort order: command line order
             const commandArguments = [
-              'nuget', 'push', packagePath,
+              '--kill-after=30s', `${Math.ceil(remainingMs / 1000)}s`,
+              'dotnet', 'nuget', 'push', packagePath,
               '--source', process.env.NUGET_FEED,
               '--api-key', process.env.NUGET_API_KEY,
               '--skip-duplicate',
             ];
             try {
-              execFileSync('dotnet', commandArguments, {
+              execFileSync('timeout', commandArguments, {
                 cwd: process.env.GITHUB_WORKSPACE,
                 stdio: 'inherit',
-                timeout: remainingMs,
               });
             } catch (error) {
               // The error message is not used: it repeats the command line, which holds the API key.
-              // A timeout or any other kill leaves error.status null, so error.code and error.signal are checked first;
-              // a process that could not be started at all (ENOENT, EACCES) has neither a signal nor a status
+              // timeout exits 124 when the push stopped on SIGTERM; when --kill-after fires it signals its whole process
+              // group, so it is killed by SIGKILL itself (137 where it exits instead). It exits 125 when it fails, and
+              // 126 or 127 when dotnet cannot be run. A process that could not be started at all (ENOENT, EACCES) has
+              // neither a signal nor a status, so error.code is reported then. A SIGKILL before the deadline came from
+              // elsewhere (the OOM killer, a cancelled run), so it is reported as a signal rather than a timeout
+              const killed = error.signal === 'SIGKILL' || error.status === 137;
+              const timedOut = error.status === 124 || (killed && Date.now() >= deadline);
+              const notStarted = error.status === 125 || error.status === 126 || error.status === 127;
               const outcome = error.signal
                 ? `was stopped by signal ${error.signal}`
+                : notStarted ? `could not be started (timeout exit code ${error.status})`
                 : error.status != null ? `failed with exit code ${error.status}` : `could not be started (${error.code})`;
-              core.setFailed(error.code === 'ETIMEDOUT'
+              core.setFailed(timedOut
                 ? `❌ Pushing ${packagePath} timed out: the whole push is limited to ${TIMEOUT_MINUTES} minutes`
                 : `❌ Pushing ${packagePath} ${outcome}`);
               return;
