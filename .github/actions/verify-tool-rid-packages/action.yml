@@ -195,6 +195,7 @@ runs:
           const pointers = [];
           const filesByIdentity = new Map();
           const unreadable = [];
+          const problems = [];
           for (const packageFile of packageFiles) {
             let packageInfo;
             try {
@@ -209,18 +210,17 @@ runs:
 
             const key = identityKey(packageInfo.id, packageInfo.version);
             filesByIdentity.set(key, [...(filesByIdentity.get(key) ?? []), packageFile]);
-            if (packageInfo.runtimeIdentifierPackages.length > 0 || packageInfo.invalidElements.length > 0) {
+            for (const invalidElement of packageInfo.invalidElements) {
+              problems.push(`${packageFile}: ${invalidElement}`);
+            }
+
+            if (packageInfo.runtimeIdentifierPackages.length > 0) {
               pointers.push({ packageFile, ...packageInfo });
             }
           }
 
-          const problems = [];
           const runtimeIdentifierPackageFiles = new Set();
-          for (const { packageFile, version, runtimeIdentifierPackages, invalidElements } of pointers) {
-            for (const invalidElement of invalidElements) {
-              problems.push(`${packageFile}: ${invalidElement}`);
-            }
-
+          for (const { packageFile, version, runtimeIdentifierPackages } of pointers) {
             for (const { runtimeIdentifier, id } of runtimeIdentifierPackages) {
               const files = filesByIdentity.get(identityKey(id, version)) ?? [];
               if (files.length === 0) {
