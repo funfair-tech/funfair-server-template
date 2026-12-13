@@ -111,15 +111,19 @@ runs:
               // neither a signal nor a status, so error.code is reported then. A SIGKILL before the deadline came from
               // elsewhere (the OOM killer, a cancelled run), so it is reported as a signal rather than a timeout
               const killed = error.signal === 'SIGKILL' || error.status === 137;
-              const timedOut = error.status === 124 || (killed && Date.now() >= deadline);
-              const notStarted = error.status === 125 || error.status === 126 || error.status === 127;
-              const outcome = error.signal
-                ? `was stopped by signal ${error.signal}`
-                : notStarted ? `could not be started (timeout exit code ${error.status})`
-                : error.status != null ? `failed with exit code ${error.status}` : `could not be started (${error.code})`;
-              core.setFailed(timedOut
-                ? `❌ Pushing ${packagePath} timed out: the whole push is limited to ${TIMEOUT_MINUTES} minutes`
-                : `❌ Pushing ${packagePath} ${outcome}`);
+              let outcome;
+              if (error.status === 124 || (killed && Date.now() >= deadline)) {
+                outcome = `timed out: the whole push is limited to ${TIMEOUT_MINUTES} minutes`;
+              } else if (error.signal) {
+                outcome = `was stopped by signal ${error.signal}`;
+              } else if (error.status === 125 || error.status === 126 || error.status === 127) {
+                outcome = `could not be started (timeout exit code ${error.status})`;
+              } else if (error.status != null) {
+                outcome = `failed with exit code ${error.status}`;
+              } else {
+                outcome = `could not be started (${error.code})`;
+              }
+              core.setFailed(`❌ Pushing ${packagePath} ${outcome}`);
               return;
             }
           }
