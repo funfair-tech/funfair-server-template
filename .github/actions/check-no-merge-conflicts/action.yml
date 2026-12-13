@@ -34,8 +34,10 @@ runs:
               outcome = 'output exceeded the buffer';
             } else if (error.signal) {
               outcome = `signal ${error.signal}`;
+            } else if (error.status != null) {
+              outcome = `exit ${error.status}`;
             } else {
-              outcome = error.status != null ? `exit ${error.status}` : `could not be started: ${error.code}`;
+              outcome = `could not be started: ${error.code}`;
             }
             core.setFailed(`❌ git grep failed (${outcome}): ${error.stderr || error.message}`);
             return;
