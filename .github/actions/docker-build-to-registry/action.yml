@@ -28,10 +28,28 @@ inputs:
   container-platform:
     description: "Container platform"
     required: true
+  repo-visibility:
+    description: "Visibility of the repo (public or private); only a public repo attests the pushed image"
+    required: true
 
 runs:
   using: "composite"
   steps:
+    # Composite actions do not enforce required inputs, and a missing or misspelt value would otherwise skip the
+    # attestation silently rather than fail the build.
+    - name: "Check repo-visibility is valid"
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        REPO_VISIBILITY: "${{inputs.repo-visibility}}"
+      with:
+        script: |
+          // Sort order: alphabetical, ascending, case-insensitive
+          const validVisibilities = ['private', 'public'];
+
+          if (!validVisibilities.includes(process.env.REPO_VISIBILITY)) {
+            core.setFailed("❌ repo-visibility must be 'public' or 'private'");
+          }
+
     - name: "Check Required Secrets: docker-container-registry"
       if: inputs.deploy == 'true'
       uses: ./.github/actions/check-required-secret
@@ -78,8 +96,10 @@ runs:
 
     # Runs straight after the push, while the registry logins from docker-setup are still active, because
     # push-to-registry writes the attestation next to the image. The digest is the pushed image index's.
+    # Public repositories only: GitHub artifact attestations need a plan the organisation's private repositories do not
+    # have, so there the step fails the build. A private repository's image keeps the BuildKit provenance and SBOM above.
     - name: "Docker: Attest build provenance"
-      if: inputs.deploy == 'true'
+      if: inputs.deploy == 'true' && inputs.repo-visibility == 'public'
       uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
       with:
         subject-name: "${{inputs.docker-container-registry}}/${{inputs.app-owner}}/${{inputs.app-name}}"

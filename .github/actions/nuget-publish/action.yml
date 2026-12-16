@@ -30,6 +30,9 @@ inputs:
   sleet-feed:
     description: "Sleet feed to push packages to"
     required: false
+  repo-visibility:
+    description: "Visibility of the repo (public or private); only a public repo attests the packages"
+    required: true
 
   # DOTNET TOOLS (empty installs the latest version)
   # Sort order: alphabetical, ascending, case-insensitive
@@ -106,10 +109,14 @@ runs:
       with:
         package-directory: "${{github.workspace}}/dist"
 
-    # Attested before the push, so no package reaches a feed without provenance. nuget-feed-type is empty on every run
-    # that does not publish (forks, Dependabot), which skips this step with the publish steps below.
+    # Attested before the push, so no package from a public repository reaches a feed without provenance. nuget-feed-type
+    # is empty on every run that does not publish (forks, Dependabot), which skips this step with the publish steps
+    # below. Public repositories only: GitHub artifact attestations need a plan the organisation's private repositories
+    # do not have, so a private repository's packages are published without a GitHub attestation.
     - name: "Dotnet: Attest package build provenance"
-      if: inputs.nuget-feed-type == 'NUGET' || inputs.nuget-feed-type == 'SLEET'
+      if: |-
+        (inputs.nuget-feed-type == 'NUGET' || inputs.nuget-feed-type == 'SLEET') &&
+        inputs.repo-visibility == 'public'
       uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
       with:
         subject-path: "${{github.workspace}}/dist/*.nupkg"
