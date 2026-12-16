@@ -1,7 +1,7 @@
 --- # Fail if an attestation or signing step could publish a private repository's metadata
 # Maintain in repo: funfair-server-template
 name: "Check Attestation Steps Guarded"
-description: "Fails if an attest step or provenance publish is not limited to public repositories, or if a cosign signature is keyless or logged"
+description: "Fails if an attest step or provenance publish is not limited to public repositories, or if a cosign signature reaches public Sigstore"
 
 runs:
   using: composite
@@ -30,6 +30,27 @@ runs:
           const signingKeyOption = /(^|\s)--key(=|\s)/;
           const noTransparencyLogOption = /(^|\s)--tlog-upload=false(?![\w-])/;
           const noSigningConfigOption = /(^|\s)--use-signing-config=false(?![\w-])/;
+          // Even with the three options above, each of these sends the signature to a public Sigstore service. Each
+          // name is anchored at its start, so --use-signing-config=false is not taken for --signing-config, and a value
+          // may follow after = or a space. --issue-certificate is a flag, so only an explicit =false is allowed.
+          // Sort order: alphabetical by option name
+          const publicServiceOptions = [
+            {
+              option: '--issue-certificate',
+              pattern: /(^|[\s"'])--issue-certificate(?![\w-])(?!=false(?![\w-]))/,
+              effect: 'requests a Fulcio certificate, which logs the repository identity publicly',
+            },
+            {
+              option: '--signing-config',
+              pattern: /(^|[\s"'])--signing-config(=|[\s"']|$)/,
+              effect: 'loads a signing config, which can name public Rekor, Fulcio or timestamp services',
+            },
+            {
+              option: '--timestamp-server-url',
+              pattern: /(^|[\s"'])--timestamp-server-url(=|[\s"']|$)/,
+              effect: 'sends the signature to a timestamp authority',
+            },
+          ];
           const publishCommand = /(^|[\s;&|('"`])npm\s+publish(?![\w-])/;
           const provenanceOption = /(^|\s)--provenance(?![\w-])/;
           const stepKeyLine = /^\s*-\s+["']?[\w-]+["']?\s*:/;
@@ -41,6 +62,7 @@ runs:
           const loggedMessage = 'cosign signature is uploaded to the public transparency log; add --tlog-upload=false.';
           // cosign v3 rejects --tlog-upload=false unless its default public signing config is switched off as well.
           const signingConfigMessage = 'cosign signature uses the default public signing config; add --use-signing-config=false.';
+          const publicServiceMessage = ({ option, effect }) => `cosign signature ${effect}; remove ${option}.`;
           const unguardedProvenanceMessage = `npm provenance publish is not limited to public repositories; ${guardAdvice} its step's if:.`;
 
           // GitHub accepts both extensions for workflows and both names for composite actions.
@@ -273,6 +295,10 @@ runs:
 
                 if (!noSigningConfigOption.test(command)) {
                   findings.push({ line: lineIndex + 1, message: signingConfigMessage });
+                }
+
+                for (const forbidden of publicServiceOptions.filter(entry => entry.pattern.test(command))) {
+                  findings.push({ line: lineIndex + 1, message: publicServiceMessage(forbidden) });
                 }
               }
 

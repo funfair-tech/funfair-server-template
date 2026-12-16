@@ -168,6 +168,7 @@ jobs:
                   `          ${cosignBinary} sign-blob --yes --key "$KEY" --use-signing-config=false --tlog-upload=false --bundle out.bundle dist.zip`,
                   `          ${cosignBinary} attest-blob --key "$KEY" --use-signing-config=false --tlog-upload=false --predicate p.json --bundle b.json f.zip`,
                   `          ${cosignBinary} verify-attestation --key cosign.pub --insecure-ignore-tlog=true "$IMAGE"`,
+                  `          ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false --issue-certificate=false "$IMAGE"`,
                   '',
                   '      - name: "Guarded provenance publish"',
                   "        if: inputs.repo-visibility == 'public'",
@@ -338,6 +339,33 @@ jobs:
                   '        shell: bash',
                   '        run: |',
                   `          ${cosignBinary} attest-blob --yes --key "$KEY" --tlog-upload=false --predicate sbom.json --bundle out.bundle dist.zip`,
+                ]),
+              },
+              'cosign-issue-certificate': {
+                '.github/workflows/cosign-issue-certificate.yml': workflow([
+                  '      - name: "Blob signature kept out of the log but requesting a Fulcio certificate"',
+                  '        shell: bash',
+                  '        run: |',
+                  `          ${cosignBinary} sign-blob --yes --key "$KEY" --use-signing-config=false --tlog-upload=false \\`,
+                  '            --issue-certificate=true --bundle out.bundle dist.zip',
+                ]),
+              },
+              'cosign-signing-config': {
+                '.github/workflows/cosign-signing-config.yml': workflow([
+                  '      - name: "Attestation kept out of the log but loading a custom signing config"',
+                  '        shell: bash',
+                  '        run: |',
+                  `          ${cosignBinary} attest --yes --key "$KEY" --use-signing-config=false --tlog-upload=false \\`,
+                  '            --signing-config signing-config.json --predicate sbom.json "$IMAGE"',
+                ]),
+              },
+              'cosign-timestamp-server': {
+                '.github/workflows/cosign-timestamp-server.yml': workflow([
+                  '      - name: "Signature kept out of the log but sent to a timestamp authority"',
+                  '        shell: bash',
+                  '        run: |',
+                  `          ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false \\`,
+                  '            --timestamp-server-url=https://timestamp.example/api/v1/timestamp "$IMAGE"',
                 ]),
               },
               'npm-provenance-unguarded': {
@@ -650,6 +678,42 @@ jobs:
         continue-on-error: true
         uses: ./template/.github/actions/check-attestation-steps-guarded
 
+      - name: "Use fixture: cosign blob signature requesting a Fulcio certificate"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "cosign-issue-certificate"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: cosign blob signature requesting a Fulcio certificate"
+        id: cosign-issue-certificate
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: cosign attestation loading a custom signing config"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "cosign-signing-config"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: cosign attestation loading a custom signing config"
+        id: cosign-signing-config
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: cosign signature sent to a timestamp authority"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "cosign-timestamp-server"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: cosign signature sent to a timestamp authority"
+        id: cosign-timestamp-server
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
       - name: "Use fixture: unguarded npm provenance publish"
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -756,6 +820,9 @@ jobs:
           COSIGN_ATTEST_OUTCOME: "${{steps.cosign-attest.outcome}}"
           COSIGN_SIGN_BLOB_OUTCOME: "${{steps.cosign-sign-blob.outcome}}"
           COSIGN_ATTEST_BLOB_OUTCOME: "${{steps.cosign-attest-blob.outcome}}"
+          COSIGN_ISSUE_CERTIFICATE_OUTCOME: "${{steps.cosign-issue-certificate.outcome}}"
+          COSIGN_SIGNING_CONFIG_OUTCOME: "${{steps.cosign-signing-config.outcome}}"
+          COSIGN_TIMESTAMP_SERVER_OUTCOME: "${{steps.cosign-timestamp-server.outcome}}"
           NPM_PROVENANCE_UNGUARDED_OUTCOME: "${{steps.npm-provenance-unguarded.outcome}}"
           NPM_CONTINUED_SUBCOMMAND_OUTCOME: "${{steps.npm-continued-subcommand.outcome}}"
           NPM_CONTINUED_OPTION_OUTCOME: "${{steps.npm-continued-option.outcome}}"
@@ -786,6 +853,9 @@ jobs:
               { outcome: process.env.COSIGN_ATTEST_OUTCOME, message: 'Attestation uploaded to the transparency log was not detected' },
               { outcome: process.env.COSIGN_SIGN_BLOB_OUTCOME, message: 'Keyless blob signature was not detected' },
               { outcome: process.env.COSIGN_ATTEST_BLOB_OUTCOME, message: 'Blob attestation using the default public signing config was not detected' },
+              { outcome: process.env.COSIGN_ISSUE_CERTIFICATE_OUTCOME, message: 'Blob signature requesting a Fulcio certificate was not detected' },
+              { outcome: process.env.COSIGN_SIGNING_CONFIG_OUTCOME, message: 'Attestation loading a custom signing config was not detected' },
+              { outcome: process.env.COSIGN_TIMESTAMP_SERVER_OUTCOME, message: 'Signature sent to a timestamp authority was not detected' },
               { outcome: process.env.NPM_PROVENANCE_UNGUARDED_OUTCOME, message: 'Unguarded npm provenance publish was not detected' },
               { outcome: process.env.NPM_CONTINUED_SUBCOMMAND_OUTCOME, message: 'Provenance publish with its subcommand continued was not detected' },
               { outcome: process.env.NPM_CONTINUED_OPTION_OUTCOME, message: 'Provenance publish with its option continued was not detected' },
