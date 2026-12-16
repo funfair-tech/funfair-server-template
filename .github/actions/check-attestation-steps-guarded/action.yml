@@ -34,6 +34,8 @@ runs:
           const explicitFalse = option => new RegExp(`(^|\\s)${escapedOption(option)}=false(?![\\w-])`);
           // Any occurrence of the option, bare or with a value, other than exactly =false.
           const notFalse = option => new RegExp(`(^|[\\s"'])${escapedOption(option)}(?![\\w-])(?!=false(?![\\w-]))`);
+          // Any occurrence of the option, bare or followed by a value after = or a space.
+          const optionPresent = option => new RegExp(`(^|[\\s"'])${escapedOption(option)}(=|[\\s"']|$)`);
           // Each of these must be given as =false. cosign takes the last value given for an option, so a later bare flag or
           // other value turns the public service back on even when =false is present as well; every occurrence must be the
           // explicit =false.
@@ -61,15 +63,13 @@ runs:
             },
             {
               option: '--signing-config',
-              pattern: /(^|[\s"'])--signing-config(=|[\s"']|$)/,
               effect: 'loads a signing config, which can name public Rekor, Fulcio or timestamp services',
             },
             {
               option: '--timestamp-server-url',
-              pattern: /(^|[\s"'])--timestamp-server-url(=|[\s"']|$)/,
               effect: 'sends the signature to a timestamp authority',
             },
-          ];
+          ].map(entry => ({ ...entry, pattern: entry.pattern ?? optionPresent(entry.option) }));
           const publishCommand = /(^|[\s;&|('"`])npm\s+publish(?![\w-])/;
           const provenanceOption = /(^|\s)--provenance(?![\w-])/;
           const stepKeyLine = /^\s*-\s+["']?[\w-]+["']?\s*:/;
