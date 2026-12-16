@@ -34,7 +34,25 @@ runs:
           // The binary may carry a path and closing quote, and global options (each with an optional separate value) may
           // come before the subcommand. Signing and attesting, for images and blobs alike, share the same signing options.
           const signCommand = /(^|[\s;&|('"`\/])cosign["'`]?(\s+-\S*(\s+[^\s-]\S*)?)*\s+(sign|attest)(-blob)?(?![\w-])/;
-          const signingKeyOption = /(^|\s)--key(=|\s)/;
+          // Each --key with its value after = or a space: one shell word, whose quoted parts may hold spaces. The last
+          // group holds whatever follows the word when it does not end at a space, such as an unclosed quote.
+          const signingKeyOptions = /(^|\s)--key(=|\s+|$)((?:"[^"]*"|'[^']*'|[^\s"'])*)(\S?)/g;
+          // cosign signs keyless when --key is empty, so a key given as a shell expansion signs keyless whenever the
+          // expansion is empty. env://NAME has cosign read the variable itself, and an empty env:// name is no key.
+          const shellExpansion = /[$`]/;
+          const keyValueProblem = ([, , , value, trailing]) => {
+            if (shellExpansion.test(value)) {
+              return variableKeyMessage;
+            }
+
+            const bare = value.replace(/["']/g, '');
+            return trailing !== '' || bare === '' || bare.startsWith('-') || bare === 'env://' ? emptyKeyMessage : null;
+          };
+          // Every --key must be acceptable, since cosign takes the last value given, and at least one must be present.
+          const signingKeyMessages = command => {
+            const options = [...command.matchAll(signingKeyOptions)];
+            return options.length === 0 ? [keylessMessage] : [...new Set(options.map(keyValueProblem).filter(message => message !== null))];
+          };
           const escapedOption = option => option.replace(/[.*+?^()|[\]{}$\\]/g, '\\$&');
           // The option given as exactly =false, so =falsey does not count.
           const explicitFalse = option => new RegExp(`(^|\\s)${escapedOption(option)}=false(?![\\w-])`);
@@ -93,6 +111,9 @@ runs:
           const unreadableAttestMessage =
             'Attest action is referenced outside a uses: key the check can read, so its guard could not be checked; write the step in block style.';
           const keylessMessage = 'cosign signature is keyless, which logs the repository identity publicly; sign with --key.';
+          const emptyKeyMessage = 'cosign --key has no value the check can read, and an empty key signs keyless; give a key file or env://NAME.';
+          const variableKeyMessage =
+            'cosign --key is a shell expansion, and cosign signs keyless if it is empty; use env://NAME so cosign reads the key and fails when it is unset.';
           const publicServiceMessage = ({ option, effect }) => `cosign signature ${effect}; remove ${option}.`;
           const reenablingMessage = ({ option }) =>
             `cosign signature sets ${option} to something other than false, and the last value given wins; keep only ${option}=false.`;
@@ -486,8 +507,8 @@ runs:
                 }
 
                 if (signCommand.test(command)) {
-                  if (!signingKeyOption.test(command)) {
-                    findings.push({ line: lineIndex + 1, message: keylessMessage });
+                  for (const message of signingKeyMessages(command)) {
+                    findings.push({ line: lineIndex + 1, message });
                   }
 
                   for (const missing of falseOnlyOptions.filter(entry => !entry.explicitFalse.test(command))) {

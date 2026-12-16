@@ -186,15 +186,17 @@ jobs:
                   '          cosign verify --insecure-ignore-tlog=true "$IMAGE"',
                   `          ./${cosign} --yes --key env://COSIGN_PRIVATE_KEY --use-signing-config=false --tlog-upload=false "$IMAGE"`,
                   `          "$COSIGN_DIR/${cosignBinary}" sign --yes --key env://COSIGN_PRIVATE_KEY --use-signing-config=false --tlog-upload=false "$IMAGE"`,
-                  `          ${cosignBinary} attest --yes --key "$KEY" --use-signing-config=false --tlog-upload=false --predicate sbom.json "$IMAGE"`,
-                  `          ${cosignBinary} sign-blob --yes --key "$KEY" --use-signing-config=false --tlog-upload=false --bundle out.bundle dist.zip`,
-                  `          ${cosignBinary} attest-blob --key "$KEY" --use-signing-config=false --tlog-upload=false --predicate p.json --bundle b.json f.zip`,
+                  `          ${cosignBinary} attest --yes --key cosign.key --use-signing-config=false --tlog-upload=false --predicate sbom.json "$IMAGE"`,
+                  `          ${cosignBinary} sign-blob --yes --key cosign.key --use-signing-config=false --tlog-upload=false --bundle out.bundle dist.zip`,
+                  `          ${cosignBinary} attest-blob --key k.key --use-signing-config=false --tlog-upload=false --predicate p.json --bundle b.json f.zip`,
                   `          ${cosignBinary} verify-attestation --key cosign.pub --insecure-ignore-tlog=true "$IMAGE"`,
-                  `          ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false --issue-certificate=false "$IMAGE"`,
-                  `          ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false "$A" && \\`,
-                  `            ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false "$B"`,
-                  `          ${cosign} --yes --key "$KEY" --annotations "a && b; c | d" --use-signing-config=false --tlog-upload=false "$IMAGE"`,
-                  `          ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false "$IMAGE" 2>&1 | tee sign.log`,
+                  `          ${cosign} --yes --key cosign.key --use-signing-config=false --tlog-upload=false --issue-certificate=false "$IMAGE"`,
+                  `          ${cosign} --yes --key cosign.key --use-signing-config=false --tlog-upload=false "$A" && \\`,
+                  `            ${cosign} --yes --key cosign.key --use-signing-config=false --tlog-upload=false "$B"`,
+                  `          ${cosign} --yes --key cosign.key --annotations "a && b; c | d" --use-signing-config=false --tlog-upload=false "$IMAGE"`,
+                  `          ${cosign} --yes --key cosign.key --use-signing-config=false --tlog-upload=false "$IMAGE" 2>&1 | tee sign.log`,
+                  `          ${cosign} --yes --key=env://COSIGN_PRIVATE_KEY --use-signing-config=false --tlog-upload=false "$IMAGE"`,
+                  `          ${cosign} --yes --key 'k8s://signing/cosign' --use-signing-config=false --tlog-upload=false "$IMAGE"`,
                   '',
                   '      - name: "Guarded provenance publish"',
                   "        if: inputs.repo-visibility == 'public'",
@@ -327,6 +329,22 @@ jobs:
                   '            --use-signing-config=false --tlog-upload=false "$IMAGE"',
                 ]),
               },
+              'cosign-key-empty': {
+                '.github/workflows/cosign-key-empty.yml': workflow([
+                  '      - name: "Signature whose key is an empty string, so it is keyless"',
+                  '        shell: bash',
+                  '        run: |',
+                  `          ${cosign} --yes --key "" --use-signing-config=false --tlog-upload=false "$IMAGE"`,
+                ]),
+              },
+              'cosign-key-variable': {
+                '.github/workflows/cosign-key-variable.yml': workflow([
+                  '      - name: "Signature whose key is a variable, so it is keyless when the variable is empty"',
+                  '        shell: bash',
+                  '        run: |',
+                  `          ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false "$IMAGE"`,
+                ]),
+              },
               'cosign-commented-option': {
                 '.github/workflows/cosign-commented-option.yml': workflow([
                   '      - name: "Transparency log option only in a comment"',
@@ -398,7 +416,7 @@ jobs:
                   '      - name: "Blob attestation signed with a key and the default public signing config"',
                   '        shell: bash',
                   '        run: |',
-                  `          ${cosignBinary} attest-blob --yes --key "$KEY" --tlog-upload=false --predicate sbom.json --bundle out.bundle dist.zip`,
+                  `          ${cosignBinary} attest-blob --yes --key cosign.key --tlog-upload=false --predicate sbom.json --bundle out.bundle dist.zip`,
                 ]),
               },
               'cosign-issue-certificate': {
@@ -406,7 +424,7 @@ jobs:
                   '      - name: "Blob signature kept out of the log but requesting a Fulcio certificate"',
                   '        shell: bash',
                   '        run: |',
-                  `          ${cosignBinary} sign-blob --yes --key "$KEY" --use-signing-config=false --tlog-upload=false \\`,
+                  `          ${cosignBinary} sign-blob --yes --key cosign.key --use-signing-config=false --tlog-upload=false \\`,
                   '            --issue-certificate=true --bundle out.bundle dist.zip',
                 ]),
               },
@@ -415,7 +433,7 @@ jobs:
                   '      - name: "Attestation kept out of the log but loading a custom signing config"',
                   '        shell: bash',
                   '        run: |',
-                  `          ${cosignBinary} attest --yes --key "$KEY" --use-signing-config=false --tlog-upload=false \\`,
+                  `          ${cosignBinary} attest --yes --key cosign.key --use-signing-config=false --tlog-upload=false \\`,
                   '            --signing-config signing-config.json --predicate sbom.json "$IMAGE"',
                 ]),
               },
@@ -424,7 +442,7 @@ jobs:
                   '      - name: "Signature kept out of the log but sent to a timestamp authority"',
                   '        shell: bash',
                   '        run: |',
-                  `          ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false \\`,
+                  `          ${cosign} --yes --key cosign.key --use-signing-config=false --tlog-upload=false \\`,
                   '            --timestamp-server-url=https://timestamp.example/api/v1/timestamp "$IMAGE"',
                 ]),
               },
@@ -433,7 +451,7 @@ jobs:
                   '      - name: "Signature whose transparency log upload is switched back on by a later value"',
                   '        shell: bash',
                   '        run: |',
-                  `          ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false \\`,
+                  `          ${cosign} --yes --key cosign.key --use-signing-config=false --tlog-upload=false \\`,
                   '            --tlog-upload=true "$IMAGE"',
                 ]),
               },
@@ -442,7 +460,7 @@ jobs:
                   '      - name: "Signature whose default public signing config is switched back on by a later bare flag"',
                   '        shell: bash',
                   '        run: |',
-                  `          ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false \\`,
+                  `          ${cosign} --yes --key cosign.key --use-signing-config=false --tlog-upload=false \\`,
                   '            --use-signing-config "$IMAGE"',
                 ]),
               },
@@ -451,7 +469,7 @@ jobs:
                   '      - name: "Signature whose log upload is switched back on after a quoted hash"',
                   '        shell: bash',
                   '        run: |',
-                  `          ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false \\`,
+                  `          ${cosign} --yes --key cosign.key --use-signing-config=false --tlog-upload=false \\`,
                   '            --annotations "note= #1" --tlog-upload=true "$IMAGE"',
                 ]),
               },
@@ -460,7 +478,7 @@ jobs:
                   '      - name: "Signature whose log upload is switched back on after a quoted hash on a continuation line"',
                   '        shell: bash',
                   '        run: |',
-                  `          ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false --annotations "note= \\`,
+                  `          ${cosign} --yes --key cosign.key --use-signing-config=false --tlog-upload=false --annotations "note= \\`,
                   '            #1" --tlog-upload=true "$IMAGE"',
                 ]),
               },
@@ -469,7 +487,7 @@ jobs:
                   '      - name: "Folded signature whose log upload is switched back on by its next line"',
                   '        shell: bash',
                   '        run: >-',
-                  `          ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false`,
+                  `          ${cosign} --yes --key cosign.key --use-signing-config=false --tlog-upload=false`,
                   '          --tlog-upload=true "$IMAGE"',
                 ]),
               },
@@ -477,7 +495,7 @@ jobs:
                 '.github/workflows/cosign-plain-multiline.yml': workflow([
                   '      - name: "Plain multi-line signature whose log upload is switched back on by its next line"',
                   '        shell: bash',
-                  `        run: ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false`,
+                  `        run: ${cosign} --yes --key cosign.key --use-signing-config=false --tlog-upload=false`,
                   '          --tlog-upload=true "$IMAGE"',
                 ]),
               },
@@ -486,7 +504,7 @@ jobs:
                   '      - name: "Keyless signature chained after a compliant one on the same line"',
                   '        shell: bash',
                   '        run: |',
-                  `          ${cosign} --key "$KEY" --use-signing-config=false --tlog-upload=false "$A" && ${cosign} --yes "$B"`,
+                  `          ${cosign} --key cosign.key --use-signing-config=false --tlog-upload=false "$A" && ${cosign} --yes "$B"`,
                 ]),
               },
               'cosign-chained-logged': {
@@ -494,7 +512,7 @@ jobs:
                   '      - name: "Logged signature with a key chained after a compliant one on the same line"',
                   '        shell: bash',
                   '        run: |',
-                  `          ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false "$A"; ${cosign} --yes --key "$KEY" "$B"`,
+                  `          ${cosign} --yes --key cosign.key --use-signing-config=false --tlog-upload=false "$A"; ${cosign} --yes --key cosign.key "$B"`,
                 ]),
               },
               'cosign-redirect-reenabled': {
@@ -502,7 +520,7 @@ jobs:
                   '      - name: "Signature whose log upload is switched back on after a redirection"',
                   '        shell: bash',
                   '        run: |',
-                  `          ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false 2>&1 --tlog-upload=true "$IMAGE"`,
+                  `          ${cosign} --yes --key cosign.key --use-signing-config=false --tlog-upload=false 2>&1 --tlog-upload=true "$IMAGE"`,
                 ]),
               },
               'cosign-nested-substitution': {
@@ -510,7 +528,7 @@ jobs:
                   '      - name: "Keyless signature nested in a substitution inside a compliant one"',
                   '        shell: bash',
                   '        run: |',
-                  `          ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false "$(${cosign} --yes "$B")"`,
+                  `          ${cosign} --yes --key cosign.key --use-signing-config=false --tlog-upload=false "$(${cosign} --yes "$B")"`,
                 ]),
               },
               'npm-provenance-unguarded': {
@@ -781,6 +799,30 @@ jobs:
 
       - name: "Offending fixture: keyless signature"
         id: cosign-keyless
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: cosign signature with an empty key"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "cosign-key-empty"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: cosign signature with an empty key"
+        id: cosign-key-empty
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: cosign signature with a variable key"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "cosign-key-variable"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: cosign signature with a variable key"
+        id: cosign-key-variable
         continue-on-error: true
         uses: ./template/.github/actions/check-attestation-steps-guarded
 
@@ -1241,6 +1283,8 @@ jobs:
           GUARD_MIXED_EXPRESSION_OUTCOME: "${{steps.guard-mixed-expression.outcome}}"
           COSIGN_LOGGED_OUTCOME: "${{steps.cosign-logged.outcome}}"
           COSIGN_KEYLESS_OUTCOME: "${{steps.cosign-keyless.outcome}}"
+          COSIGN_KEY_EMPTY_OUTCOME: "${{steps.cosign-key-empty.outcome}}"
+          COSIGN_KEY_VARIABLE_OUTCOME: "${{steps.cosign-key-variable.outcome}}"
           COSIGN_COMMENTED_OPTION_OUTCOME: "${{steps.cosign-commented-option.outcome}}"
           COSIGN_DEFAULT_SIGNING_CONFIG_OUTCOME: "${{steps.cosign-default-signing-config.outcome}}"
           COSIGN_PATH_PREFIXED_OUTCOME: "${{steps.cosign-path-prefixed.outcome}}"
@@ -1292,6 +1336,8 @@ jobs:
               { outcome: process.env.GUARD_MIXED_EXPRESSION_OUTCOME, message: 'Attest whose guard sits beside a partial expression wrapper was not detected' },
               { outcome: process.env.COSIGN_LOGGED_OUTCOME, message: 'Signature uploaded to the transparency log was not detected' },
               { outcome: process.env.COSIGN_KEYLESS_OUTCOME, message: 'Keyless signature was not detected' },
+              { outcome: process.env.COSIGN_KEY_EMPTY_OUTCOME, message: 'Signature with an empty key was not detected' },
+              { outcome: process.env.COSIGN_KEY_VARIABLE_OUTCOME, message: 'Signature with a variable key was not detected' },
               { outcome: process.env.COSIGN_COMMENTED_OPTION_OUTCOME, message: 'Transparency log option only in a comment was not detected' },
               { outcome: process.env.COSIGN_DEFAULT_SIGNING_CONFIG_OUTCOME, message: 'Signature using the default public signing config was not detected' },
               { outcome: process.env.COSIGN_PATH_PREFIXED_OUTCOME, message: 'Signature from a path-prefixed cosign binary was not detected' },
