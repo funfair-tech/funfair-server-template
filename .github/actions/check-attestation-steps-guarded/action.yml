@@ -95,7 +95,9 @@ runs:
             },
           ].map(entry => ({ ...entry, pattern: entry.pattern ?? optionPresent(entry.option) }));
           // The optional p takes in pnpm, and yarn publishes through its own npm subcommand, so both match as npm does.
-          const publishCommand = /(^|[\s;&|('"`])p?npm\s+publish(?![\w-])/;
+          // Global options (each with an optional separate value), such as a workspace filter or recursive flag, may come
+          // before the subcommand, as for cosign; a script name after run is not an option, so running a script is not a publish.
+          const publishCommand = /(^|[\s;&|('"`])p?npm(\s+-\S*(\s+[^\s-]\S*)?)*\s+publish(?![\w-])/;
           const provenanceOption = /(^|\s)--provenance(?![\w-])/;
           // Provenance is also on when an env: map of the step, its job or the workflow sets the npm config variable,
           // which npm reads whatever its case. The map may be a block below the key or a one-line {} map after it.

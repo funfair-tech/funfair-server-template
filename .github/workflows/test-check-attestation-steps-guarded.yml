@@ -113,6 +113,7 @@ jobs:
             const cosignBinary = 'cosign';
             const npmPublish = 'npm' + ' publish';
             const npmBinary = 'npm';
+            const pnpmBinary = 'pnpm';
             const pnpmPublish = 'pnpm' + ' publish';
             const yarnPublish = 'yarn npm' + ' publish';
             const githubScript = 'actions/' + 'github-script@v0';
@@ -240,6 +241,11 @@ jobs:
                     "        if: inputs.repo-visibility == 'public'",
                     '        shell: bash',
                     `        run: ${pnpmPublish} --provenance`,
+                    '',
+                    '      - name: "Guarded recursive pnpm provenance publish"',
+                    "        if: inputs.repo-visibility == 'public'",
+                    '        shell: bash',
+                    `        run: ${pnpmBinary} -r publish --provenance`,
                     '',
                     '      - env:',
                     '          NPM_CONFIG_PROVENANCE: "true"',
@@ -617,6 +623,22 @@ jobs:
                   "        if: inputs.deploy == 'true'",
                   '        shell: bash',
                   `        run: ${yarnPublish} --provenance --access public`,
+                ]),
+              },
+              'pnpm-recursive-provenance': {
+                '.github/workflows/pnpm-recursive-provenance.yml': workflow([
+                  '      - name: "Recursive pnpm provenance publish with an unrelated condition"',
+                  "        if: inputs.deploy == 'true'",
+                  '        shell: bash',
+                  `        run: ${pnpmBinary} -r publish --provenance --access public`,
+                ]),
+              },
+              'npm-workspace-provenance': {
+                '.github/workflows/npm-workspace-provenance.yml': workflow([
+                  '      - name: "Workspace npm provenance publish with an unrelated condition"',
+                  "        if: inputs.deploy == 'true'",
+                  '        shell: bash',
+                  `        run: ${npmBinary} --workspace pkg publish --provenance --access public`,
                 ]),
               },
               'npm-provenance-env': {
@@ -1230,6 +1252,30 @@ jobs:
         continue-on-error: true
         uses: ./template/.github/actions/check-attestation-steps-guarded
 
+      - name: "Use fixture: recursive pnpm provenance publish"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "pnpm-recursive-provenance"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: recursive pnpm provenance publish"
+        id: pnpm-recursive-provenance
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: npm workspace provenance publish"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "npm-workspace-provenance"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: npm workspace provenance publish"
+        id: npm-workspace-provenance
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
       - name: "Use fixture: provenance switched on in the step env"
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -1395,6 +1441,8 @@ jobs:
           NPM_FOLDED_PROVENANCE_OUTCOME: "${{steps.npm-folded-provenance.outcome}}"
           PNPM_PROVENANCE_OUTCOME: "${{steps.pnpm-provenance.outcome}}"
           YARN_PROVENANCE_OUTCOME: "${{steps.yarn-provenance.outcome}}"
+          PNPM_RECURSIVE_PROVENANCE_OUTCOME: "${{steps.pnpm-recursive-provenance.outcome}}"
+          NPM_WORKSPACE_PROVENANCE_OUTCOME: "${{steps.npm-workspace-provenance.outcome}}"
           NPM_PROVENANCE_ENV_OUTCOME: "${{steps.npm-provenance-env.outcome}}"
           NPM_PROVENANCE_JOB_ENV_OUTCOME: "${{steps.npm-provenance-job-env.outcome}}"
           NPM_PROVENANCE_WORKFLOW_ENV_OUTCOME: "${{steps.npm-provenance-workflow-env.outcome}}"
@@ -1457,6 +1505,8 @@ jobs:
               { outcome: process.env.NPM_FOLDED_PROVENANCE_OUTCOME, message: 'Provenance publish with its option in a folded run was not detected' },
               { outcome: process.env.PNPM_PROVENANCE_OUTCOME, message: 'Unguarded pnpm provenance publish was not detected' },
               { outcome: process.env.YARN_PROVENANCE_OUTCOME, message: 'Unguarded yarn provenance publish was not detected' },
+              { outcome: process.env.PNPM_RECURSIVE_PROVENANCE_OUTCOME, message: 'Recursive pnpm provenance publish was not detected' },
+              { outcome: process.env.NPM_WORKSPACE_PROVENANCE_OUTCOME, message: 'Provenance publish from an npm workspace was not detected' },
               { outcome: process.env.NPM_PROVENANCE_ENV_OUTCOME, message: 'Provenance switched on in the step env was not detected' },
               { outcome: process.env.NPM_PROVENANCE_JOB_ENV_OUTCOME, message: 'Provenance switched on in the job env was not detected' },
               { outcome: process.env.NPM_PROVENANCE_WORKFLOW_ENV_OUTCOME, message: 'Provenance switched on in the workflow env was not detected' },
