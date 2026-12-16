@@ -4,7 +4,7 @@ name: "Check Attestation Steps Guarded"
 description: "Fails if an attest step or provenance publish is not limited to public repositories, or if a cosign signature reaches public Sigstore"
 
 runs:
-  using: composite
+  using: "composite"
   steps:
     - name: "Check attestation steps are limited to public repositories"
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
