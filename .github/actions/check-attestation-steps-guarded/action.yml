@@ -30,7 +30,20 @@ runs:
           const signingKeyOption = /(^|\s)--key(=|\s)/;
           const noTransparencyLogOption = /(^|\s)--tlog-upload=false(?![\w-])/;
           const noSigningConfigOption = /(^|\s)--use-signing-config=false(?![\w-])/;
-          // Even with the three options above, each of these sends the signature to a public Sigstore service. Each
+          // cosign takes the last value given for an option, so a later bare flag or other value turns the public service
+          // back on even when =false is present as well; every occurrence must be the explicit =false.
+          // Sort order: alphabetical by option name
+          const reenablingOptions = [
+            {
+              option: '--tlog-upload',
+              pattern: /(^|[\s"'])--tlog-upload(?![\w-])(?!=false(?![\w-]))/,
+            },
+            {
+              option: '--use-signing-config',
+              pattern: /(^|[\s"'])--use-signing-config(?![\w-])(?!=false(?![\w-]))/,
+            },
+          ];
+          // Even with the three required options above, each of these sends the signature to a public Sigstore service. Each
           // name is anchored at its start, so --use-signing-config=false is not taken for --signing-config, and a value
           // may follow after = or a space. --issue-certificate is a flag, so only an explicit =false is allowed.
           // Sort order: alphabetical by option name
@@ -63,6 +76,8 @@ runs:
           // cosign v3 rejects --tlog-upload=false unless its default public signing config is switched off as well.
           const signingConfigMessage = 'cosign signature uses the default public signing config; add --use-signing-config=false.';
           const publicServiceMessage = ({ option, effect }) => `cosign signature ${effect}; remove ${option}.`;
+          const reenablingMessage = ({ option }) =>
+            `cosign signature sets ${option} to something other than false, and the last value given wins; keep only ${option}=false.`;
           const unguardedProvenanceMessage = `npm provenance publish is not limited to public repositories; ${guardAdvice} its step's if:.`;
 
           // GitHub accepts both extensions for workflows and both names for composite actions.
@@ -295,6 +310,10 @@ runs:
 
                 if (!noSigningConfigOption.test(command)) {
                   findings.push({ line: lineIndex + 1, message: signingConfigMessage });
+                }
+
+                for (const reenabled of reenablingOptions.filter(entry => entry.pattern.test(command))) {
+                  findings.push({ line: lineIndex + 1, message: reenablingMessage(reenabled) });
                 }
 
                 for (const forbidden of publicServiceOptions.filter(entry => entry.pattern.test(command))) {

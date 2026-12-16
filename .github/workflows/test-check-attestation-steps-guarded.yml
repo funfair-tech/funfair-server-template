@@ -370,6 +370,24 @@ jobs:
                   '            --timestamp-server-url=https://timestamp.example/api/v1/timestamp "$IMAGE"',
                 ]),
               },
+              'cosign-tlog-upload-reenabled': {
+                '.github/workflows/cosign-tlog-upload-reenabled.yml': workflow([
+                  '      - name: "Signature whose transparency log upload is switched back on by a later value"',
+                  '        shell: bash',
+                  '        run: |',
+                  `          ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false \\`,
+                  '            --tlog-upload=true "$IMAGE"',
+                ]),
+              },
+              'cosign-signing-config-reenabled': {
+                '.github/workflows/cosign-signing-config-reenabled.yml': workflow([
+                  '      - name: "Signature whose default public signing config is switched back on by a later bare flag"',
+                  '        shell: bash',
+                  '        run: |',
+                  `          ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false \\`,
+                  '            --use-signing-config "$IMAGE"',
+                ]),
+              },
               'npm-provenance-unguarded': {
                 '.github/workflows/npm-provenance-unguarded.yml': workflow([
                   '      - name: "Provenance publish with an unrelated condition"',
@@ -716,6 +734,30 @@ jobs:
         continue-on-error: true
         uses: ./template/.github/actions/check-attestation-steps-guarded
 
+      - name: "Use fixture: cosign transparency log upload switched back on"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "cosign-tlog-upload-reenabled"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: cosign transparency log upload switched back on"
+        id: cosign-tlog-upload-reenabled
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: cosign default public signing config switched back on"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "cosign-signing-config-reenabled"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: cosign default public signing config switched back on"
+        id: cosign-signing-config-reenabled
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
       - name: "Use fixture: unguarded npm provenance publish"
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -825,6 +867,8 @@ jobs:
           COSIGN_ISSUE_CERTIFICATE_OUTCOME: "${{steps.cosign-issue-certificate.outcome}}"
           COSIGN_SIGNING_CONFIG_OUTCOME: "${{steps.cosign-signing-config.outcome}}"
           COSIGN_TIMESTAMP_SERVER_OUTCOME: "${{steps.cosign-timestamp-server.outcome}}"
+          COSIGN_TLOG_UPLOAD_REENABLED_OUTCOME: "${{steps.cosign-tlog-upload-reenabled.outcome}}"
+          COSIGN_SIGNING_CONFIG_REENABLED_OUTCOME: "${{steps.cosign-signing-config-reenabled.outcome}}"
           NPM_PROVENANCE_UNGUARDED_OUTCOME: "${{steps.npm-provenance-unguarded.outcome}}"
           NPM_CONTINUED_SUBCOMMAND_OUTCOME: "${{steps.npm-continued-subcommand.outcome}}"
           NPM_CONTINUED_OPTION_OUTCOME: "${{steps.npm-continued-option.outcome}}"
@@ -858,6 +902,8 @@ jobs:
               { outcome: process.env.COSIGN_ISSUE_CERTIFICATE_OUTCOME, message: 'Blob signature requesting a Fulcio certificate was not detected' },
               { outcome: process.env.COSIGN_SIGNING_CONFIG_OUTCOME, message: 'Attestation loading a custom signing config was not detected' },
               { outcome: process.env.COSIGN_TIMESTAMP_SERVER_OUTCOME, message: 'Signature sent to a timestamp authority was not detected' },
+              { outcome: process.env.COSIGN_TLOG_UPLOAD_REENABLED_OUTCOME, message: 'Log upload switched back on was not detected' },
+              { outcome: process.env.COSIGN_SIGNING_CONFIG_REENABLED_OUTCOME, message: 'Public signing config switched back on was not detected' },
               { outcome: process.env.NPM_PROVENANCE_UNGUARDED_OUTCOME, message: 'Unguarded npm provenance publish was not detected' },
               { outcome: process.env.NPM_CONTINUED_SUBCOMMAND_OUTCOME, message: 'Provenance publish with its subcommand continued was not detected' },
               { outcome: process.env.NPM_CONTINUED_OPTION_OUTCOME, message: 'Provenance publish with its option continued was not detected' },
