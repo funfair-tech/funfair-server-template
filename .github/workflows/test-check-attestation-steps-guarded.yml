@@ -375,6 +375,18 @@ jobs:
                   `        uses: ${attest}`,
                 ]),
               },
+              'attest-yaml-workflow': {
+                '.github/workflows/attest-yaml-workflow.yaml': workflow([
+                  '      - name: "Attest without a condition in a .yaml workflow"',
+                  `        uses: ${attest}`,
+                ]),
+              },
+              'attest-yaml-action': {
+                '.github/actions/yaml-action/action.yaml': action([
+                  '    - name: "Attest without a condition in an action.yaml composite action"',
+                  `      uses: ${attest}`,
+                ]),
+              },
             };
 
             // Each fixture gets its own folder; a later step copies one at a time into the workspace root.
@@ -679,6 +691,30 @@ jobs:
         continue-on-error: true
         uses: ./template/.github/actions/check-attestation-steps-guarded
 
+      - name: "Use fixture: attest without condition in a .yaml workflow"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "attest-yaml-workflow"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: attest without condition in a .yaml workflow"
+        id: attest-yaml-workflow
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: attest without condition in an action.yaml composite action"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "attest-yaml-action"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: attest without condition in an action.yaml composite action"
+        id: attest-yaml-action
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
       - name: "Assert offending steps were detected"
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -705,6 +741,8 @@ jobs:
           NPM_CONTINUED_OPTION_OUTCOME: "${{steps.npm-continued-option.outcome}}"
           NESTED_ACTION_OUTCOME: "${{steps.nested-action.outcome}}"
           ATTEST_LONE_DASH_OUTCOME: "${{steps.attest-lone-dash.outcome}}"
+          ATTEST_YAML_WORKFLOW_OUTCOME: "${{steps.attest-yaml-workflow.outcome}}"
+          ATTEST_YAML_ACTION_OUTCOME: "${{steps.attest-yaml-action.outcome}}"
         with:
           script: |
             // Sort order: the order the offending fixture steps run in
@@ -732,6 +770,8 @@ jobs:
               { outcome: process.env.NPM_CONTINUED_OPTION_OUTCOME, message: 'Provenance publish with its option continued was not detected' },
               { outcome: process.env.NESTED_ACTION_OUTCOME, message: 'Nested composite action attest without condition was not detected' },
               { outcome: process.env.ATTEST_LONE_DASH_OUTCOME, message: 'Attest step starting with a dash on its own line was not detected' },
+              { outcome: process.env.ATTEST_YAML_WORKFLOW_OUTCOME, message: 'Attest without condition in a .yaml workflow was not detected' },
+              { outcome: process.env.ATTEST_YAML_ACTION_OUTCOME, message: 'Attest without condition in an action.yaml composite action was not detected' },
             ];
 
             const missed = checks.filter(check => check.outcome !== 'failure');
