@@ -46,17 +46,9 @@ runs:
     # Composite actions do not enforce required inputs, and a missing or misspelt value would otherwise skip the
     # attestation silently rather than fail the build.
     - name: "Check repo-visibility is valid"
-      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-      env:
-        REPO_VISIBILITY: "${{inputs.repo-visibility}}"
+      uses: ./.github/actions/check-repo-visibility-valid
       with:
-        script: |
-          // Sort order: alphabetical, ascending, case-insensitive
-          const validVisibilities = ['private', 'public'];
-
-          if (!validVisibilities.includes(process.env.REPO_VISIBILITY)) {
-            core.setFailed("❌ repo-visibility must be 'public' or 'private'");
-          }
+        repo-visibility: "${{inputs.repo-visibility}}"
 
     - name: "Check Required Secrets: docker-container-registry"
       if: inputs.deploy == 'true'

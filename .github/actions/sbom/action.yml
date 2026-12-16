@@ -16,6 +16,14 @@ inputs:
 runs:
   using: "composite"
   steps:
+    # Composite actions do not enforce required inputs, and a missing or misspelt value would otherwise skip the
+    # attestation silently rather than fail the build. Checked on every run, not only when attest-subject-path is set,
+    # because the scan output step below reads it on every run too and would silently fall back to the private format.
+    - name: "Check repo-visibility is valid"
+      uses: ./.github/actions/check-repo-visibility-valid
+      with:
+        repo-visibility: "${{inputs.repo-visibility}}"
+
     - name: "Create SBOM"
       uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
       with:
