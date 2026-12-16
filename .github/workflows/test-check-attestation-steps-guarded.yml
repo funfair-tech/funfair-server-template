@@ -251,6 +251,14 @@ jobs:
                   `      uses: "${attestMixedCase}"`,
                 ]),
               },
+              'attest-lone-dash': {
+                '.github/workflows/attest-lone-dash.yml': workflow([
+                  '      -',
+                  '        name: "Attest whose step starts with a dash on its own line"',
+                  "        if: inputs.repo-visibility == 'public'",
+                  `        uses: ${attest}`,
+                ]),
+              },
             };
 
             // Each fixture gets its own folder; a later step copies one at a time into the workspace root.
@@ -411,6 +419,18 @@ jobs:
         continue-on-error: true
         uses: ./template/.github/actions/check-attestation-steps-guarded
 
+      - name: "Use fixture: attest step starting with a dash on its own line"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "attest-lone-dash"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: attest step starting with a dash on its own line"
+        id: attest-lone-dash
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
       - name: "Assert offending steps were detected"
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -425,6 +445,7 @@ jobs:
           COSIGN_DEFAULT_SIGNING_CONFIG_OUTCOME: "${{steps.cosign-default-signing-config.outcome}}"
           NPM_PROVENANCE_UNGUARDED_OUTCOME: "${{steps.npm-provenance-unguarded.outcome}}"
           NESTED_ACTION_OUTCOME: "${{steps.nested-action.outcome}}"
+          ATTEST_LONE_DASH_OUTCOME: "${{steps.attest-lone-dash.outcome}}"
         with:
           script: |
             // Sort order: the order the offending fixture steps run in
@@ -440,6 +461,7 @@ jobs:
               { outcome: process.env.COSIGN_DEFAULT_SIGNING_CONFIG_OUTCOME, message: 'Signature using the default public signing config was not detected' },
               { outcome: process.env.NPM_PROVENANCE_UNGUARDED_OUTCOME, message: 'Unguarded npm provenance publish was not detected' },
               { outcome: process.env.NESTED_ACTION_OUTCOME, message: 'Nested composite action attest without condition was not detected' },
+              { outcome: process.env.ATTEST_LONE_DASH_OUTCOME, message: 'Attest step starting with a dash on its own line was not detected' },
             ];
 
             const missed = checks.filter(check => check.outcome !== 'failure');

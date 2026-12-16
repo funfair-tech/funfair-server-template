@@ -32,6 +32,7 @@ runs:
           const ifKey = /^(\s*-\s+|\s*)if\s*:/;
           const guardAdvice = "add a repo-visibility == 'public' or is-public == 'true' condition to";
           const unguardedAttestMessage = `Attest step is not limited to public repositories; ${guardAdvice} its if:.`;
+          const unlocatedAttestMessage = 'Attest step could not be located, so its guard could not be checked; start the step with "- key:" on one line.';
           const keylessMessage = 'cosign signature is keyless, which logs the repository identity publicly; sign with --key.';
           const loggedMessage = 'cosign signature is uploaded to the public transparency log; add --tlog-upload=false.';
           // cosign v3 rejects --tlog-upload=false unless its default public signing config is switched off as well.
@@ -144,11 +145,11 @@ runs:
               }
 
               const start = stepStartFor(lines, usesIndex);
-              if (start === -1 || isPublicOnly(lines, start)) {
-                return [];
+              if (start === -1) {
+                return [{ line: usesIndex + 1, message: unlocatedAttestMessage }];
               }
 
-              return [{ line: usesIndex + 1, message: unguardedAttestMessage }];
+              return isPublicOnly(lines, start) ? [] : [{ line: usesIndex + 1, message: unguardedAttestMessage }];
             });
 
           const commandFindings = lines =>
