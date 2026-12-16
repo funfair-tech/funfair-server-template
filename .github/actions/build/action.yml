@@ -143,6 +143,10 @@ inputs:
     description: "Password for docker-image-signing-key"
     required: false
     default: ""
+  docker-image-signing-public-key:
+    description: "Cosign public key (PEM contents) that verifies the image docker-image-signing-key signs; required when that key is set"
+    required: false
+    default: ""
   docker-app-owner:
     description: >-
       Deprecated: derived from the repository owner ('funfair' for funfair-tech); a set value
@@ -758,6 +762,7 @@ runs:
         repo-visibility: "${{steps.repo-visibility.outputs.value}}"
         docker-image-signing-key: "${{inputs.publish == 'true' && inputs.docker-image-signing-key || ''}}"
         docker-image-signing-key-password: "${{inputs.publish == 'true' && inputs.docker-image-signing-key-password || ''}}"
+        docker-image-signing-public-key: "${{inputs.publish == 'true' && inputs.docker-image-signing-public-key || ''}}"
 
     - name: "Dotnet: SQL Deploy"
       if: |-

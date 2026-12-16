@@ -408,6 +408,7 @@ jobs:
           docker-access-token: "${{env.NO_PUBLISH != 'true' && secrets.DOCKER_ACCESS_TOKEN || ''}}"
           docker-image-signing-key: "${{env.NO_PUBLISH != 'true' && secrets.DOCKER_IMAGE_SIGNING_KEY || ''}}"
           docker-image-signing-key-password: "${{env.NO_PUBLISH != 'true' && secrets.DOCKER_IMAGE_SIGNING_KEY_PASSWORD || ''}}"
+          docker-image-signing-public-key: "${{env.NO_PUBLISH != 'true' && vars.DOCKER_IMAGE_SIGNING_PUBLIC_KEY || ''}}"
           dotnet-docker-platform: "${{vars.DOTNET_DOCKER_PLATFORM}}"
           dotnet-container-platform: "${{vars.DOTNET_CONTAINER_PLATFORM}}"
           sql-server: "${{vars.SQL_SERVER}}"
