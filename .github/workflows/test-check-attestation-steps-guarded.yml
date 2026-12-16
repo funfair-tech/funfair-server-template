@@ -107,6 +107,7 @@ jobs:
             const cosign = 'cosign' + ' sign';
             const cosignBinary = 'cosign';
             const npmPublish = 'npm' + ' publish';
+            const npmBinary = 'npm';
             // Built from parts so the runner does not evaluate it as an expression in this script.
             const expressionOpen = '$' + '{{';
             // Sort order: file line order (each entry is the next line of the generated YAML)
@@ -338,6 +339,26 @@ jobs:
                   "        if: inputs.deploy == 'true'",
                   '        shell: bash',
                   `        run: ${npmPublish} --provenance --access public`,
+                ]),
+              },
+              'npm-continued-subcommand': {
+                '.github/workflows/npm-continued-subcommand.yml': workflow([
+                  '      - name: "Provenance publish whose subcommand is on a continuation line"',
+                  "        if: inputs.deploy == 'true'",
+                  '        shell: bash',
+                  '        run: |',
+                  `          ${npmBinary} \\`,
+                  '            publish --provenance --access public',
+                ]),
+              },
+              'npm-continued-option': {
+                '.github/workflows/npm-continued-option.yml': workflow([
+                  '      - name: "Provenance option on a continuation line"',
+                  "        if: inputs.deploy == 'true'",
+                  '        shell: bash',
+                  '        run: |',
+                  `          ${npmPublish} \\`,
+                  '            --provenance --access public',
                 ]),
               },
               'nested-action': {
@@ -610,6 +631,30 @@ jobs:
         continue-on-error: true
         uses: ./template/.github/actions/check-attestation-steps-guarded
 
+      - name: "Use fixture: npm subcommand on a continuation line"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "npm-continued-subcommand"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: npm subcommand on a continuation line"
+        id: npm-continued-subcommand
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: npm provenance option on a continuation line"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "npm-continued-option"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: npm provenance option on a continuation line"
+        id: npm-continued-option
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
       - name: "Use fixture: nested composite action attest without condition"
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -656,6 +701,8 @@ jobs:
           COSIGN_SIGN_BLOB_OUTCOME: "${{steps.cosign-sign-blob.outcome}}"
           COSIGN_ATTEST_BLOB_OUTCOME: "${{steps.cosign-attest-blob.outcome}}"
           NPM_PROVENANCE_UNGUARDED_OUTCOME: "${{steps.npm-provenance-unguarded.outcome}}"
+          NPM_CONTINUED_SUBCOMMAND_OUTCOME: "${{steps.npm-continued-subcommand.outcome}}"
+          NPM_CONTINUED_OPTION_OUTCOME: "${{steps.npm-continued-option.outcome}}"
           NESTED_ACTION_OUTCOME: "${{steps.nested-action.outcome}}"
           ATTEST_LONE_DASH_OUTCOME: "${{steps.attest-lone-dash.outcome}}"
         with:
@@ -681,6 +728,8 @@ jobs:
               { outcome: process.env.COSIGN_SIGN_BLOB_OUTCOME, message: 'Keyless blob signature was not detected' },
               { outcome: process.env.COSIGN_ATTEST_BLOB_OUTCOME, message: 'Blob attestation using the default public signing config was not detected' },
               { outcome: process.env.NPM_PROVENANCE_UNGUARDED_OUTCOME, message: 'Unguarded npm provenance publish was not detected' },
+              { outcome: process.env.NPM_CONTINUED_SUBCOMMAND_OUTCOME, message: 'Provenance publish with its subcommand continued was not detected' },
+              { outcome: process.env.NPM_CONTINUED_OPTION_OUTCOME, message: 'Provenance publish with its option continued was not detected' },
               { outcome: process.env.NESTED_ACTION_OUTCOME, message: 'Nested composite action attest without condition was not detected' },
               { outcome: process.env.ATTEST_LONE_DASH_OUTCOME, message: 'Attest step starting with a dash on its own line was not detected' },
             ];

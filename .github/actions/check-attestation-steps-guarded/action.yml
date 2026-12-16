@@ -239,16 +239,16 @@ runs:
 
           const commandFindings = lines =>
             lines.flatMap((line, lineIndex) => {
-              if (!isContent(line)) {
+              // Each check matches the whole joined command so a subcommand on a continuation line counts, and runs only from
+              // the command's first line so each command is reported once.
+              const continuesPrevious = lineIndex > 0 && withoutTrailingComment(lines[lineIndex - 1]).trimEnd().endsWith('\\');
+              if (!isContent(line) || continuesPrevious) {
                 return [];
               }
 
               const command = commandAt(lines, lineIndex);
               const findings = [];
-              // Matched against the whole joined command so a subcommand on a continuation line counts, and only from the
-              // command's first line so each command is reported once.
-              const continuesPrevious = lineIndex > 0 && withoutTrailingComment(lines[lineIndex - 1]).trimEnd().endsWith('\\');
-              if (!continuesPrevious && signCommand.test(command)) {
+              if (signCommand.test(command)) {
                 if (!signingKeyOption.test(command)) {
                   findings.push({ line: lineIndex + 1, message: keylessMessage });
                 }
@@ -262,7 +262,7 @@ runs:
                 }
               }
 
-              if (publishCommand.test(withoutTrailingComment(line)) && provenanceOption.test(command)) {
+              if (publishCommand.test(command) && provenanceOption.test(command)) {
                 const start = stepStartFor(lines, lineIndex);
                 if (start === -1 || !isPublicOnly(lines, start)) {
                   findings.push({ line: lineIndex + 1, message: unguardedProvenanceMessage });
