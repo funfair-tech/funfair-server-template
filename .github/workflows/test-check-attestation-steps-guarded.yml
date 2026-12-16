@@ -191,6 +191,10 @@ jobs:
                   `          ${cosignBinary} attest-blob --key "$KEY" --use-signing-config=false --tlog-upload=false --predicate p.json --bundle b.json f.zip`,
                   `          ${cosignBinary} verify-attestation --key cosign.pub --insecure-ignore-tlog=true "$IMAGE"`,
                   `          ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false --issue-certificate=false "$IMAGE"`,
+                  `          ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false "$A" && \\`,
+                  `            ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false "$B"`,
+                  `          ${cosign} --yes --key "$KEY" --annotations "a && b; c | d" --use-signing-config=false --tlog-upload=false "$IMAGE"`,
+                  `          ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false "$IMAGE" 2>&1 | tee sign.log`,
                   '',
                   '      - name: "Guarded provenance publish"',
                   "        if: inputs.repo-visibility == 'public'",
@@ -202,6 +206,11 @@ jobs:
                   '      - name: "Publish without provenance"',
                   '        shell: bash',
                   `        run: ${npmPublish} --access public`,
+                  '',
+                  '      - name: "Publish without provenance chained to a command that names the option"',
+                  '        shell: bash',
+                  '        run: |',
+                  `          ${npmPublish} --access public && echo skipped --provenance`,
                   '',
                   '      - name: "Folded run without a signing or publish command"',
                   '        shell: bash',
@@ -470,6 +479,38 @@ jobs:
                   '        shell: bash',
                   `        run: ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false`,
                   '          --tlog-upload=true "$IMAGE"',
+                ]),
+              },
+              'cosign-chained-keyless': {
+                '.github/workflows/cosign-chained-keyless.yml': workflow([
+                  '      - name: "Keyless signature chained after a compliant one on the same line"',
+                  '        shell: bash',
+                  '        run: |',
+                  `          ${cosign} --key "$KEY" --use-signing-config=false --tlog-upload=false "$A" && ${cosign} --yes "$B"`,
+                ]),
+              },
+              'cosign-chained-logged': {
+                '.github/workflows/cosign-chained-logged.yml': workflow([
+                  '      - name: "Logged signature with a key chained after a compliant one on the same line"',
+                  '        shell: bash',
+                  '        run: |',
+                  `          ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false "$A"; ${cosign} --yes --key "$KEY" "$B"`,
+                ]),
+              },
+              'cosign-redirect-reenabled': {
+                '.github/workflows/cosign-redirect-reenabled.yml': workflow([
+                  '      - name: "Signature whose log upload is switched back on after a redirection"',
+                  '        shell: bash',
+                  '        run: |',
+                  `          ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false 2>&1 --tlog-upload=true "$IMAGE"`,
+                ]),
+              },
+              'cosign-nested-substitution': {
+                '.github/workflows/cosign-nested-substitution.yml': workflow([
+                  '      - name: "Keyless signature nested in a substitution inside a compliant one"',
+                  '        shell: bash',
+                  '        run: |',
+                  `          ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false "$(${cosign} --yes "$B")"`,
                 ]),
               },
               'npm-provenance-unguarded': {
@@ -959,6 +1000,54 @@ jobs:
         continue-on-error: true
         uses: ./template/.github/actions/check-attestation-steps-guarded
 
+      - name: "Use fixture: keyless cosign signature chained after a compliant one"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "cosign-chained-keyless"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: keyless cosign signature chained after a compliant one"
+        id: cosign-chained-keyless
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: logged cosign signature chained after a compliant one"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "cosign-chained-logged"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: logged cosign signature chained after a compliant one"
+        id: cosign-chained-logged
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: cosign log upload switched back on after a redirection"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "cosign-redirect-reenabled"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: cosign log upload switched back on after a redirection"
+        id: cosign-redirect-reenabled
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: keyless cosign signature nested in a substitution"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "cosign-nested-substitution"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: keyless cosign signature nested in a substitution"
+        id: cosign-nested-substitution
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
       - name: "Use fixture: unguarded npm provenance publish"
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -1170,6 +1259,10 @@ jobs:
           COSIGN_QUOTED_HASH_CONTINUED_OUTCOME: "${{steps.cosign-quoted-hash-continued.outcome}}"
           COSIGN_FOLDED_REENABLED_OUTCOME: "${{steps.cosign-folded-reenabled.outcome}}"
           COSIGN_PLAIN_MULTILINE_OUTCOME: "${{steps.cosign-plain-multiline.outcome}}"
+          COSIGN_CHAINED_KEYLESS_OUTCOME: "${{steps.cosign-chained-keyless.outcome}}"
+          COSIGN_CHAINED_LOGGED_OUTCOME: "${{steps.cosign-chained-logged.outcome}}"
+          COSIGN_REDIRECT_REENABLED_OUTCOME: "${{steps.cosign-redirect-reenabled.outcome}}"
+          COSIGN_NESTED_SUBSTITUTION_OUTCOME: "${{steps.cosign-nested-substitution.outcome}}"
           NPM_PROVENANCE_UNGUARDED_OUTCOME: "${{steps.npm-provenance-unguarded.outcome}}"
           NPM_CONTINUED_SUBCOMMAND_OUTCOME: "${{steps.npm-continued-subcommand.outcome}}"
           NPM_CONTINUED_OPTION_OUTCOME: "${{steps.npm-continued-option.outcome}}"
@@ -1220,6 +1313,10 @@ jobs:
               },
               { outcome: process.env.COSIGN_FOLDED_REENABLED_OUTCOME, message: 'Log upload switched back on in a folded run was not detected' },
               { outcome: process.env.COSIGN_PLAIN_MULTILINE_OUTCOME, message: 'Log upload switched back on in a plain multi-line run was not detected' },
+              { outcome: process.env.COSIGN_CHAINED_KEYLESS_OUTCOME, message: 'Keyless signature chained after a compliant one was not detected' },
+              { outcome: process.env.COSIGN_CHAINED_LOGGED_OUTCOME, message: 'Logged signature chained after a compliant one was not detected' },
+              { outcome: process.env.COSIGN_REDIRECT_REENABLED_OUTCOME, message: 'Log upload switched back on after a redirection was not detected' },
+              { outcome: process.env.COSIGN_NESTED_SUBSTITUTION_OUTCOME, message: 'Keyless signature nested in a substitution was not detected' },
               { outcome: process.env.NPM_PROVENANCE_UNGUARDED_OUTCOME, message: 'Unguarded npm provenance publish was not detected' },
               { outcome: process.env.NPM_CONTINUED_SUBCOMMAND_OUTCOME, message: 'Provenance publish with its subcommand continued was not detected' },
               { outcome: process.env.NPM_CONTINUED_OPTION_OUTCOME, message: 'Provenance publish with its option continued was not detected' },

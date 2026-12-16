@@ -97,6 +97,8 @@ runs:
           const reenablingMessage = ({ option }) =>
             `cosign signature sets ${option} to something other than false, and the last value given wins; keep only ${option}=false.`;
           const unguardedProvenanceMessage = `npm provenance publish is not limited to public repositories; ${guardAdvice} its step's if:.`;
+          const nestedInvocationsMessage =
+            'Signing or publish commands share a subshell or substitution, so the check cannot tell their options apart; run each as its own command.';
 
           // GitHub accepts both extensions for workflows and both names for composite actions.
           const isYaml = name => name.endsWith('.yml') || name.endsWith('.yaml');
@@ -334,6 +336,64 @@ runs:
             return parts.join(' ');
           };
 
+          // A ; & or | that ends a command. The & or | of a redirection such as 2>&1, &>file or >|file does not, since
+          // the command's options can carry on after it.
+          const isSeparator = (command, index) => {
+            const character = command[index];
+            if (character === ';') {
+              return true;
+            }
+
+            const inRedirection = /[<>]/.test(command.charAt(index - 1)) || (character === '&' && command.charAt(index + 1) === '>');
+            return (character === '&' || character === '|') && !inRedirection;
+          };
+
+          // Splits a joined command into the commands the shell runs one after another, at each separator outside
+          // quotes, subshells, $( ) and backtick substitutions and ${ } expansions. Each of those is tracked by the
+          // closer it waits for, so a quote inside a substitution inside double quotes is read as the shell reads it. A
+          // command nested inside one stays in the segment that holds it, so its options are never cut off from it.
+          const shellSegments = command => {
+            const segments = [];
+            const closers = [];
+            let segmentStart = 0;
+            for (let index = 0; index < command.length; index++) {
+              const character = command[index];
+              const closer = closers.at(-1);
+              if (closer === "'") {
+                if (character === "'") {
+                  closers.pop();
+                }
+              } else if (character === '\\') {
+                index++;
+              } else if (character === closer) {
+                closers.pop();
+              } else if (character === '$' && (command[index + 1] === '(' || command[index + 1] === '{')) {
+                closers.push(command[index + 1] === '(' ? ')' : '}');
+                index++;
+              } else if (character === '`') {
+                closers.push('`');
+              } else if (closer === '"') {
+                // Inside double quotes only the closing quote, an escape and a substitution count.
+              } else if (character === "'" || character === '"') {
+                closers.push(character);
+              } else if (character === '(') {
+                closers.push(')');
+              } else if (closers.length === 0 && isSeparator(command, index)) {
+                segments.push(command.slice(segmentStart, index));
+                segmentStart = index + 1;
+              }
+            }
+
+            segments.push(command.slice(segmentStart));
+            return segments;
+          };
+
+          // Copies that find every invocation in a segment, so one holding two of them, nested where shellSegments cannot
+          // split them apart, is reported rather than checked as if its options belonged to both.
+          const signInvocations = new RegExp(signCommand.source, 'g');
+          const publishInvocations = new RegExp(publishCommand.source, 'g');
+          const invocationCount = segment => (segment.match(signInvocations)?.length ?? 0) + (segment.match(publishInvocations)?.length ?? 0);
+
           // Off only when empty or exactly false, so an expression or any other value counts as on.
           const enablesProvenance = value => {
             const bare = value.trim().replace(/^(["'])(.*)\1$/, '$2');
@@ -410,37 +470,44 @@ runs:
           const commandFindings = (lines, provenanceScopes) =>
             lines.flatMap((line, lineIndex) => {
               // Each check matches the whole joined command so a subcommand on a continuation line counts, and runs only from
-              // the command's first line so each command is reported once.
+              // the command's first line so each command is reported once. The checks run on each command the line chains
+              // separately, so options given to one command never count towards another.
               const continuesPrevious = lineIndex > 0 && commentStripper(shellQuotes)(lines[lineIndex - 1]).trimEnd().endsWith('\\');
               if (!isContent(line) || continuesPrevious) {
                 return [];
               }
 
-              const command = commandAt(lines, lineIndex);
               const findings = [];
-              if (signCommand.test(command)) {
-                if (!signingKeyOption.test(command)) {
-                  findings.push({ line: lineIndex + 1, message: keylessMessage });
-                }
-
-                for (const missing of falseOnlyOptions.filter(entry => !entry.explicitFalse.test(command))) {
-                  findings.push({ line: lineIndex + 1, message: missing.missingMessage });
-                }
-
-                for (const reenabled of falseOnlyOptions.filter(entry => entry.notFalse.test(command))) {
-                  findings.push({ line: lineIndex + 1, message: reenablingMessage(reenabled) });
-                }
-
-                for (const forbidden of publicServiceOptions.filter(entry => entry.pattern.test(command))) {
-                  findings.push({ line: lineIndex + 1, message: publicServiceMessage(forbidden) });
-                }
-              }
-
               const inProvenanceScope = () => provenanceScopes.some(scope => scope.start <= lineIndex && lineIndex < scope.end);
-              if (publishCommand.test(command) && (provenanceOption.test(command) || inProvenanceScope())) {
-                const start = stepStartFor(lines, lineIndex);
-                if (start === -1 || !isPublicOnly(lines, start)) {
-                  findings.push({ line: lineIndex + 1, message: unguardedProvenanceMessage });
+              for (const command of shellSegments(commandAt(lines, lineIndex))) {
+                if (invocationCount(command) > 1) {
+                  findings.push({ line: lineIndex + 1, message: nestedInvocationsMessage });
+                  continue;
+                }
+
+                if (signCommand.test(command)) {
+                  if (!signingKeyOption.test(command)) {
+                    findings.push({ line: lineIndex + 1, message: keylessMessage });
+                  }
+
+                  for (const missing of falseOnlyOptions.filter(entry => !entry.explicitFalse.test(command))) {
+                    findings.push({ line: lineIndex + 1, message: missing.missingMessage });
+                  }
+
+                  for (const reenabled of falseOnlyOptions.filter(entry => entry.notFalse.test(command))) {
+                    findings.push({ line: lineIndex + 1, message: reenablingMessage(reenabled) });
+                  }
+
+                  for (const forbidden of publicServiceOptions.filter(entry => entry.pattern.test(command))) {
+                    findings.push({ line: lineIndex + 1, message: publicServiceMessage(forbidden) });
+                  }
+                }
+
+                if (publishCommand.test(command) && (provenanceOption.test(command) || inProvenanceScope())) {
+                  const start = stepStartFor(lines, lineIndex);
+                  if (start === -1 || !isPublicOnly(lines, start)) {
+                    findings.push({ line: lineIndex + 1, message: unguardedProvenanceMessage });
+                  }
                 }
               }
 
