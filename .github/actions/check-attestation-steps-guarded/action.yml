@@ -422,10 +422,40 @@ runs:
               return findings;
             });
 
+          // YAML folds a run: value that spans lines into one shell line unless it is a literal | block: a > block does, and
+          // so does a plain or quoted value that carries on below its key. The line checks above cannot tell where a command
+          // in such a value ends, because a later line can add an option to it and a # can comment out every line after it,
+          // so a signing or publish command anywhere in a value of two or more lines is reported instead.
+          const runKey = /^(\s*-\s+|\s*)run\s*:(.*)$/;
+          const literalHeader = /^(&\S+\s+)?\|[1-9+-]*(\s+#.*)?$/;
+          const foldedRunMessage =
+            'Signing or publish command is in a run: value that YAML folds into one line, so its options cannot be checked; use a literal | block.';
+
+          const foldedRunFindings = lines =>
+            lines.flatMap((line, keyIndex) => {
+              const key = runKey.exec(line);
+              if (key === null || literalHeader.test(key[2].trim())) {
+                return [];
+              }
+
+              // The key line holds part of the value unless it carries only a > header, a comment or nothing.
+              const valueLines = /^([>#]|$)/.test(key[2].trim()) ? [] : [line];
+              for (let next = keyIndex + 1; next < lines.length && (lines[next].trim() === '' || indentOf(lines[next]) > key[1].length); next++) {
+                if (lines[next].trim() !== '') {
+                  valueLines.push(lines[next]);
+                }
+              }
+
+              const value = valueLines.map(commentStripper(shellQuotes)).join(' ');
+              return valueLines.length > 1 && (signCommand.test(value) || publishCommand.test(value))
+                ? [{ line: keyIndex + 1, message: foldedRunMessage }]
+                : [];
+            });
+
           let total = 0;
           for (const file of listFiles()) {
             const lines = fs.readFileSync(file, 'utf8').split('\n');
-            for (const finding of [...attestFindings(lines), ...commandFindings(lines, provenanceEnvScopes(lines))]) {
+            for (const finding of [...attestFindings(lines), ...commandFindings(lines, provenanceEnvScopes(lines)), ...foldedRunFindings(lines)]) {
               core.error(finding.message, { file, startLine: finding.line });
               total++;
             }
