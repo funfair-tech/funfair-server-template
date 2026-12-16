@@ -113,6 +113,8 @@ jobs:
             const cosignBinary = 'cosign';
             const npmPublish = 'npm' + ' publish';
             const npmBinary = 'npm';
+            const pnpmPublish = 'pnpm' + ' publish';
+            const yarnPublish = 'yarn npm' + ' publish';
             // Built from parts so the runner does not evaluate it as an expression in this script.
             const expressionOpen = '$' + '{{';
             // Sort order: file line order (each entry is the next line of the generated YAML)
@@ -196,6 +198,29 @@ jobs:
                   '        shell: bash',
                   `        run: ${npmPublish} --access public`,
                 ]),
+                // An empty workflow value and a false step value leave provenance off; the dash-line env: covers only its own step.
+                '.github/workflows/clean-provenance.yml': [
+                  'env:',
+                  '  NPM_CONFIG_PROVENANCE: ""',
+                  ...workflow([
+                    '      - name: "Guarded pnpm provenance publish"',
+                    "        if: inputs.repo-visibility == 'public'",
+                    '        shell: bash',
+                    `        run: ${pnpmPublish} --provenance`,
+                    '',
+                    '      - env:',
+                    '          NPM_CONFIG_PROVENANCE: "true"',
+                    '        name: "Guarded publish with provenance switched on in the step env"',
+                    "        if: inputs.repo-visibility == 'public'",
+                    '        shell: bash',
+                    `        run: ${npmPublish} --access public`,
+                    '',
+                    `      - run: ${npmPublish} --access public`,
+                    '        env:',
+                    "          NPM_CONFIG_PROVENANCE: 'false' # switched off",
+                    '        shell: bash',
+                  ]),
+                ],
                 '.github/actions/group/nested/action.yml': action([
                   '    - name: "Nested attest with mixed case owner"',
                   "      if: inputs.repo-visibility == 'public'",
@@ -446,6 +471,52 @@ jobs:
                   `          ${npmPublish} \\`,
                   '            --provenance --access public',
                 ]),
+              },
+              'pnpm-provenance': {
+                '.github/workflows/pnpm-provenance.yml': workflow([
+                  '      - name: "pnpm provenance publish with an unrelated condition"',
+                  "        if: inputs.deploy == 'true'",
+                  '        shell: bash',
+                  `        run: ${pnpmPublish} --provenance --access public`,
+                ]),
+              },
+              'yarn-provenance': {
+                '.github/workflows/yarn-provenance.yml': workflow([
+                  '      - name: "yarn provenance publish with an unrelated condition"',
+                  "        if: inputs.deploy == 'true'",
+                  '        shell: bash',
+                  `        run: ${yarnPublish} --provenance --access public`,
+                ]),
+              },
+              'npm-provenance-env': {
+                '.github/workflows/npm-provenance-env.yml': workflow([
+                  `      - run: ${npmPublish} --access public`,
+                  "        if: inputs.deploy == 'true'",
+                  '        shell: bash',
+                  '        env:',
+                  '          NPM_CONFIG_PROVENANCE: "true"',
+                ]),
+              },
+              'npm-provenance-job-env': {
+                '.github/workflows/npm-provenance-job-env.yml': workflow([
+                  '      - name: "Publish with provenance switched on in the job env"',
+                  "        if: inputs.deploy == 'true'",
+                  '        shell: bash',
+                  `        run: ${npmPublish} --access public`,
+                  '    env:',
+                  '      npm_config_provenance: true',
+                ]),
+              },
+              'npm-provenance-workflow-env': {
+                '.github/workflows/npm-provenance-workflow-env.yml': [
+                  'env: { CI: true, NPM_CONFIG_PROVENANCE: "true" }',
+                  ...workflow([
+                    '      - name: "Publish with provenance switched on in the workflow env"',
+                    "        if: inputs.deploy == 'true'",
+                    '        shell: bash',
+                    `        run: ${npmPublish} --access public`,
+                  ]),
+                ],
               },
               'nested-action': {
                 '.github/actions/group/nested/action.yml': action([
@@ -849,6 +920,66 @@ jobs:
         continue-on-error: true
         uses: ./template/.github/actions/check-attestation-steps-guarded
 
+      - name: "Use fixture: unguarded pnpm provenance publish"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "pnpm-provenance"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: unguarded pnpm provenance publish"
+        id: pnpm-provenance
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: unguarded yarn provenance publish"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "yarn-provenance"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: unguarded yarn provenance publish"
+        id: yarn-provenance
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: provenance switched on in the step env"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "npm-provenance-env"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: provenance switched on in the step env"
+        id: npm-provenance-env
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: provenance switched on in the job env"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "npm-provenance-job-env"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: provenance switched on in the job env"
+        id: npm-provenance-job-env
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: provenance switched on in the workflow env"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "npm-provenance-workflow-env"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: provenance switched on in the workflow env"
+        id: npm-provenance-workflow-env
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
       - name: "Use fixture: nested composite action attest without condition"
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -929,6 +1060,11 @@ jobs:
           NPM_PROVENANCE_UNGUARDED_OUTCOME: "${{steps.npm-provenance-unguarded.outcome}}"
           NPM_CONTINUED_SUBCOMMAND_OUTCOME: "${{steps.npm-continued-subcommand.outcome}}"
           NPM_CONTINUED_OPTION_OUTCOME: "${{steps.npm-continued-option.outcome}}"
+          PNPM_PROVENANCE_OUTCOME: "${{steps.pnpm-provenance.outcome}}"
+          YARN_PROVENANCE_OUTCOME: "${{steps.yarn-provenance.outcome}}"
+          NPM_PROVENANCE_ENV_OUTCOME: "${{steps.npm-provenance-env.outcome}}"
+          NPM_PROVENANCE_JOB_ENV_OUTCOME: "${{steps.npm-provenance-job-env.outcome}}"
+          NPM_PROVENANCE_WORKFLOW_ENV_OUTCOME: "${{steps.npm-provenance-workflow-env.outcome}}"
           NESTED_ACTION_OUTCOME: "${{steps.nested-action.outcome}}"
           ATTEST_LONE_DASH_OUTCOME: "${{steps.attest-lone-dash.outcome}}"
           ATTEST_YAML_WORKFLOW_OUTCOME: "${{steps.attest-yaml-workflow.outcome}}"
@@ -969,6 +1105,11 @@ jobs:
               { outcome: process.env.NPM_PROVENANCE_UNGUARDED_OUTCOME, message: 'Unguarded npm provenance publish was not detected' },
               { outcome: process.env.NPM_CONTINUED_SUBCOMMAND_OUTCOME, message: 'Provenance publish with its subcommand continued was not detected' },
               { outcome: process.env.NPM_CONTINUED_OPTION_OUTCOME, message: 'Provenance publish with its option continued was not detected' },
+              { outcome: process.env.PNPM_PROVENANCE_OUTCOME, message: 'Unguarded pnpm provenance publish was not detected' },
+              { outcome: process.env.YARN_PROVENANCE_OUTCOME, message: 'Unguarded yarn provenance publish was not detected' },
+              { outcome: process.env.NPM_PROVENANCE_ENV_OUTCOME, message: 'Provenance switched on in the step env was not detected' },
+              { outcome: process.env.NPM_PROVENANCE_JOB_ENV_OUTCOME, message: 'Provenance switched on in the job env was not detected' },
+              { outcome: process.env.NPM_PROVENANCE_WORKFLOW_ENV_OUTCOME, message: 'Provenance switched on in the workflow env was not detected' },
               { outcome: process.env.NESTED_ACTION_OUTCOME, message: 'Nested composite action attest without condition was not detected' },
               { outcome: process.env.ATTEST_LONE_DASH_OUTCOME, message: 'Attest step starting with a dash on its own line was not detected' },
               { outcome: process.env.ATTEST_YAML_WORKFLOW_OUTCOME, message: 'Attest without condition in a .yaml workflow was not detected' },

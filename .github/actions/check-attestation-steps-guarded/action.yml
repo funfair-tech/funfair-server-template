@@ -70,8 +70,15 @@ runs:
               effect: 'sends the signature to a timestamp authority',
             },
           ].map(entry => ({ ...entry, pattern: entry.pattern ?? optionPresent(entry.option) }));
-          const publishCommand = /(^|[\s;&|('"`])npm\s+publish(?![\w-])/;
+          // The optional p takes in pnpm, and yarn publishes through its own npm subcommand, so both match as npm does.
+          const publishCommand = /(^|[\s;&|('"`])p?npm\s+publish(?![\w-])/;
           const provenanceOption = /(^|\s)--provenance(?![\w-])/;
+          // Provenance is also on when an env: map of the step, its job or the workflow sets the npm config variable,
+          // which npm reads whatever its case. The map may be a block below the key or a one-line {} map after it.
+          // Settings a workflow file cannot show are out of scope: .npmrc, package.json publishConfig, and a variable
+          // set inline before the command, exported in the script or written to GITHUB_ENV.
+          const envKey = /^(\s*-\s+|\s*)env\s*:(.*)$/;
+          const provenanceEntry = /(^|[{,\s])["']?npm_config_provenance["']?\s*:([^,}]*)/i;
           const stepKeyLine = /^\s*-\s+["']?[\w-]+["']?\s*:/;
           const ifKey = /^(\s*-\s+|\s*)if\s*:/;
           const guardAdvice = "add a repo-visibility == 'public' or is-public == 'true' condition to";
@@ -319,6 +326,48 @@ runs:
             return parts.join(' ');
           };
 
+          // Off only when empty or exactly false, so an expression or any other value counts as on.
+          const enablesProvenance = value => {
+            const bare = value.trim().replace(/^(["'])(.*)\1$/, '$2');
+            return bare !== '' && bare !== 'false';
+          };
+
+          // The lines an env: map applies to: its step when the key is on the step's dash line, otherwise the block of the
+          // nearest shallower line (the step or job holding it), or the whole file for the workflow's own env:.
+          const envScope = (lines, index, onDash) => {
+            if (onDash) {
+              return { start: index, end: stepEndFor(lines, index) };
+            }
+
+            for (let parent = index - 1; parent >= 0; parent--) {
+              if (isContent(lines[parent]) && indentOf(lines[parent]) < indentOf(lines[index])) {
+                return { start: parent, end: stepEndFor(lines, parent) };
+              }
+            }
+
+            return { start: 0, end: lines.length };
+          };
+
+          // The scope of every env: map that switches provenance on, with comments dropped so a commented-out entry does not count.
+          const provenanceEnvScopes = lines =>
+            lines.flatMap((line, index) => {
+              const header = envKey.exec(line);
+              if (header === null) {
+                return [];
+              }
+
+              const entries = [header[2]];
+              for (let next = index + 1; next < lines.length && (!isContent(lines[next]) || indentOf(lines[next]) > header[1].length); next++) {
+                entries.push(lines[next]);
+              }
+
+              const enabled = entries.some(entry => {
+                const setting = provenanceEntry.exec(commentStripper(shellQuotes)(entry));
+                return setting !== null && enablesProvenance(setting[2]);
+              });
+              return enabled ? [envScope(lines, index, header[1].includes('-'))] : [];
+            });
+
           const attestFindings = lines =>
             lines.flatMap((line, usesIndex) => {
               if (!attestUses.test(line)) {
@@ -333,7 +382,7 @@ runs:
               return isPublicOnly(lines, start) ? [] : [{ line: usesIndex + 1, message: unguardedAttestMessage }];
             });
 
-          const commandFindings = lines =>
+          const commandFindings = (lines, provenanceScopes) =>
             lines.flatMap((line, lineIndex) => {
               // Each check matches the whole joined command so a subcommand on a continuation line counts, and runs only from
               // the command's first line so each command is reported once.
@@ -362,7 +411,8 @@ runs:
                 }
               }
 
-              if (publishCommand.test(command) && provenanceOption.test(command)) {
+              const inProvenanceScope = () => provenanceScopes.some(scope => scope.start <= lineIndex && lineIndex < scope.end);
+              if (publishCommand.test(command) && (provenanceOption.test(command) || inProvenanceScope())) {
                 const start = stepStartFor(lines, lineIndex);
                 if (start === -1 || !isPublicOnly(lines, start)) {
                   findings.push({ line: lineIndex + 1, message: unguardedProvenanceMessage });
@@ -375,7 +425,7 @@ runs:
           let total = 0;
           for (const file of listFiles()) {
             const lines = fs.readFileSync(file, 'utf8').split('\n');
-            for (const finding of [...attestFindings(lines), ...commandFindings(lines)]) {
+            for (const finding of [...attestFindings(lines), ...commandFindings(lines, provenanceEnvScopes(lines))]) {
               core.error(finding.message, { file, startLine: finding.line });
               total++;
             }
