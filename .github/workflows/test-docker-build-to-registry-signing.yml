@@ -72,6 +72,7 @@ jobs:
   # the registry, builder and images are all named after this run and attempt, the registry is published on a
   # port the daemon picks, and the clean-up steps remove them whatever happened before.
   test-docker-build-to-registry-signing:
+    # Sort order: alphabetical, ascending, case-insensitive
     needs: [repo-info]
     if: needs.repo-info.outputs.is_template == 'true'
     runs-on: *check-runner

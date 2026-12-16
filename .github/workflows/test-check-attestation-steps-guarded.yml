@@ -67,6 +67,7 @@ jobs:
         uses: ./.github/actions/check-repo-visibility
 
   test-check-attestation-steps-guarded:
+    # Sort order: alphabetical, ascending, case-insensitive
     needs: [repo-info]
     if: needs.repo-info.outputs.is_template == 'true'
     runs-on: *check-runner
