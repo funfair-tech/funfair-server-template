@@ -138,9 +138,10 @@ jobs:
                   '        shell: bash',
                   '        run: |',
                   `          # ${cosign} --yes "$IMAGE"`,
-                  `          ${cosign} --yes --key env://COSIGN_PRIVATE_KEY --tlog-upload=false "$IMAGE"`,
+                  `          ${cosign} --yes --key env://COSIGN_PRIVATE_KEY --use-signing-config=false --tlog-upload=false "$IMAGE"`,
                   `          ${cosign} --yes \\`,
                   '            --key env://COSIGN_PRIVATE_KEY \\',
+                  '            --use-signing-config=false \\',
                   '            --tlog-upload=false "$IMAGE"',
                   '          cosign verify --insecure-ignore-tlog=true "$IMAGE"',
                   '',
@@ -208,7 +209,7 @@ jobs:
                   '      - name: "Signed with a key but logged"',
                   '        shell: bash',
                   '        run: |',
-                  `          ${cosign} --yes --key env://COSIGN_PRIVATE_KEY "$IMAGE"`,
+                  `          ${cosign} --yes --key env://COSIGN_PRIVATE_KEY --use-signing-config=false "$IMAGE"`,
                 ]),
               },
               'cosign-keyless': {
@@ -217,7 +218,7 @@ jobs:
                   '        shell: bash',
                   '        run: |',
                   `          ${cosign} --yes \\`,
-                  '            --tlog-upload=false "$IMAGE"',
+                  '            --use-signing-config=false --tlog-upload=false "$IMAGE"',
                 ]),
               },
               'cosign-commented-option': {
@@ -225,7 +226,15 @@ jobs:
                   '      - name: "Transparency log option only in a comment"',
                   '        shell: bash',
                   '        run: |',
-                  `          ${cosign} --yes --key env://COSIGN_PRIVATE_KEY "$IMAGE" # --tlog-upload=false`,
+                  `          ${cosign} --yes --key env://COSIGN_PRIVATE_KEY --use-signing-config=false "$IMAGE" # --tlog-upload=false`,
+                ]),
+              },
+              'cosign-default-signing-config': {
+                '.github/workflows/cosign-default-signing-config.yml': workflow([
+                  '      - name: "Signed with a key and the default public signing config"',
+                  '        shell: bash',
+                  '        run: |',
+                  `          ${cosign} --yes --key env://COSIGN_PRIVATE_KEY --tlog-upload=false "$IMAGE"`,
                 ]),
               },
               'npm-provenance-unguarded': {
@@ -366,6 +375,18 @@ jobs:
         continue-on-error: true
         uses: ./template/.github/actions/check-attestation-steps-guarded
 
+      - name: "Use fixture: default public signing config"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "cosign-default-signing-config"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: default public signing config"
+        id: cosign-default-signing-config
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
       - name: "Use fixture: unguarded npm provenance publish"
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -401,6 +422,7 @@ jobs:
           COSIGN_LOGGED_OUTCOME: "${{steps.cosign-logged.outcome}}"
           COSIGN_KEYLESS_OUTCOME: "${{steps.cosign-keyless.outcome}}"
           COSIGN_COMMENTED_OPTION_OUTCOME: "${{steps.cosign-commented-option.outcome}}"
+          COSIGN_DEFAULT_SIGNING_CONFIG_OUTCOME: "${{steps.cosign-default-signing-config.outcome}}"
           NPM_PROVENANCE_UNGUARDED_OUTCOME: "${{steps.npm-provenance-unguarded.outcome}}"
           NESTED_ACTION_OUTCOME: "${{steps.nested-action.outcome}}"
         with:
@@ -415,6 +437,7 @@ jobs:
               { outcome: process.env.COSIGN_LOGGED_OUTCOME, message: 'Signature uploaded to the transparency log was not detected' },
               { outcome: process.env.COSIGN_KEYLESS_OUTCOME, message: 'Keyless signature was not detected' },
               { outcome: process.env.COSIGN_COMMENTED_OPTION_OUTCOME, message: 'Transparency log option only in a comment was not detected' },
+              { outcome: process.env.COSIGN_DEFAULT_SIGNING_CONFIG_OUTCOME, message: 'Signature using the default public signing config was not detected' },
               { outcome: process.env.NPM_PROVENANCE_UNGUARDED_OUTCOME, message: 'Unguarded npm provenance publish was not detected' },
               { outcome: process.env.NESTED_ACTION_OUTCOME, message: 'Nested composite action attest without condition was not detected' },
             ];

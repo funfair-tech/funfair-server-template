@@ -117,7 +117,8 @@ runs:
     # Private repositories cannot use GitHub attestations, so they sign the pushed image with the organisation's cosign
     # key instead, while the registry logins are still active because cosign writes the signature next to the image.
     # --key (never keyless) and --tlog-upload=false keep the repository name, workflow and commit out of the public
-    # Sigstore logs. Verify with:
+    # Sigstore logs. cosign v3 rejects --tlog-upload=false while its default public signing config is in use, so
+    # --use-signing-config=false is needed too. Verify with:
     #   cosign verify --key <DOCKER_IMAGE_SIGNING_PUBLIC_KEY> --insecure-ignore-tlog=true <image>@<digest>
     - name: "Docker: Install cosign"
       if: |-
@@ -137,7 +138,7 @@ runs:
           echo "::error::❌ The pushed image has no digest, so it cannot be signed"
           exit 1
         fi
-        cosign sign --yes --key env://COSIGN_PRIVATE_KEY --tlog-upload=false "$IMAGE@$DIGEST"
+        cosign sign --yes --key env://COSIGN_PRIVATE_KEY --use-signing-config=false --tlog-upload=false "$IMAGE@$DIGEST"
       env:
         COSIGN_PRIVATE_KEY: "${{inputs.docker-image-signing-key}}"
         COSIGN_PASSWORD: "${{inputs.docker-image-signing-key-password}}"
