@@ -115,6 +115,11 @@ jobs:
             const npmBinary = 'npm';
             const pnpmPublish = 'pnpm' + ' publish';
             const yarnPublish = 'yarn npm' + ' publish';
+            const githubScript = 'actions/' + 'github-script@v0';
+            // Quoted exec arguments, built from parts because the scan reports a quoted subcommand beside a quoted binary.
+            const attestArgument = "'att" + "est'";
+            const publishArgument = "'pub" + "lish'";
+            const signArgument = "'si" + "gn'";
             // Built from parts so the runner does not evaluate it as an expression in this script.
             const expressionOpen = '$' + '{{';
             // Sort order: file line order (each entry is the next line of the generated YAML)
@@ -219,6 +224,12 @@ jobs:
                   '        run: >-',
                   `          ${cosignBinary} verify --key cosign.pub`,
                   '          --insecure-ignore-tlog=true "$IMAGE"',
+                  '',
+                  '      - name: "Verify from a github-script exec call"',
+                  `        uses: ${githubScript}`,
+                  '        with:',
+                  '          script: |',
+                  "            await exec.exec('cosign', ['verify', '--key', 'cosign.pub', '--insecure-ignore-tlog=true', process.env.IMAGE]);",
                 ]),
                 // An empty workflow value and a false step value leave provenance off; the dash-line env: covers only its own step.
                 '.github/workflows/clean-provenance.yml': [
@@ -531,6 +542,29 @@ jobs:
                   `          ${cosign} --yes --key cosign.key --use-signing-config=false --tlog-upload=false "$(${cosign} --yes "$B")"`,
                 ]),
               },
+              'cosign-github-script': {
+                '.github/workflows/cosign-github-script.yml': workflow([
+                  '      - name: "Keyless signature from a github-script exec call"',
+                  `        uses: ${githubScript}`,
+                  '        with:',
+                  '          script: |',
+                  `            await exec.exec('cosign', [${signArgument}, '--yes', process.env.IMAGE]);`,
+                ]),
+              },
+              // The options would pass if this were a run: command, so only the quoted strings can fail it.
+              'cosign-github-script-path': {
+                '.github/workflows/cosign-github-script-path.yml': workflow([
+                  '      - name: "Attestation from a github-script exec call with a path to the binary"',
+                  `        uses: ${githubScript}`,
+                  '        with:',
+                  '          script: |',
+                  '            const { stdout } = await exec.getExecOutput(',
+                  "              '/usr/local/bin/cosign',",
+                  `              [${attestArgument}, '--yes', '--key', 'cosign.key', '--use-signing-config=false', '--tlog-upload=false', process.env.IMAGE],`,
+                  '            );',
+                  '            core.info(stdout);',
+                ]),
+              },
               'npm-provenance-unguarded': {
                 '.github/workflows/npm-provenance-unguarded.yml': workflow([
                   '      - name: "Provenance publish with an unrelated condition"',
@@ -614,6 +648,16 @@ jobs:
                     `        run: ${npmPublish} --access public`,
                   ]),
                 ],
+              },
+              'npm-github-script': {
+                '.github/workflows/npm-github-script.yml': workflow([
+                  '      - name: "Provenance publish from a github-script exec call"',
+                  "        if: inputs.deploy == 'true'",
+                  `        uses: ${githubScript}`,
+                  '        with:',
+                  '          script: |',
+                  `            await exec.exec('npm', [${publishArgument}, '--provenance', '--access', 'public']);`,
+                ]),
               },
               'nested-action': {
                 '.github/actions/group/nested/action.yml': action([
@@ -1090,6 +1134,30 @@ jobs:
         continue-on-error: true
         uses: ./template/.github/actions/check-attestation-steps-guarded
 
+      - name: "Use fixture: cosign signature from a github-script exec call"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "cosign-github-script"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: cosign signature from a github-script exec call"
+        id: cosign-github-script
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: cosign attestation from a github-script exec call with a path to the binary"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "cosign-github-script-path"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: cosign attestation from a github-script exec call with a path to the binary"
+        id: cosign-github-script-path
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
       - name: "Use fixture: unguarded npm provenance publish"
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -1195,6 +1263,18 @@ jobs:
 
       - name: "Offending fixture: provenance switched on in the workflow env"
         id: npm-provenance-workflow-env
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: publish through npm from a github-script exec call"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "npm-github-script"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: publish through npm from a github-script exec call"
+        id: npm-github-script
         continue-on-error: true
         uses: ./template/.github/actions/check-attestation-steps-guarded
 
@@ -1307,6 +1387,8 @@ jobs:
           COSIGN_CHAINED_LOGGED_OUTCOME: "${{steps.cosign-chained-logged.outcome}}"
           COSIGN_REDIRECT_REENABLED_OUTCOME: "${{steps.cosign-redirect-reenabled.outcome}}"
           COSIGN_NESTED_SUBSTITUTION_OUTCOME: "${{steps.cosign-nested-substitution.outcome}}"
+          COSIGN_GITHUB_SCRIPT_OUTCOME: "${{steps.cosign-github-script.outcome}}"
+          COSIGN_GITHUB_SCRIPT_PATH_OUTCOME: "${{steps.cosign-github-script-path.outcome}}"
           NPM_PROVENANCE_UNGUARDED_OUTCOME: "${{steps.npm-provenance-unguarded.outcome}}"
           NPM_CONTINUED_SUBCOMMAND_OUTCOME: "${{steps.npm-continued-subcommand.outcome}}"
           NPM_CONTINUED_OPTION_OUTCOME: "${{steps.npm-continued-option.outcome}}"
@@ -1316,6 +1398,7 @@ jobs:
           NPM_PROVENANCE_ENV_OUTCOME: "${{steps.npm-provenance-env.outcome}}"
           NPM_PROVENANCE_JOB_ENV_OUTCOME: "${{steps.npm-provenance-job-env.outcome}}"
           NPM_PROVENANCE_WORKFLOW_ENV_OUTCOME: "${{steps.npm-provenance-workflow-env.outcome}}"
+          NPM_GITHUB_SCRIPT_OUTCOME: "${{steps.npm-github-script.outcome}}"
           NESTED_ACTION_OUTCOME: "${{steps.nested-action.outcome}}"
           ATTEST_LONE_DASH_OUTCOME: "${{steps.attest-lone-dash.outcome}}"
           ATTEST_YAML_WORKFLOW_OUTCOME: "${{steps.attest-yaml-workflow.outcome}}"
@@ -1363,6 +1446,11 @@ jobs:
               { outcome: process.env.COSIGN_CHAINED_LOGGED_OUTCOME, message: 'Logged signature chained after a compliant one was not detected' },
               { outcome: process.env.COSIGN_REDIRECT_REENABLED_OUTCOME, message: 'Log upload switched back on after a redirection was not detected' },
               { outcome: process.env.COSIGN_NESTED_SUBSTITUTION_OUTCOME, message: 'Keyless signature nested in a substitution was not detected' },
+              { outcome: process.env.COSIGN_GITHUB_SCRIPT_OUTCOME, message: 'Signature from a github-script exec call was not detected' },
+              {
+                outcome: process.env.COSIGN_GITHUB_SCRIPT_PATH_OUTCOME,
+                message: 'Attestation from a github-script exec call with a path to the binary was not detected',
+              },
               { outcome: process.env.NPM_PROVENANCE_UNGUARDED_OUTCOME, message: 'Unguarded npm provenance publish was not detected' },
               { outcome: process.env.NPM_CONTINUED_SUBCOMMAND_OUTCOME, message: 'Provenance publish with its subcommand continued was not detected' },
               { outcome: process.env.NPM_CONTINUED_OPTION_OUTCOME, message: 'Provenance publish with its option continued was not detected' },
@@ -1372,6 +1460,7 @@ jobs:
               { outcome: process.env.NPM_PROVENANCE_ENV_OUTCOME, message: 'Provenance switched on in the step env was not detected' },
               { outcome: process.env.NPM_PROVENANCE_JOB_ENV_OUTCOME, message: 'Provenance switched on in the job env was not detected' },
               { outcome: process.env.NPM_PROVENANCE_WORKFLOW_ENV_OUTCOME, message: 'Provenance switched on in the workflow env was not detected' },
+              { outcome: process.env.NPM_GITHUB_SCRIPT_OUTCOME, message: 'Publish through npm from a github-script exec call was not detected' },
               { outcome: process.env.NESTED_ACTION_OUTCOME, message: 'Nested composite action attest without condition was not detected' },
               { outcome: process.env.ATTEST_LONE_DASH_OUTCOME, message: 'Attest step starting with a dash on its own line was not detected' },
               { outcome: process.env.ATTEST_YAML_WORKFLOW_OUTCOME, message: 'Attest without condition in a .yaml workflow was not detected' },

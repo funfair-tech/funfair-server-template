@@ -565,10 +565,50 @@ runs:
                 : [];
             });
 
+          // A command given as quoted strings, such as the arguments of an exec.exec, getExecOutput or execFileSync call in
+          // a github-script step, is not shell text, so the checks above never see its options. A step holding a string
+          // that is exactly the binary (or a path ending in it) and one that is exactly a signing or publish subcommand
+          // is reported instead; each pattern needs the same quote at both ends. The step, or the line when no step
+          // holds it, is the scope, since the two strings are often on different lines of one call.
+          // Sort order: alphabetical by binary
+          const scriptedCommands = [
+            {
+              binary: /(["'`])([^"'`\s]*\/)?cosign\1/,
+              subcommand: /(["'`])(sign|attest)(-blob)?\1/,
+              message: 'cosign signing is given as quoted strings, and the check can only read cosign in a run: shell command; sign in a run: step.',
+            },
+            {
+              // yarn publishes through its npm subcommand, so its arguments hold the npm string as well.
+              binary: /(["'`])([^"'`\s]*\/)?p?npm\1/,
+              subcommand: /(["'`])publish\1/,
+              message: 'Publishing through npm is given as quoted strings, and the check can only read one in a run: shell command; publish in a run: step.',
+            },
+          ];
+
+          const scriptedCommandFindings = lines =>
+            lines.flatMap((line, lineIndex) => {
+              const named = isContent(line) ? scriptedCommands.filter(entry => entry.binary.test(line)) : [];
+              if (named.length === 0) {
+                return [];
+              }
+
+              const start = stepStartFor(lines, lineIndex);
+              const scope = start === -1 ? [line] : lines.slice(start, stepEndFor(lines, start)).filter(isContent);
+              return named
+                .filter(entry => scope.some(scopeLine => entry.subcommand.test(scopeLine)))
+                .map(({ message }) => ({ line: lineIndex + 1, message }));
+            });
+
           let total = 0;
           for (const file of listFiles()) {
             const lines = fs.readFileSync(file, 'utf8').split('\n');
-            for (const finding of [...attestFindings(lines), ...commandFindings(lines, provenanceEnvScopes(lines)), ...foldedRunFindings(lines)]) {
+            const findings = [
+              ...attestFindings(lines),
+              ...commandFindings(lines, provenanceEnvScopes(lines)),
+              ...foldedRunFindings(lines),
+              ...scriptedCommandFindings(lines),
+            ];
+            for (const finding of findings) {
               core.error(finding.message, { file, startLine: finding.line });
               total++;
             }
