@@ -664,6 +664,7 @@ jobs:
     # signature uses a key and stays out of the public transparency log, so no private repository metadata is published
     if: github.event.pull_request.draft == false
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
