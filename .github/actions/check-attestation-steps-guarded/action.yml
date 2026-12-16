@@ -1,0 +1,192 @@
+--- # Fail if an attestation or signing step could publish a private repository's metadata
+# Maintain in repo: funfair-server-template
+name: "Check Attestation Steps Guarded"
+description: "Fails if an attest step or provenance publish is not limited to public repositories, or if a cosign signature is keyless or logged"
+
+runs:
+  using: composite
+  steps:
+    - name: "Check attestation steps are limited to public repositories"
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      with:
+        script: |
+          const fs = require('fs');
+          const path = require('path');
+
+          // GitHub artifact attestations and npm provenance write the repository name, workflow and commit to the public
+          // Sigstore transparency log, and a private repository's plan cannot use GitHub attestations at all.
+          // Case-insensitive because GitHub resolves action owner and repository names regardless of case.
+          const attestUses = /^(\s*)(-\s+)?uses\s*:\s*(&\S+\s+)?["']?actions\/attest(-sbom|-build-provenance)?@/i;
+          // Sort order: alphabetical by the output or input name, ascending, case-insensitive
+          const publicConditions = [
+            /\bis-public\s*==\s*'true'/,
+            /(\binputs\.repo-visibility|\bsteps\.repo-visibility\.outputs\.value)\s*==\s*'public'/,
+          ];
+          const signCommand = /(^|[\s;&|('"`])cosign\s+sign(?![\w-])/;
+          const signingKeyOption = /(^|\s)--key(=|\s)/;
+          const noTransparencyLogOption = /(^|\s)--tlog-upload=false(?![\w-])/;
+          const publishCommand = /(^|[\s;&|('"`])npm\s+publish(?![\w-])/;
+          const provenanceOption = /(^|\s)--provenance(?![\w-])/;
+          const stepKeyLine = /^\s*-\s+["']?[\w-]+["']?\s*:/;
+          const ifKey = /^(\s*-\s+|\s*)if\s*:/;
+          const guardAdvice = "add a repo-visibility == 'public' or is-public == 'true' condition to";
+          const unguardedAttestMessage = `Attest step is not limited to public repositories; ${guardAdvice} its if:.`;
+          const keylessMessage = 'cosign signature is keyless, which logs the repository identity publicly; sign with --key.';
+          const loggedMessage = 'cosign signature is uploaded to the public transparency log; add --tlog-upload=false.';
+          const unguardedProvenanceMessage = `npm provenance publish is not limited to public repositories; ${guardAdvice} its step's if:.`;
+
+          const listActionFiles = folder =>
+            fs.readdirSync(folder, { withFileTypes: true }).flatMap(entry => {
+              const entryPath = path.join(folder, entry.name);
+              if (entry.isDirectory()) {
+                return listActionFiles(entryPath);
+              }
+
+              return entry.isFile() && entry.name === 'action.yml' ? [entryPath] : [];
+            });
+
+          const listFiles = () => {
+            const workflowsDir = path.join('.github', 'workflows');
+            const actionsDir = path.join('.github', 'actions');
+            const workflows = fs.existsSync(workflowsDir)
+              ? fs.readdirSync(workflowsDir).filter(name => name.endsWith('.yml')).map(name => path.join(workflowsDir, name))
+              : [];
+            const actions = fs.existsSync(actionsDir) ? listActionFiles(actionsDir) : [];
+            return [...workflows, ...actions].sort();
+          };
+
+          const indentOf = line => line.length - line.trimStart().length;
+          const isComment = line => line.trimStart().startsWith('#') || line.startsWith('---');
+          const isContent = line => line.trim() !== '' && !isComment(line);
+          const withoutTrailingComment = line => line.replace(/(^|\s)#.*$/, '');
+
+          // Climbs through ever shallower lines until one is a sequence item holding a key, which is the step around the line.
+          const stepStartFor = (lines, lineIndex) => {
+            if (stepKeyLine.test(lines[lineIndex])) {
+              return lineIndex;
+            }
+
+            let minimumIndent = indentOf(lines[lineIndex]);
+            for (let index = lineIndex - 1; index >= 0; index--) {
+              const line = lines[index];
+              if (isContent(line) && indentOf(line) < minimumIndent) {
+                if (stepKeyLine.test(line)) {
+                  return index;
+                }
+
+                minimumIndent = indentOf(line);
+              }
+            }
+
+            return -1;
+          };
+
+          const stepEndFor = (lines, start) => {
+            const dashIndent = indentOf(lines[start]);
+            for (let index = start + 1; index < lines.length; index++) {
+              if (isContent(lines[index]) && indentOf(lines[index]) <= dashIndent) {
+                return index;
+              }
+            }
+
+            return lines.length;
+          };
+
+          // The if: value is its own line plus every deeper line after it, which covers plain, |- and >- forms alike.
+          // Comments are dropped so a commented-out guard does not count.
+          const stepCondition = (lines, start) => {
+            const keyIndent = /^\s*-\s+/.exec(lines[start])[0].length;
+            const end = stepEndFor(lines, start);
+            for (let index = start; index < end; index++) {
+              const line = lines[index];
+              const atStepKey = index === start || indentOf(line) === keyIndent;
+              if (isContent(line) && atStepKey && ifKey.test(line)) {
+                const valueLines = [line.replace(ifKey, '')];
+                for (let next = index + 1; next < end && (!isContent(lines[next]) || indentOf(lines[next]) > keyIndent); next++) {
+                  valueLines.push(lines[next]);
+                }
+
+                return valueLines.map(withoutTrailingComment).join('\n');
+              }
+            }
+
+            return null;
+          };
+
+          const isPublicOnly = (lines, start) => {
+            const condition = stepCondition(lines, start);
+            return condition !== null && publicConditions.some(pattern => pattern.test(condition));
+          };
+
+          // Shell continuation lines are joined so options on a later line count towards the command on the first.
+          const commandAt = (lines, lineIndex) => {
+            const parts = [];
+            for (let index = lineIndex; index < lines.length; index++) {
+              const line = withoutTrailingComment(lines[index]).trimEnd();
+              if (!line.endsWith('\\')) {
+                parts.push(line);
+                break;
+              }
+
+              parts.push(line.slice(0, -1));
+            }
+
+            return parts.join(' ');
+          };
+
+          const attestFindings = lines =>
+            lines.flatMap((line, usesIndex) => {
+              if (!attestUses.test(line)) {
+                return [];
+              }
+
+              const start = stepStartFor(lines, usesIndex);
+              if (start === -1 || isPublicOnly(lines, start)) {
+                return [];
+              }
+
+              return [{ line: usesIndex + 1, message: unguardedAttestMessage }];
+            });
+
+          const commandFindings = lines =>
+            lines.flatMap((line, lineIndex) => {
+              if (!isContent(line)) {
+                return [];
+              }
+
+              const command = commandAt(lines, lineIndex);
+              const findings = [];
+              if (signCommand.test(withoutTrailingComment(line))) {
+                if (!signingKeyOption.test(command)) {
+                  findings.push({ line: lineIndex + 1, message: keylessMessage });
+                }
+
+                if (!noTransparencyLogOption.test(command)) {
+                  findings.push({ line: lineIndex + 1, message: loggedMessage });
+                }
+              }
+
+              if (publishCommand.test(withoutTrailingComment(line)) && provenanceOption.test(command)) {
+                const start = stepStartFor(lines, lineIndex);
+                if (start === -1 || !isPublicOnly(lines, start)) {
+                  findings.push({ line: lineIndex + 1, message: unguardedProvenanceMessage });
+                }
+              }
+
+              return findings;
+            });
+
+          let total = 0;
+          for (const file of listFiles()) {
+            const lines = fs.readFileSync(file, 'utf8').split('\n');
+            for (const finding of [...attestFindings(lines), ...commandFindings(lines)]) {
+              core.error(finding.message, { file, startLine: finding.line });
+              total++;
+            }
+          }
+
+          if (total > 0) {
+            core.setFailed(`❌ Found ${total} attestation or signing finding(s) that could publish private repository metadata.`);
+          } else {
+            core.info('✅ Every attestation, signing and provenance step is limited to public repositories or kept out of public logs.');
+          }
