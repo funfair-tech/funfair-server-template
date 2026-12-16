@@ -63,7 +63,7 @@ runs:
         secret-value: "${{inputs.docker-container-registry}}"
 
     # The signed image is verified before it is tagged, so a missing public key fails the build here, before anything
-    # is pushed, rather than after the push.
+    # is pushed.
     - name: "Check Required Secrets: docker-image-signing-public-key"
       if: |-
         inputs.deploy == 'true' &&
