@@ -203,6 +203,7 @@ jobs:
                   `          ${cosign} --yes --key cosign.key --use-signing-config=false --tlog-upload=false "$IMAGE" 2>&1 | tee sign.log`,
                   `          ${cosign} --yes --key=env://COSIGN_PRIVATE_KEY --use-signing-config=false --tlog-upload=false "$IMAGE"`,
                   `          ${cosign} --yes --key 'k8s://signing/cosign' --use-signing-config=false --tlog-upload=false "$IMAGE"`,
+                  `          ${cosign} --yes --key cosign.key --annotations "$(echo "a #b")" --use-signing-config=false --tlog-upload=false "$IMAGE"`,
                   '',
                   '      - name: "Guarded provenance publish"',
                   "        if: inputs.repo-visibility == 'public'",
@@ -567,6 +568,32 @@ jobs:
                   '        shell: bash',
                   '        run: |',
                   `          ${cosign} --yes --key cosign.key --use-signing-config=false --tlog-upload=false "$(${cosign} --yes "$B")"`,
+                ]),
+              },
+              'cosign-substitution-hash': {
+                '.github/workflows/cosign-substitution-hash.yml': workflow([
+                  '      - name: "Signature whose log upload is switched back on after a hash quoted inside a substitution"',
+                  '        shell: bash',
+                  '        run: |',
+                  `          ${cosign} --key cosign.key --use-signing-config=false --tlog-upload=false --annotations "$(echo "a #b")" --tlog-upload=true img`,
+                ]),
+              },
+              'cosign-backtick-hash': {
+                '.github/workflows/cosign-backtick-hash.yml': workflow([
+                  '      - name: "Signature whose log upload is switched back on after a hash quoted inside backticks"',
+                  '        shell: bash',
+                  '        run: |',
+                  `          ${cosign} --yes --key cosign.key --use-signing-config=false --tlog-upload=false \\`,
+                  '            --annotations "`echo "a #b"`" --tlog-upload=true "$IMAGE"',
+                ]),
+              },
+              // $'...' takes a backslash-escaped quote, which the check does not read, so the rest looks quoted to it.
+              'cosign-unclosed-quote': {
+                '.github/workflows/cosign-unclosed-quote.yml': workflow([
+                  '      - name: "Signature whose transparency log option is only in a comment the check reads as quoted"',
+                  '        shell: bash',
+                  '        run: |',
+                  `          ${cosign} --yes --key cosign.key --use-signing-config=false --annotations $'it\\'s' "$IMAGE" # --tlog-upload=false`,
                 ]),
               },
               'cosign-github-script': {
@@ -1263,6 +1290,42 @@ jobs:
         continue-on-error: true
         uses: ./template/.github/actions/check-attestation-steps-guarded
 
+      - name: "Use fixture: cosign log upload switched back on after a hash quoted inside a substitution"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "cosign-substitution-hash"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: cosign log upload switched back on after a hash quoted inside a substitution"
+        id: cosign-substitution-hash
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: cosign log upload switched back on after a hash quoted inside backticks"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "cosign-backtick-hash"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: cosign log upload switched back on after a hash quoted inside backticks"
+        id: cosign-backtick-hash
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: cosign transparency log option only in a comment read as quoted"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "cosign-unclosed-quote"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: cosign transparency log option only in a comment read as quoted"
+        id: cosign-unclosed-quote
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
       - name: "Use fixture: cosign signature from a github-script exec call"
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -1612,6 +1675,9 @@ jobs:
           COSIGN_CHAINED_LOGGED_OUTCOME: "${{steps.cosign-chained-logged.outcome}}"
           COSIGN_REDIRECT_REENABLED_OUTCOME: "${{steps.cosign-redirect-reenabled.outcome}}"
           COSIGN_NESTED_SUBSTITUTION_OUTCOME: "${{steps.cosign-nested-substitution.outcome}}"
+          COSIGN_SUBSTITUTION_HASH_OUTCOME: "${{steps.cosign-substitution-hash.outcome}}"
+          COSIGN_BACKTICK_HASH_OUTCOME: "${{steps.cosign-backtick-hash.outcome}}"
+          COSIGN_UNCLOSED_QUOTE_OUTCOME: "${{steps.cosign-unclosed-quote.outcome}}"
           COSIGN_GITHUB_SCRIPT_OUTCOME: "${{steps.cosign-github-script.outcome}}"
           COSIGN_GITHUB_SCRIPT_PATH_OUTCOME: "${{steps.cosign-github-script-path.outcome}}"
           NPM_PROVENANCE_UNGUARDED_OUTCOME: "${{steps.npm-provenance-unguarded.outcome}}"
@@ -1679,6 +1745,15 @@ jobs:
               { outcome: process.env.COSIGN_CHAINED_LOGGED_OUTCOME, message: 'Logged signature chained after a compliant one was not detected' },
               { outcome: process.env.COSIGN_REDIRECT_REENABLED_OUTCOME, message: 'Log upload switched back on after a redirection was not detected' },
               { outcome: process.env.COSIGN_NESTED_SUBSTITUTION_OUTCOME, message: 'Keyless signature nested in a substitution was not detected' },
+              {
+                outcome: process.env.COSIGN_SUBSTITUTION_HASH_OUTCOME,
+                message: 'Log upload switched back on after a hash quoted inside a substitution was not detected',
+              },
+              {
+                outcome: process.env.COSIGN_BACKTICK_HASH_OUTCOME,
+                message: 'Log upload switched back on after a hash quoted inside backticks was not detected',
+              },
+              { outcome: process.env.COSIGN_UNCLOSED_QUOTE_OUTCOME, message: 'Transparency log option only in a comment read as quoted was not detected' },
               { outcome: process.env.COSIGN_GITHUB_SCRIPT_OUTCOME, message: 'Signature from a github-script exec call was not detected' },
               {
                 outcome: process.env.COSIGN_GITHUB_SCRIPT_PATH_OUTCOME,

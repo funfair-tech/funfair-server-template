@@ -123,6 +123,8 @@ runs:
           const unguardedProvenanceMessage = `npm provenance publish is not limited to public repositories; ${guardAdvice} its step's if:.`;
           const nestedInvocationsMessage =
             'Signing or publish commands share a subshell or substitution, so the check cannot tell their options apart; run each as its own command.';
+          const unclosedCommandMessage =
+            'Signing or publish command leaves a quote or substitution open at its end, so the check cannot tell its options from its comment; close it.';
 
           // GitHub accepts both extensions for workflows and both names for composite actions.
           const isYaml = name => name.endsWith('.yml') || name.endsWith('.yaml');
@@ -151,10 +153,10 @@ runs:
           const indentOf = line => line.length - line.trimStart().length;
           const isComment = line => line.trimStart().startsWith('#') || line.startsWith('---');
           const isContent = line => line.trim() !== '' && !isComment(line);
-          // Returns a function that drops a line's comment: a # that starts a word (at the line start or after unescaped
-          // whitespace) outside the quotes given, up to the end of the line. A quote still open at a line end carries on to
-          // the next line given to the same function. A backslash escapes the next character only where double quotes
-          // count, as in shell and YAML, and never in single quotes.
+          // Returns a function that drops a YAML line's comment: a # that starts a word (at the line start or after
+          // unescaped whitespace) outside the quotes given, up to the end of the line. A quote still open at a line end
+          // carries on to the next line given to the same function. A backslash escapes the next character only where
+          // double quotes count, and never in single quotes. Shell text nests, so it is read with shellReader instead.
           const commentStripper = quotes => {
             const escapes = quotes.includes('"');
             let quote = null;
@@ -180,7 +182,68 @@ runs:
               return line;
             };
           };
-          const shellQuotes = `'"`;
+          const yamlQuotes = `'"`;
+          // Reads shell text as the shell nests it. Quotes, subshells, $( ) and backtick substitutions and ${ } expansions
+          // are each tracked by the closer they wait for, so a quote inside a substitution inside double quotes is read as
+          // the shell reads it, and a backslash escapes the next character everywhere but in single quotes. read takes one
+          // piece of text at a time, carrying whatever is still open on to the next piece. It calls atTopLevel with the
+          // index of each character outside all of them that neither opens one nor is escaped, and returns the first
+          // index for which that returns true, or -1. isOpen says whether anything is still open.
+          const shellReader = () => {
+            const closers = [];
+            const read = (text, atTopLevel) => {
+              for (let index = 0; index < text.length; index++) {
+                const character = text[index];
+                const closer = closers.at(-1);
+                if (closer === "'") {
+                  if (character === "'") {
+                    closers.pop();
+                  }
+                } else if (character === '\\') {
+                  index++;
+                } else if (character === closer) {
+                  closers.pop();
+                } else if (character === '$' && (text[index + 1] === '(' || text[index + 1] === '{')) {
+                  closers.push(text[index + 1] === '(' ? ')' : '}');
+                  index++;
+                } else if (character === '`') {
+                  closers.push('`');
+                } else if (closer === '"') {
+                  // Inside double quotes only the closing quote, an escape and a substitution count.
+                } else if (character === "'" || character === '"') {
+                  closers.push(character);
+                } else if (character === '(') {
+                  closers.push(')');
+                } else if (closers.length === 0 && atTopLevel(index)) {
+                  return index;
+                }
+              }
+
+              return -1;
+            };
+
+            return { read, isOpen: () => closers.length > 0 };
+          };
+          // Returns a stripper whose strip drops a shell line's comment: a # that starts a word (at the line start or after
+          // unescaped whitespace) with nothing shellReader tracks open, up to the end of the line. Whatever is still open at
+          // a line end carries on to the next line given to the same stripper, and its isOpen says whether anything is.
+          const shellCommentStripper = () => {
+            const reader = shellReader();
+            const strip = line => {
+              let wordStart = 0;
+              const commentStart = reader.read(line, index => {
+                if (/\s/.test(line[index])) {
+                  wordStart = index + 1;
+                  return false;
+                }
+
+                return line[index] === '#' && index === wordStart;
+              });
+              return commentStart === -1 ? line : line.slice(0, commentStart);
+            };
+
+            return { strip, isOpen: reader.isOpen };
+          };
           // The quotes that hide a # in an if: value. YAML ends a plain scalar at a comment even inside the expression's
           // quotes, but not a quoted one. A block scalar holds no comments after its header, and an expression has no #
           // outside its single-quoted strings, so only a # outside those (such as a comment line after it) is dropped.
@@ -343,12 +406,14 @@ runs:
           };
 
           // Shell continuation lines are joined so options on a later line count towards the command on the first. One
-          // stripper reads them all, so a quoted string that runs across a continuation keeps its # out of comments.
+          // stripper reads them all, so a quote or substitution that runs across a continuation keeps its # out of
+          // comments. Returns the text of each line the command spans, without its comment or continuation backslash, and
+          // whether a quote or substitution is still open at its end.
           const commandAt = (lines, lineIndex) => {
-            const withoutComment = commentStripper(shellQuotes);
+            const stripper = shellCommentStripper();
             const parts = [];
             for (let index = lineIndex; index < lines.length; index++) {
-              const line = withoutComment(lines[index]).trimEnd();
+              const line = stripper.strip(lines[index]).trimEnd();
               if (!line.endsWith('\\')) {
                 parts.push(line);
                 break;
@@ -357,7 +422,25 @@ runs:
               parts.push(line.slice(0, -1));
             }
 
-            return parts.join(' ');
+            return { parts, open: stripper.isOpen() };
+          };
+
+          // Every command the lines hold, from the content line it starts on. The lines a command continues on to start
+          // no command of their own, so each command is read once, from its start, with the state it carries.
+          const shellCommands = lines => {
+            const commands = [];
+            for (let start = 0; start < lines.length; ) {
+              if (!isContent(lines[start])) {
+                start++;
+                continue;
+              }
+
+              const command = commandAt(lines, start);
+              commands.push({ start, ...command });
+              start += command.parts.length;
+            }
+
+            return commands;
           };
 
           // A ; & or | that ends a command. The & or | of a redirection such as 2>&1, &>file or >|file does not, since
@@ -373,41 +456,19 @@ runs:
           };
 
           // Splits a joined command into the commands the shell runs one after another, at each separator outside
-          // quotes, subshells, $( ) and backtick substitutions and ${ } expansions. Each of those is tracked by the
-          // closer it waits for, so a quote inside a substitution inside double quotes is read as the shell reads it. A
-          // command nested inside one stays in the segment that holds it, so its options are never cut off from it.
+          // everything shellReader tracks. A command nested inside one stays in the segment that holds it, so its options
+          // are never cut off from it.
           const shellSegments = command => {
             const segments = [];
-            const closers = [];
             let segmentStart = 0;
-            for (let index = 0; index < command.length; index++) {
-              const character = command[index];
-              const closer = closers.at(-1);
-              if (closer === "'") {
-                if (character === "'") {
-                  closers.pop();
-                }
-              } else if (character === '\\') {
-                index++;
-              } else if (character === closer) {
-                closers.pop();
-              } else if (character === '$' && (command[index + 1] === '(' || command[index + 1] === '{')) {
-                closers.push(command[index + 1] === '(' ? ')' : '}');
-                index++;
-              } else if (character === '`') {
-                closers.push('`');
-              } else if (closer === '"') {
-                // Inside double quotes only the closing quote, an escape and a substitution count.
-              } else if (character === "'" || character === '"') {
-                closers.push(character);
-              } else if (character === '(') {
-                closers.push(')');
-              } else if (closers.length === 0 && isSeparator(command, index)) {
+            shellReader().read(command, index => {
+              if (isSeparator(command, index)) {
                 segments.push(command.slice(segmentStart, index));
                 segmentStart = index + 1;
               }
-            }
 
+              return false;
+            });
             segments.push(command.slice(segmentStart));
             return segments;
           };
@@ -460,13 +521,14 @@ runs:
               }
 
               const enabled = entries.some(entry => {
-                const setting = provenanceEntry.exec(commentStripper(shellQuotes)(entry));
+                const setting = provenanceEntry.exec(commentStripper(yamlQuotes)(entry));
                 return setting !== null && enablesProvenance(setting[2]);
               });
               return enabled ? [envScope(lines, index, header[1].includes('-'))] : [];
             });
 
-          const withoutShellComment = line => commentStripper(shellQuotes)(line).trimEnd();
+          // The lines read for an attest reference are YAML uses: keys and their values, not shell, so a comment is a YAML one.
+          const withoutYamlComment = line => commentStripper(yamlQuotes)(line).trimEnd();
 
           // The step is found from its uses: key: the line itself when the reference follows the key on it, otherwise the
           // shallower line above when that is a uses: key with its value on the following lines. Anything else, such as a
@@ -474,12 +536,12 @@ runs:
           const attestFindings = lines =>
             lines.flatMap((line, lineIndex) => {
               const onUsesLine = attestUses.test(line);
-              if (!onUsesLine && !(isContent(line) && attestReference.test(withoutShellComment(line)))) {
+              if (!onUsesLine && !(isContent(line) && attestReference.test(withoutYamlComment(line)))) {
                 return [];
               }
 
               const usesIndex = onUsesLine ? lineIndex : parentIndexFor(lines, lineIndex);
-              if (usesIndex === -1 || (!onUsesLine && !usesKeyAlone.test(withoutShellComment(lines[usesIndex])))) {
+              if (usesIndex === -1 || (!onUsesLine && !usesKeyAlone.test(withoutYamlComment(lines[usesIndex])))) {
                 return [{ line: lineIndex + 1, message: unreadableAttestMessage }];
               }
 
@@ -491,19 +553,21 @@ runs:
               return isPublicOnly(lines, start) ? [] : [{ line: lineIndex + 1, message: unguardedAttestMessage }];
             });
 
-          const commandFindings = (lines, provenanceScopes) =>
-            lines.flatMap((line, lineIndex) => {
+          const commandFindings = (lines, commands, provenanceScopes) =>
+            commands.flatMap(({ start: lineIndex, parts, open }) => {
               // Each check matches the whole joined command so a subcommand on a continuation line counts, and runs only from
               // the command's first line so each command is reported once. The checks run on each command the line chains
               // separately, so options given to one command never count towards another.
-              const continuesPrevious = lineIndex > 0 && commentStripper(shellQuotes)(lines[lineIndex - 1]).trimEnd().endsWith('\\');
-              if (!isContent(line) || continuesPrevious) {
-                return [];
+              const joined = parts.join(' ');
+              // A quote or substitution left open hides where the command's comment starts, so text after it could be a
+              // comment read as options, or options read as quoted text.
+              if (open && invocationCount(joined) > 0) {
+                return [{ line: lineIndex + 1, message: unclosedCommandMessage }];
               }
 
               const findings = [];
               const inProvenanceScope = () => provenanceScopes.some(scope => scope.start <= lineIndex && lineIndex < scope.end);
-              for (const command of shellSegments(commandAt(lines, lineIndex))) {
+              for (const command of shellSegments(joined)) {
                 if (invocationCount(command) > 1) {
                   findings.push({ line: lineIndex + 1, message: nestedInvocationsMessage });
                   continue;
@@ -562,7 +626,7 @@ runs:
                 }
               }
 
-              const value = valueLines.map(commentStripper(shellQuotes)).join(' ');
+              const value = valueLines.map(shellCommentStripper().strip).join(' ');
               return valueLines.length > 1 && (signCommand.test(value) || publishCommand.test(value))
                 ? [{ line: keyIndex + 1, message: foldedRunMessage }]
                 : [];
@@ -614,8 +678,16 @@ runs:
           const aliasMessage =
             'YAML alias reuses an attest step, publish command or provenance setting, so the check cannot read it where it is used; write it out in full.';
 
-          const yamlAliasFindings = lines => {
-            const content = lines.map(line => (isContent(line) ? withoutShellComment(line) : ''));
+          const yamlAliasFindings = (lines, commands) => {
+            // Each line's text as its shell command reads it, so a quote or substitution carried across a continuation hides
+            // a # as the shell does; a line no command spans, such as a comment line, is empty.
+            const content = lines.map(() => '');
+            for (const { start, parts } of commands) {
+              parts.forEach((part, offset) => {
+                content[start + offset] = part;
+              });
+            }
+
             const names = (text, token) => [...text.matchAll(token)].map(match => match[1]);
             const anchors = content.flatMap((line, index) => {
               const lineAnchors = names(line, anchorToken);
@@ -628,8 +700,8 @@ runs:
                 end++;
               }
 
-              // Continuation lines are joined so a command split across them is still found.
-              const node = content.slice(index, end).join('\n').replace(/\\\n/g, ' ');
+              // Each line's continuation backslash is already gone, so a command split across lines is still found.
+              const node = content.slice(index, end).join('\n');
               return lineAnchors.map(name => ({ name, node }));
             });
 
@@ -665,12 +737,13 @@ runs:
           let total = 0;
           for (const file of listFiles()) {
             const lines = fs.readFileSync(file, 'utf8').split('\n');
+            const commands = shellCommands(lines);
             const findings = [
               ...attestFindings(lines),
-              ...commandFindings(lines, provenanceEnvScopes(lines)),
+              ...commandFindings(lines, commands, provenanceEnvScopes(lines)),
               ...foldedRunFindings(lines),
               ...scriptedCommandFindings(lines),
-              ...yamlAliasFindings(lines),
+              ...yamlAliasFindings(lines, commands),
             ];
             for (const finding of findings) {
               core.error(finding.message, { file, startLine: finding.line });
