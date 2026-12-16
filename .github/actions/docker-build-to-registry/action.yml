@@ -31,6 +31,14 @@ inputs:
   repo-visibility:
     description: "Visibility of the repo (public or private); only a public repo attests the pushed image"
     required: true
+  docker-image-signing-key:
+    description: "Cosign private key (PEM contents) that signs the pushed image in a private repo; empty pushes it unsigned"
+    required: false
+    default: ""
+  docker-image-signing-key-password:
+    description: "Password for docker-image-signing-key"
+    required: false
+    default: ""
 
 runs:
   using: "composite"
@@ -105,6 +113,44 @@ runs:
         subject-name: "${{inputs.docker-container-registry}}/${{inputs.app-owner}}/${{inputs.app-name}}"
         subject-digest: "${{steps.build-with-tags.outputs.digest}}"
         push-to-registry: true
+
+    # Private repositories cannot use GitHub attestations, so they sign the pushed image with the organisation's cosign
+    # key instead, while the registry logins are still active because cosign writes the signature next to the image.
+    # --key (never keyless) and --tlog-upload=false keep the repository name, workflow and commit out of the public
+    # Sigstore logs. Verify with:
+    #   cosign verify --key <DOCKER_IMAGE_SIGNING_PUBLIC_KEY> --insecure-ignore-tlog=true <image>@<digest>
+    - name: "Docker: Install cosign"
+      if: |-
+        inputs.deploy == 'true' &&
+        inputs.repo-visibility == 'private' &&
+        inputs.docker-image-signing-key != ''
+      uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+    - name: "Docker: Sign image"
+      if: |-
+        inputs.deploy == 'true' &&
+        inputs.repo-visibility == 'private' &&
+        inputs.docker-image-signing-key != ''
+      shell: bash
+      run: |
+        if [ -z "$DIGEST" ]; then
+          echo "::error::❌ The pushed image has no digest, so it cannot be signed"
+          exit 1
+        fi
+        cosign sign --yes --key env://COSIGN_PRIVATE_KEY --tlog-upload=false "$IMAGE@$DIGEST"
+      env:
+        COSIGN_PRIVATE_KEY: "${{inputs.docker-image-signing-key}}"
+        COSIGN_PASSWORD: "${{inputs.docker-image-signing-key-password}}"
+        IMAGE: "${{inputs.docker-container-registry}}/${{inputs.app-owner}}/${{inputs.app-name}}"
+        DIGEST: "${{steps.build-with-tags.outputs.digest}}"
+
+    - name: "Docker: Image signing skipped"
+      if: |-
+        inputs.deploy == 'true' &&
+        inputs.repo-visibility == 'private' &&
+        inputs.docker-image-signing-key == ''
+      shell: bash
+      run: echo "::warning::⚠️ The image was pushed unsigned because DOCKER_IMAGE_SIGNING_KEY is not set"
 
     - name: "Move docker build cache (deploy)"
       if: steps.build-with-tags.outcome == 'success'

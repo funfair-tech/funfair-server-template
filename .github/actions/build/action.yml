@@ -135,6 +135,14 @@ inputs:
   docker-access-token:
     description: "Docker access token"
     required: true
+  docker-image-signing-key:
+    description: "Cosign private key (PEM contents) that signs a published image in a private repository"
+    required: false
+    default: ""
+  docker-image-signing-key-password:
+    description: "Password for docker-image-signing-key"
+    required: false
+    default: ""
   docker-app-owner:
     description: >-
       Deprecated: derived from the repository owner ('funfair' for funfair-tech); a set value
@@ -748,6 +756,8 @@ runs:
         container-source: "${{github.workspace}}/server-dist/${{steps.docker_image.outputs.docker-platform}}"
         container-platform: "${{steps.docker_image.outputs.container-platform}}"
         repo-visibility: "${{steps.repo-visibility.outputs.value}}"
+        docker-image-signing-key: "${{inputs.publish == 'true' && inputs.docker-image-signing-key || ''}}"
+        docker-image-signing-key-password: "${{inputs.publish == 'true' && inputs.docker-image-signing-key-password || ''}}"
 
     - name: "Dotnet: SQL Deploy"
       if: |-
