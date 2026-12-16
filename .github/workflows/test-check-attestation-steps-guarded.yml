@@ -106,6 +106,8 @@ jobs:
             const attestMixedCase = 'Actions/' + 'Attest@v0';
             const cosign = 'cosign' + ' sign';
             const npmPublish = 'npm' + ' publish';
+            // Built from parts so the runner does not evaluate it as an expression in this script.
+            const expressionOpen = '$' + '{{';
             // Sort order: file line order (each entry is the next line of the generated YAML)
             const workflow = steps => ['on: push', 'jobs:', '  build:', '    runs-on: ubuntu-latest', '    steps:', ...steps];
             // Sort order: file line order (each entry is the next line of the generated YAML)
@@ -126,6 +128,20 @@ jobs:
                   "          inputs.deploy == 'true' &&",
                   "          steps.repo-visibility.outputs.value == 'public'",
                   `        uses: ${attestSbom}`,
+                  '',
+                  '      - name: "Guarded beside a bracketed alternative"',
+                  '        if: |-',
+                  "          (inputs.feed == 'NUGET' || inputs.feed == 'SLEET') &&",
+                  "          inputs.repo-visibility == 'public'",
+                  `        uses: ${attest}`,
+                  '',
+                  '      - name: "Guarded inside a bracketed and chain"',
+                  "        if: inputs.deploy == 'true' && (inputs.publish == 'true' && inputs.repo-visibility == 'public')",
+                  `        uses: ${attest}`,
+                  '',
+                  '      - name: "Guarded inside an expression wrapper"',
+                  `        if: ${expressionOpen} inputs.repo-visibility == 'public' }}`,
+                  `        uses: ${attest}`,
                   '',
                   `      - uses: ${attestProvenance}`,
                   '        with:',
@@ -201,6 +217,20 @@ jobs:
                 '.github/workflows/commented-guard.yml': workflow([
                   '      - name: "Guard only in a trailing comment"',
                   "        if: inputs.deploy == 'true' # && inputs.repo-visibility == 'public'",
+                  `        uses: ${attest}`,
+                ]),
+              },
+              'guard-or': {
+                '.github/workflows/guard-or.yml': workflow([
+                  '      - name: "Guard as one side of a top-level or"',
+                  "        if: inputs.deploy == 'true' || inputs.repo-visibility == 'public'",
+                  `        uses: ${attest}`,
+                ]),
+              },
+              'guard-negated': {
+                '.github/workflows/guard-negated.yml': workflow([
+                  '      - name: "Negated guard"',
+                  "        if: inputs.deploy == 'true' && !(inputs.repo-visibility == 'public')",
                   `        uses: ${attest}`,
                 ]),
               },
@@ -347,6 +377,30 @@ jobs:
         continue-on-error: true
         uses: ./template/.github/actions/check-attestation-steps-guarded
 
+      - name: "Use fixture: guard as one side of a top-level or"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "guard-or"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: guard as one side of a top-level or"
+        id: guard-or
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: negated guard"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "guard-negated"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: negated guard"
+        id: guard-negated
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
       - name: "Use fixture: signature uploaded to the transparency log"
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -439,6 +493,8 @@ jobs:
           ATTEST_PRIVATE_IF_OUTCOME: "${{steps.attest-private-if.outcome}}"
           GUARD_IN_NEXT_STEP_OUTCOME: "${{steps.guard-in-next-step.outcome}}"
           COMMENTED_GUARD_OUTCOME: "${{steps.commented-guard.outcome}}"
+          GUARD_OR_OUTCOME: "${{steps.guard-or.outcome}}"
+          GUARD_NEGATED_OUTCOME: "${{steps.guard-negated.outcome}}"
           COSIGN_LOGGED_OUTCOME: "${{steps.cosign-logged.outcome}}"
           COSIGN_KEYLESS_OUTCOME: "${{steps.cosign-keyless.outcome}}"
           COSIGN_COMMENTED_OPTION_OUTCOME: "${{steps.cosign-commented-option.outcome}}"
@@ -455,6 +511,8 @@ jobs:
               { outcome: process.env.ATTEST_PRIVATE_IF_OUTCOME, message: 'Attest for private repositories was not detected' },
               { outcome: process.env.GUARD_IN_NEXT_STEP_OUTCOME, message: 'Attest whose guard is only in the next step was not detected' },
               { outcome: process.env.COMMENTED_GUARD_OUTCOME, message: 'Attest whose guard is only in a trailing comment was not detected' },
+              { outcome: process.env.GUARD_OR_OUTCOME, message: 'Attest whose guard is one side of a top-level or was not detected' },
+              { outcome: process.env.GUARD_NEGATED_OUTCOME, message: 'Attest whose guard is negated was not detected' },
               { outcome: process.env.COSIGN_LOGGED_OUTCOME, message: 'Signature uploaded to the transparency log was not detected' },
               { outcome: process.env.COSIGN_KEYLESS_OUTCOME, message: 'Keyless signature was not detected' },
               { outcome: process.env.COSIGN_COMMENTED_OPTION_OUTCOME, message: 'Transparency log option only in a comment was not detected' },

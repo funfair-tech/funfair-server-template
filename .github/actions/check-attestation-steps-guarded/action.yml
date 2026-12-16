@@ -17,10 +17,12 @@ runs:
           // Sigstore transparency log, and a private repository's plan cannot use GitHub attestations at all.
           // Case-insensitive because GitHub resolves action owner and repository names regardless of case.
           const attestUses = /^(\s*)(-\s+)?uses\s*:\s*(&\S+\s+)?["']?actions\/attest(-sbom|-build-provenance)?@/i;
+          // Each pattern must match a whole operand of the condition's top-level && chain, so a guard that is negated or
+          // sits beside an || cannot pass.
           // Sort order: alphabetical by the output or input name, ascending, case-insensitive
           const publicConditions = [
-            /\bis-public\s*==\s*'true'/,
-            /(\binputs\.repo-visibility|\bsteps\.repo-visibility\.outputs\.value)\s*==\s*'public'/,
+            /^([\w-]+\.)*is-public\s*==\s*'true'$/,
+            /^(inputs\.repo-visibility|steps\.repo-visibility\.outputs\.value)\s*==\s*'public'$/,
           ];
           const signCommand = /(^|[\s;&|('"`])cosign\s+sign(?![\w-])/;
           const signingKeyOption = /(^|\s)--key(=|\s)/;
@@ -117,9 +119,90 @@ runs:
             return null;
           };
 
+          // Splits an expression at each top-level && or ||, skipping brackets and the contents of quoted strings.
+          const topLevelSplit = (expression, operator) => {
+            const parts = [];
+            let depth = 0;
+            let quoted = false;
+            let partStart = 0;
+            for (let index = 0; index < expression.length; index++) {
+              const character = expression[index];
+              if (character === "'") {
+                quoted = !quoted;
+              } else if (!quoted && (character === '(' || character === '[')) {
+                depth++;
+              } else if (!quoted && (character === ')' || character === ']')) {
+                depth--;
+              } else if (!quoted && depth === 0 && expression.startsWith(operator, index)) {
+                parts.push(expression.slice(partStart, index).trim());
+                partStart = index + operator.length;
+                index += operator.length - 1;
+              }
+            }
+
+            parts.push(expression.slice(partStart).trim());
+            return parts;
+          };
+
+          // Index of the bracket that closes the one opening at index 0, ignoring brackets inside quoted strings.
+          const closingBracketFor = expression => {
+            let depth = 0;
+            let quoted = false;
+            for (let index = 0; index < expression.length; index++) {
+              const character = expression[index];
+              if (character === "'") {
+                quoted = !quoted;
+              } else if (!quoted && character === '(') {
+                depth++;
+              } else if (!quoted && character === ')' && --depth === 0) {
+                return index;
+              }
+            }
+
+            return -1;
+          };
+
+          const withoutOuterBrackets = expression => {
+            let result = expression.trim();
+            while (result.startsWith('(') && closingBracketFor(result) === result.length - 1) {
+              result = result.slice(1, -1).trim();
+            }
+
+            return result;
+          };
+
+          // True only when the expression cannot be true unless a public guard is: it has no top-level ||, and one of its
+          // top-level && operands is a guard itself or, once its brackets are removed, an && chain that requires one.
+          // A negated operand starts with !, so it never matches a guard pattern.
+          const requiresPublic = expression => {
+            const bare = withoutOuterBrackets(expression);
+            if (topLevelSplit(bare, '||').length > 1) {
+              return false;
+            }
+
+            const operands = topLevelSplit(bare, '&&');
+            return operands.length === 1
+              ? publicConditions.some(pattern => pattern.test(bare))
+              : operands.some(requiresPublic);
+          };
+
+          // Reduces an if: value to the bare expression: block scalar indicator, YAML quoting and expression wrapper removed, and every
+          // run of whitespace collapsed to one space.
+          const conditionExpression = condition => {
+            let expression = condition.replace(/\s+/g, ' ').trim().replace(/^[|>][1-9+-]*(\s|$)/, '').trim();
+            if (expression.length > 1 && expression.startsWith('"') && expression.endsWith('"')) {
+              expression = expression.slice(1, -1).trim();
+            } else if (expression.length > 1 && expression.startsWith("'") && expression.endsWith("'")) {
+              expression = expression.slice(1, -1).replaceAll("''", "'").trim();
+            }
+
+            const wrapped = /^\$\{\{(.*)\}\}$/.exec(expression);
+            return wrapped === null ? expression : wrapped[1].trim();
+          };
+
           const isPublicOnly = (lines, start) => {
             const condition = stepCondition(lines, start);
-            return condition !== null && publicConditions.some(pattern => pattern.test(condition));
+            return condition !== null && requiresPublic(conditionExpression(condition));
           };
 
           // Shell continuation lines are joined so options on a later line count towards the command on the first.
