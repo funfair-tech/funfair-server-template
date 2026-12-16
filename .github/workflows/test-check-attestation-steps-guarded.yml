@@ -3,8 +3,10 @@
 name: "Repo: Test check-attestation-steps-guarded action"
 on:
   pull_request:
+    # Sort order: alphabetical, ascending, case-insensitive
     branches:
       - main
+    # Sort order: alphabetical, ascending, case-insensitive
     paths:
       - ".github/actions/check-attestation-steps-guarded/**"
       - ".github/workflows/test-check-attestation-steps-guarded.yml"

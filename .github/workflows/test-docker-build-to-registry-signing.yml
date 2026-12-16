@@ -3,6 +3,7 @@
 name: "Repo: Test docker-build-to-registry private repository signing"
 on:
   pull_request:
+    # Sort order: alphabetical, ascending, case-insensitive
     branches:
       - main
     # Sort order: alphabetical, ascending, case-insensitive

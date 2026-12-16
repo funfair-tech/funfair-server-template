@@ -3,8 +3,10 @@
 name: "Repo: Test check-repo-visibility-valid action"
 on:
   pull_request:
+    # Sort order: alphabetical, ascending, case-insensitive
     branches:
       - main
+    # Sort order: alphabetical, ascending, case-insensitive
     paths:
       - ".github/actions/check-repo-visibility-valid/**"
       - ".github/workflows/test-check-repo-visibility-valid.yml"
