@@ -51,7 +51,7 @@ runs:
               missingMessage: 'cosign signature uses the default public signing config; add --use-signing-config=false.',
             },
           ].map(entry => ({ ...entry, explicitFalse: explicitFalse(entry.option), notFalse: notFalse(entry.option) }));
-          // Even with the three required options above, each of these sends the signature to a public Sigstore service. Each
+          // Even with --key and the =false options above, each of these sends the signature to a public Sigstore service. Each
           // name is anchored at its start, so --use-signing-config=false is not taken for --signing-config, and a value
           // may follow after = or a space. --issue-certificate is a flag, so only an explicit =false is allowed.
           // Sort order: alphabetical by option name
