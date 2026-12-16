@@ -18,6 +18,12 @@ runs:
           // Sigstore transparency log, and a private repository's plan cannot use GitHub attestations at all.
           // Case-insensitive because GitHub resolves action owner and repository names regardless of case.
           const attestUses = /^(\s*)(-\s+)?uses\s*:\s*(&\S+\s+)?["']?actions\/attest(-sbom|-build-provenance)?@/i;
+          // The same reference anywhere else on a line, such as in a flow mapping step or on the line after its uses:
+          // key, so a step the line checks cannot read is reported rather than missed.
+          const attestReference = /actions\/attest(-sbom|-build-provenance)?@/i;
+          // A uses: key whose plain or block scalar value starts on the next line: only an anchor or a block scalar header
+          // may follow it. A quoted value that starts on the key line is not read, so it is reported.
+          const usesKeyAlone = /^(\s*-\s+|\s*)uses\s*:(\s+&\S+)?\s*([|>][1-9+-]*)?$/;
           // Each pattern must match a whole operand of the condition's top-level && chain, so a guard that is negated or
           // sits beside an || cannot pass.
           // Sort order: alphabetical by the output or input name, ascending, case-insensitive
@@ -84,6 +90,8 @@ runs:
           const guardAdvice = "add a repo-visibility == 'public' or is-public == 'true' condition to";
           const unguardedAttestMessage = `Attest step is not limited to public repositories; ${guardAdvice} its if:.`;
           const unlocatedAttestMessage = 'Attest step could not be located, so its guard could not be checked; start the step with "- key:" on one line.';
+          const unreadableAttestMessage =
+            'Attest action is referenced outside a uses: key the check can read, so its guard could not be checked; write the step in block style.';
           const keylessMessage = 'cosign signature is keyless, which logs the repository identity publicly; sign with --key.';
           const publicServiceMessage = ({ option, effect }) => `cosign signature ${effect}; remove ${option}.`;
           const reenablingMessage = ({ option }) =>
@@ -332,6 +340,17 @@ runs:
             return bare !== '' && bare !== 'false';
           };
 
+          // The nearest content line above the given one that is shallower than it, or -1 when there is none.
+          const parentIndexFor = (lines, index) => {
+            for (let parent = index - 1; parent >= 0; parent--) {
+              if (isContent(lines[parent]) && indentOf(lines[parent]) < indentOf(lines[index])) {
+                return parent;
+              }
+            }
+
+            return -1;
+          };
+
           // The lines an env: map applies to: its step when the key is on the step's dash line, otherwise the block of the
           // nearest shallower line (the step or job holding it), or the whole file for the workflow's own env:.
           const envScope = (lines, index, onDash) => {
@@ -339,13 +358,8 @@ runs:
               return { start: index, end: stepEndFor(lines, index) };
             }
 
-            for (let parent = index - 1; parent >= 0; parent--) {
-              if (isContent(lines[parent]) && indentOf(lines[parent]) < indentOf(lines[index])) {
-                return { start: parent, end: stepEndFor(lines, parent) };
-              }
-            }
-
-            return { start: 0, end: lines.length };
+            const parent = parentIndexFor(lines, index);
+            return parent === -1 ? { start: 0, end: lines.length } : { start: parent, end: stepEndFor(lines, parent) };
           };
 
           // The scope of every env: map that switches provenance on, with comments dropped so a commented-out entry does not count.
@@ -368,18 +382,29 @@ runs:
               return enabled ? [envScope(lines, index, header[1].includes('-'))] : [];
             });
 
+          const withoutShellComment = line => commentStripper(shellQuotes)(line).trimEnd();
+
+          // The step is found from its uses: key: the line itself when the reference follows the key on it, otherwise the
+          // shallower line above when that is a uses: key with its value on the following lines. Anything else, such as a
+          // flow mapping step, is reported, because its if: cannot be read reliably.
           const attestFindings = lines =>
-            lines.flatMap((line, usesIndex) => {
-              if (!attestUses.test(line)) {
+            lines.flatMap((line, lineIndex) => {
+              const onUsesLine = attestUses.test(line);
+              if (!onUsesLine && !(isContent(line) && attestReference.test(withoutShellComment(line)))) {
                 return [];
+              }
+
+              const usesIndex = onUsesLine ? lineIndex : parentIndexFor(lines, lineIndex);
+              if (usesIndex === -1 || (!onUsesLine && !usesKeyAlone.test(withoutShellComment(lines[usesIndex])))) {
+                return [{ line: lineIndex + 1, message: unreadableAttestMessage }];
               }
 
               const start = stepStartFor(lines, usesIndex);
               if (start === -1) {
-                return [{ line: usesIndex + 1, message: unlocatedAttestMessage }];
+                return [{ line: lineIndex + 1, message: unlocatedAttestMessage }];
               }
 
-              return isPublicOnly(lines, start) ? [] : [{ line: usesIndex + 1, message: unguardedAttestMessage }];
+              return isPublicOnly(lines, start) ? [] : [{ line: lineIndex + 1, message: unguardedAttestMessage }];
             });
 
           const commandFindings = (lines, provenanceScopes) =>

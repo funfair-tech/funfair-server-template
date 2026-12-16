@@ -169,6 +169,11 @@ jobs:
                   "          steps.visibility.outputs.is-public == 'true'",
                   `      # uses: ${attest}`,
                   '',
+                  '      - name: "Guarded with the action reference on the line after uses"',
+                  "        if: inputs.repo-visibility == 'public'",
+                  '        uses: >-',
+                  `          ${attest}`,
+                  '',
                   '      - name: "Signed with a key and kept out of the transparency log"',
                   '        shell: bash',
                   '        run: |',
@@ -575,6 +580,19 @@ jobs:
                 '.github/actions/yaml-action/action.yaml': action([
                   '    - name: "Attest without a condition in an action.yaml composite action"',
                   `      uses: ${attest}`,
+                ]),
+              },
+              // Guarded, but a flow mapping's if: cannot be read reliably, so the step is still reported.
+              'attest-flow-style': {
+                '.github/workflows/attest-flow-style.yml': workflow([
+                  `      - { name: "Attest in a flow mapping", if: "inputs.repo-visibility == 'public'", uses: ${attest} }`,
+                ]),
+              },
+              'attest-uses-next-line': {
+                '.github/workflows/attest-uses-next-line.yml': workflow([
+                  '      - name: "Attest without a condition with the action reference on the line after uses"',
+                  '        uses:',
+                  `          ${attest}`,
                 ]),
               },
             };
@@ -1097,6 +1115,30 @@ jobs:
         continue-on-error: true
         uses: ./template/.github/actions/check-attestation-steps-guarded
 
+      - name: "Use fixture: attest step written as a flow mapping"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "attest-flow-style"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: attest step written as a flow mapping"
+        id: attest-flow-style
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: attest without condition with the action reference on the line after uses"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "attest-uses-next-line"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: attest without condition with the action reference on the line after uses"
+        id: attest-uses-next-line
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
       - name: "Assert offending steps were detected"
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -1141,6 +1183,8 @@ jobs:
           ATTEST_LONE_DASH_OUTCOME: "${{steps.attest-lone-dash.outcome}}"
           ATTEST_YAML_WORKFLOW_OUTCOME: "${{steps.attest-yaml-workflow.outcome}}"
           ATTEST_YAML_ACTION_OUTCOME: "${{steps.attest-yaml-action.outcome}}"
+          ATTEST_FLOW_STYLE_OUTCOME: "${{steps.attest-flow-style.outcome}}"
+          ATTEST_USES_NEXT_LINE_OUTCOME: "${{steps.attest-uses-next-line.outcome}}"
         with:
           script: |
             // Sort order: the order the offending fixture steps run in
@@ -1189,6 +1233,11 @@ jobs:
               { outcome: process.env.ATTEST_LONE_DASH_OUTCOME, message: 'Attest step starting with a dash on its own line was not detected' },
               { outcome: process.env.ATTEST_YAML_WORKFLOW_OUTCOME, message: 'Attest without condition in a .yaml workflow was not detected' },
               { outcome: process.env.ATTEST_YAML_ACTION_OUTCOME, message: 'Attest without condition in an action.yaml composite action was not detected' },
+              { outcome: process.env.ATTEST_FLOW_STYLE_OUTCOME, message: 'Attest step written as a flow mapping was not detected' },
+              {
+                outcome: process.env.ATTEST_USES_NEXT_LINE_OUTCOME,
+                message: 'Attest without condition with the action reference on the line after uses was not detected',
+              },
             ];
 
             const missed = checks.filter(check => check.outcome !== 'failure');
