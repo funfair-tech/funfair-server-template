@@ -105,6 +105,7 @@ jobs:
             const attestProvenance = 'actions/' + 'attest-build-provenance@v0';
             const attestMixedCase = 'Actions/' + 'Attest@v0';
             const cosign = 'cosign' + ' sign';
+            const cosignBinary = 'cosign';
             const npmPublish = 'npm' + ' publish';
             // Built from parts so the runner does not evaluate it as an expression in this script.
             const expressionOpen = '$' + '{{';
@@ -160,6 +161,12 @@ jobs:
                   '            --use-signing-config=false \\',
                   '            --tlog-upload=false "$IMAGE"',
                   '          cosign verify --insecure-ignore-tlog=true "$IMAGE"',
+                  `          ./${cosign} --yes --key env://COSIGN_PRIVATE_KEY --use-signing-config=false --tlog-upload=false "$IMAGE"`,
+                  `          "$COSIGN_DIR/${cosignBinary}" sign --yes --key env://COSIGN_PRIVATE_KEY --use-signing-config=false --tlog-upload=false "$IMAGE"`,
+                  `          ${cosignBinary} attest --yes --key "$KEY" --use-signing-config=false --tlog-upload=false --predicate sbom.json "$IMAGE"`,
+                  `          ${cosignBinary} sign-blob --yes --key "$KEY" --use-signing-config=false --tlog-upload=false --bundle out.bundle dist.zip`,
+                  `          ${cosignBinary} attest-blob --key "$KEY" --use-signing-config=false --tlog-upload=false --predicate p.json --bundle b.json f.zip`,
+                  `          ${cosignBinary} verify-attestation --key cosign.pub --insecure-ignore-tlog=true "$IMAGE"`,
                   '',
                   '      - name: "Guarded provenance publish"',
                   "        if: inputs.repo-visibility == 'public'",
@@ -265,6 +272,64 @@ jobs:
                   '        shell: bash',
                   '        run: |',
                   `          ${cosign} --yes --key env://COSIGN_PRIVATE_KEY --tlog-upload=false "$IMAGE"`,
+                ]),
+              },
+              'cosign-path-prefixed': {
+                '.github/workflows/cosign-path-prefixed.yml': workflow([
+                  '      - name: "Path-prefixed binary, signed with a key but logged"',
+                  '        shell: bash',
+                  '        run: |',
+                  `          ./${cosign} --yes --key env://COSIGN_PRIVATE_KEY --use-signing-config=false "$IMAGE"`,
+                ]),
+              },
+              'cosign-quoted-path': {
+                '.github/workflows/cosign-quoted-path.yml': workflow([
+                  '      - name: "Quoted path to the binary, keyless signature kept out of the log"',
+                  '        shell: bash',
+                  '        run: |',
+                  `          "$COSIGN_DIR/${cosignBinary}" sign --yes --use-signing-config=false --tlog-upload=false "$IMAGE"`,
+                ]),
+              },
+              'cosign-continued-subcommand': {
+                '.github/workflows/cosign-continued-subcommand.yml': workflow([
+                  '      - name: "Subcommand on a continuation line, default public signing config"',
+                  '        shell: bash',
+                  '        run: |',
+                  `          ${cosignBinary} \\`,
+                  '            sign --yes --key env://COSIGN_PRIVATE_KEY \\',
+                  '            --tlog-upload=false "$IMAGE"',
+                ]),
+              },
+              'cosign-global-options': {
+                '.github/workflows/cosign-global-options.yml': workflow([
+                  '      - name: "Global options before the subcommand, signed with a key but logged"',
+                  '        shell: bash',
+                  '        run: |',
+                  `          ${cosignBinary} --verbose --timeout 5m sign --yes --key env://COSIGN_PRIVATE_KEY --use-signing-config=false "$IMAGE"`,
+                ]),
+              },
+              'cosign-attest': {
+                '.github/workflows/cosign-attest.yml': workflow([
+                  '      - name: "Attestation signed with a key but logged"',
+                  '        shell: bash',
+                  '        run: |',
+                  `          ${cosignBinary} attest --yes --key env://COSIGN_PRIVATE_KEY --use-signing-config=false --predicate sbom.json "$IMAGE"`,
+                ]),
+              },
+              'cosign-sign-blob': {
+                '.github/workflows/cosign-sign-blob.yml': workflow([
+                  '      - name: "Keyless blob signature kept out of the log"',
+                  '        shell: bash',
+                  '        run: |',
+                  `          ${cosignBinary} sign-blob --yes --use-signing-config=false --tlog-upload=false --bundle out.bundle dist.zip`,
+                ]),
+              },
+              'cosign-attest-blob': {
+                '.github/workflows/cosign-attest-blob.yml': workflow([
+                  '      - name: "Blob attestation signed with a key and the default public signing config"',
+                  '        shell: bash',
+                  '        run: |',
+                  `          ${cosignBinary} attest-blob --yes --key "$KEY" --tlog-upload=false --predicate sbom.json --bundle out.bundle dist.zip`,
                 ]),
               },
               'npm-provenance-unguarded': {
@@ -449,6 +514,90 @@ jobs:
         continue-on-error: true
         uses: ./template/.github/actions/check-attestation-steps-guarded
 
+      - name: "Use fixture: path-prefixed cosign binary"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "cosign-path-prefixed"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: path-prefixed cosign binary"
+        id: cosign-path-prefixed
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: quoted path to the cosign binary"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "cosign-quoted-path"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: quoted path to the cosign binary"
+        id: cosign-quoted-path
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: cosign subcommand on a continuation line"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "cosign-continued-subcommand"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: cosign subcommand on a continuation line"
+        id: cosign-continued-subcommand
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: cosign global options before the subcommand"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "cosign-global-options"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: cosign global options before the subcommand"
+        id: cosign-global-options
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: cosign attestation uploaded to the transparency log"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "cosign-attest"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: cosign attestation uploaded to the transparency log"
+        id: cosign-attest
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: keyless cosign blob signature"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "cosign-sign-blob"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: keyless cosign blob signature"
+        id: cosign-sign-blob
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: cosign blob attestation using the default public signing config"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "cosign-attest-blob"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: cosign blob attestation using the default public signing config"
+        id: cosign-attest-blob
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
       - name: "Use fixture: unguarded npm provenance publish"
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -499,6 +648,13 @@ jobs:
           COSIGN_KEYLESS_OUTCOME: "${{steps.cosign-keyless.outcome}}"
           COSIGN_COMMENTED_OPTION_OUTCOME: "${{steps.cosign-commented-option.outcome}}"
           COSIGN_DEFAULT_SIGNING_CONFIG_OUTCOME: "${{steps.cosign-default-signing-config.outcome}}"
+          COSIGN_PATH_PREFIXED_OUTCOME: "${{steps.cosign-path-prefixed.outcome}}"
+          COSIGN_QUOTED_PATH_OUTCOME: "${{steps.cosign-quoted-path.outcome}}"
+          COSIGN_CONTINUED_SUBCOMMAND_OUTCOME: "${{steps.cosign-continued-subcommand.outcome}}"
+          COSIGN_GLOBAL_OPTIONS_OUTCOME: "${{steps.cosign-global-options.outcome}}"
+          COSIGN_ATTEST_OUTCOME: "${{steps.cosign-attest.outcome}}"
+          COSIGN_SIGN_BLOB_OUTCOME: "${{steps.cosign-sign-blob.outcome}}"
+          COSIGN_ATTEST_BLOB_OUTCOME: "${{steps.cosign-attest-blob.outcome}}"
           NPM_PROVENANCE_UNGUARDED_OUTCOME: "${{steps.npm-provenance-unguarded.outcome}}"
           NESTED_ACTION_OUTCOME: "${{steps.nested-action.outcome}}"
           ATTEST_LONE_DASH_OUTCOME: "${{steps.attest-lone-dash.outcome}}"
@@ -517,6 +673,13 @@ jobs:
               { outcome: process.env.COSIGN_KEYLESS_OUTCOME, message: 'Keyless signature was not detected' },
               { outcome: process.env.COSIGN_COMMENTED_OPTION_OUTCOME, message: 'Transparency log option only in a comment was not detected' },
               { outcome: process.env.COSIGN_DEFAULT_SIGNING_CONFIG_OUTCOME, message: 'Signature using the default public signing config was not detected' },
+              { outcome: process.env.COSIGN_PATH_PREFIXED_OUTCOME, message: 'Signature from a path-prefixed cosign binary was not detected' },
+              { outcome: process.env.COSIGN_QUOTED_PATH_OUTCOME, message: 'Signature from a quoted path to the cosign binary was not detected' },
+              { outcome: process.env.COSIGN_CONTINUED_SUBCOMMAND_OUTCOME, message: 'Signature whose subcommand is on a continuation line was not detected' },
+              { outcome: process.env.COSIGN_GLOBAL_OPTIONS_OUTCOME, message: 'Signature with global options before the subcommand was not detected' },
+              { outcome: process.env.COSIGN_ATTEST_OUTCOME, message: 'Attestation uploaded to the transparency log was not detected' },
+              { outcome: process.env.COSIGN_SIGN_BLOB_OUTCOME, message: 'Keyless blob signature was not detected' },
+              { outcome: process.env.COSIGN_ATTEST_BLOB_OUTCOME, message: 'Blob attestation using the default public signing config was not detected' },
               { outcome: process.env.NPM_PROVENANCE_UNGUARDED_OUTCOME, message: 'Unguarded npm provenance publish was not detected' },
               { outcome: process.env.NESTED_ACTION_OUTCOME, message: 'Nested composite action attest without condition was not detected' },
               { outcome: process.env.ATTEST_LONE_DASH_OUTCOME, message: 'Attest step starting with a dash on its own line was not detected' },

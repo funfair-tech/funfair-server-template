@@ -24,7 +24,9 @@ runs:
             /^([\w-]+\.)*is-public\s*==\s*'true'$/,
             /^(inputs\.repo-visibility|steps\.repo-visibility\.outputs\.value)\s*==\s*'public'$/,
           ];
-          const signCommand = /(^|[\s;&|('"`])cosign\s+sign(?![\w-])/;
+          // The binary may carry a path and closing quote, and global options (each with an optional separate value) may
+          // come before the subcommand. Signing and attesting, for images and blobs alike, share the same signing options.
+          const signCommand = /(^|[\s;&|('"`\/])cosign["'`]?(\s+-\S*(\s+[^\s-]\S*)?)*\s+(sign|attest)(-blob)?(?![\w-])/;
           const signingKeyOption = /(^|\s)--key(=|\s)/;
           const noTransparencyLogOption = /(^|\s)--tlog-upload=false(?![\w-])/;
           const noSigningConfigOption = /(^|\s)--use-signing-config=false(?![\w-])/;
@@ -243,7 +245,10 @@ runs:
 
               const command = commandAt(lines, lineIndex);
               const findings = [];
-              if (signCommand.test(withoutTrailingComment(line))) {
+              // Matched against the whole joined command so a subcommand on a continuation line counts, and only from the
+              // command's first line so each command is reported once.
+              const continuesPrevious = lineIndex > 0 && withoutTrailingComment(lines[lineIndex - 1]).trimEnd().endsWith('\\');
+              if (!continuesPrevious && signCommand.test(command)) {
                 if (!signingKeyOption.test(command)) {
                   findings.push({ line: lineIndex + 1, message: keylessMessage });
                 }
