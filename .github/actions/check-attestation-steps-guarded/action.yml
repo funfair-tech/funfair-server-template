@@ -206,9 +206,19 @@ runs:
             return wrapped === null ? expression : wrapped[1].trim();
           };
 
+          // GitHub evaluates an if: as one expression only when the wrapper, if any, spans the whole value; a wrapper
+          // that covers only part of it makes the value a string interpolation, which is truthy whenever it is not
+          // empty. So any wrapper brace left after conditionExpression means the step runs whatever the guard says.
+          const expressionBrace = /\$\{\{|\}\}/;
+
           const isPublicOnly = (lines, start) => {
             const condition = stepCondition(lines, start);
-            return condition !== null && requiresPublic(conditionExpression(condition));
+            if (condition === null) {
+              return false;
+            }
+
+            const expression = conditionExpression(condition);
+            return !expressionBrace.test(expression) && requiresPublic(expression);
           };
 
           // Shell continuation lines are joined so options on a later line count towards the command on the first.
