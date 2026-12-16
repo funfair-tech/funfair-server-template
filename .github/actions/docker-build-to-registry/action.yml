@@ -117,14 +117,10 @@ runs:
         inputs.deploy == 'true' &&
         inputs.repo-visibility == 'private' &&
         inputs.docker-image-signing-key != ''
-      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-      env:
-        DIGEST: "${{steps.build-with-tags.outputs.digest}}"
+      uses: ./.github/actions/check-required-secret
       with:
-        script: |
-          if (!process.env.DIGEST) {
-            core.setFailed('❌ The pushed image has no digest, so it cannot be signed');
-          }
+        secret-name: "Pushed image digest"
+        secret-value: "${{steps.build-with-tags.outputs.digest}}"
 
     - name: "Docker: Install cosign"
       if: |-
