@@ -25,12 +25,16 @@ runs:
           // may follow it. A quoted value that starts on the key line is not read, so it is reported.
           const usesKeyAlone = /^(\s*-\s+|\s*)uses\s*:(\s+&\S+)?\s*([|>][1-9+-]*)?$/;
           // Each pattern must match a whole operand of the condition's top-level && chain, so a guard that is negated or
-          // sits beside an || cannot pass.
-          // Sort order: alphabetical by the output or input name, ascending, case-insensitive
-          const publicConditions = [
-            /^([\w-]+\.)*is-public\s*==\s*'true'$/,
-            /^(inputs\.repo-visibility|steps\.repo-visibility\.outputs\.value)\s*==\s*'public'$/,
+          // sits beside an || cannot pass. Only a step output counts in a workflow: an input, env value or variable is set
+          // by whoever calls, dispatches or configures it, so it says nothing about the repository's visibility.
+          // Sort order: alphabetical by the output name, ascending, case-insensitive
+          const stepPublicConditions = [
+            /^steps\.[\w-]+\.outputs\.is-public\s*==\s*'true'$/,
+            /^steps\.repo-visibility\.outputs\.value\s*==\s*'public'$/,
           ];
+          // A composite action may also use its repo-visibility input, which check-repo-visibility-valid checks and the
+          // build action sets from check-repo-visibility.
+          const actionPublicConditions = [...stepPublicConditions, /^inputs\.repo-visibility\s*==\s*'public'$/];
           // The binary may carry a path and closing quote, and global options (each with an optional separate value) may
           // come before the subcommand. Signing and attesting, for images and blobs alike, share the same signing options.
           const signCommand = /(^|[\s;&|('"`\/])cosign["'`]?(\s+-\S*(\s+[^\s-]\S*)?)*\s+(sign|attest)(-blob)?(?![\w-])/;
@@ -121,6 +125,8 @@ runs:
           const reenablingMessage = ({ option }) =>
             `cosign signature sets ${option} to something other than false, and the last value given wins; keep only ${option}=false.`;
           const unguardedProvenanceMessage = `npm provenance publish is not limited to public repositories; ${guardAdvice} its step's if:.`;
+          const workflowInputGuardMessage =
+            "Step is limited by a workflow input, which its caller sets; use steps.<id>.outputs.is-public == 'true' from check-repo-visibility.";
           const nestedInvocationsMessage =
             'Signing or publish commands share a subshell or substitution, so the check cannot tell their options apart; run each as its own command.';
           const unclosedCommandMessage =
@@ -140,14 +146,15 @@ runs:
               return entry.isFile() && isActionFile(entry.name) ? [entryPath] : [];
             });
 
+          // Each file is marked by the folder it was found in, so a workflow named action.yml is still read as a workflow.
           const listFiles = () => {
             const workflowsDir = path.join('.github', 'workflows');
             const actionsDir = path.join('.github', 'actions');
             const workflows = fs.existsSync(workflowsDir)
-              ? fs.readdirSync(workflowsDir).filter(isYaml).map(name => path.join(workflowsDir, name))
+              ? fs.readdirSync(workflowsDir).filter(isYaml).map(name => ({ file: path.join(workflowsDir, name), isAction: false }))
               : [];
-            const actions = fs.existsSync(actionsDir) ? listActionFiles(actionsDir) : [];
-            return [...workflows, ...actions].sort();
+            const actions = fs.existsSync(actionsDir) ? listActionFiles(actionsDir).map(file => ({ file, isAction: true })) : [];
+            return [...workflows, ...actions].sort((left, right) => (left.file < right.file ? -1 : 1));
           };
 
           const indentOf = line => line.length - line.trimStart().length;
@@ -364,7 +371,7 @@ runs:
           // True only when the expression cannot be true unless a public guard is: it has no top-level ||, and one of its
           // top-level && operands is a guard itself or, once its brackets are removed, an && chain that requires one.
           // A negated operand starts with !, so it never matches a guard pattern.
-          const requiresPublic = expression => {
+          const requiresPublic = (expression, guards) => {
             const bare = withoutOuterBrackets(expression);
             if (topLevelSplit(bare, '||').length > 1) {
               return false;
@@ -372,8 +379,8 @@ runs:
 
             const operands = topLevelSplit(bare, '&&');
             return operands.length === 1
-              ? publicConditions.some(pattern => pattern.test(bare))
-              : operands.some(requiresPublic);
+              ? guards.some(pattern => pattern.test(bare))
+              : operands.some(operand => requiresPublic(operand, guards));
           };
 
           // Reduces an if: value to the bare expression: block scalar indicator, YAML quoting and expression wrapper removed, and every
@@ -395,14 +402,25 @@ runs:
           // empty. So any wrapper brace left after conditionExpression means the step runs whatever the guard says.
           const expressionBrace = /\$\{\{|\}\}/;
 
-          const isPublicOnly = (lines, start) => {
+          const isPublicOnly = (lines, start, guards) => {
             const condition = stepCondition(lines, start);
             if (condition === null) {
               return false;
             }
 
             const expression = conditionExpression(condition);
-            return !expressionBrace.test(expression) && requiresPublic(expression);
+            return !expressionBrace.test(expression) && requiresPublic(expression, guards);
+          };
+
+          // The finding for a step that is not limited to public repositories, or none when it is. A workflow step that
+          // would pass in a composite action is limited only by an input its caller sets, so it gets its own message.
+          const guardFindings = (lines, start, isAction, line, message) => {
+            if (start !== -1 && isPublicOnly(lines, start, isAction ? actionPublicConditions : stepPublicConditions)) {
+              return [];
+            }
+
+            const callerSet = !isAction && start !== -1 && isPublicOnly(lines, start, actionPublicConditions);
+            return [{ line, message: callerSet ? workflowInputGuardMessage : message }];
           };
 
           // Shell continuation lines are joined so options on a later line count towards the command on the first. One
@@ -533,7 +551,7 @@ runs:
           // The step is found from its uses: key: the line itself when the reference follows the key on it, otherwise the
           // shallower line above when that is a uses: key with its value on the following lines. Anything else, such as a
           // flow mapping step, is reported, because its if: cannot be read reliably.
-          const attestFindings = lines =>
+          const attestFindings = (lines, isAction) =>
             lines.flatMap((line, lineIndex) => {
               const onUsesLine = attestUses.test(line);
               if (!onUsesLine && !(isContent(line) && attestReference.test(withoutYamlComment(line)))) {
@@ -550,10 +568,10 @@ runs:
                 return [{ line: lineIndex + 1, message: unlocatedAttestMessage }];
               }
 
-              return isPublicOnly(lines, start) ? [] : [{ line: lineIndex + 1, message: unguardedAttestMessage }];
+              return guardFindings(lines, start, isAction, lineIndex + 1, unguardedAttestMessage);
             });
 
-          const commandFindings = (lines, commands, provenanceScopes) =>
+          const commandFindings = (lines, isAction, commands, provenanceScopes) =>
             commands.flatMap(({ start: lineIndex, parts, open }) => {
               // Each check matches the whole joined command so a subcommand on a continuation line counts, and runs only from
               // the command's first line so each command is reported once. The checks run on each command the line chains
@@ -592,10 +610,7 @@ runs:
                 }
 
                 if (publishCommand.test(command) && (provenanceOption.test(command) || inProvenanceScope())) {
-                  const start = stepStartFor(lines, lineIndex);
-                  if (start === -1 || !isPublicOnly(lines, start)) {
-                    findings.push({ line: lineIndex + 1, message: unguardedProvenanceMessage });
-                  }
+                  findings.push(...guardFindings(lines, stepStartFor(lines, lineIndex), isAction, lineIndex + 1, unguardedProvenanceMessage));
                 }
               }
 
@@ -678,7 +693,7 @@ runs:
           const aliasMessage =
             'YAML alias reuses an attest step, publish command or provenance setting, so the check cannot read it where it is used; write it out in full.';
 
-          const yamlAliasFindings = (lines, commands) => {
+          const yamlAliasFindings = (lines, isAction, commands) => {
             // Each line's text as its shell command reads it, so a quote or substitution carried across a continuation hides
             // a # as the shell does; a line no command spans, such as a comment line, is empty.
             const content = lines.map(() => '');
@@ -730,20 +745,20 @@ runs:
                 return [{ line: lineIndex + 1, message: unlocatedAttestMessage }];
               }
 
-              return isPublicOnly(lines, start) ? [] : [{ line: lineIndex + 1, message: unguardedAttestMessage }];
+              return guardFindings(lines, start, isAction, lineIndex + 1, unguardedAttestMessage);
             });
           };
 
           let total = 0;
-          for (const file of listFiles()) {
+          for (const { file, isAction } of listFiles()) {
             const lines = fs.readFileSync(file, 'utf8').split('\n');
             const commands = shellCommands(lines);
             const findings = [
-              ...attestFindings(lines),
-              ...commandFindings(lines, commands, provenanceEnvScopes(lines)),
+              ...attestFindings(lines, isAction),
+              ...commandFindings(lines, isAction, commands, provenanceEnvScopes(lines)),
               ...foldedRunFindings(lines),
               ...scriptedCommandFindings(lines),
-              ...yamlAliasFindings(lines, commands),
+              ...yamlAliasFindings(lines, isAction, commands),
             ];
             for (const finding of findings) {
               core.error(finding.message, { file, startLine: finding.line });

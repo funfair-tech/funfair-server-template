@@ -132,12 +132,6 @@ jobs:
             const fixtures = {
               clean: {
                 '.github/workflows/clean.yml': workflow([
-                  '      - name: "Guarded by the repo-visibility input"',
-                  "        if: inputs.deploy == 'true' && inputs.repo-visibility == 'public'",
-                  `        uses: ${attest}`,
-                  '        with:',
-                  '          subject-path: dist',
-                  '',
                   '      - name: "Guarded by the repo-visibility step in a block condition"',
                   '        if: |-',
                   "          inputs.deploy == 'true' &&",
@@ -147,25 +141,25 @@ jobs:
                   '      - name: "Guarded beside a bracketed alternative"',
                   '        if: |-',
                   "          (inputs.feed == 'NUGET' || inputs.feed == 'SLEET') &&",
-                  "          inputs.repo-visibility == 'public'",
+                  "          steps.visibility.outputs.is-public == 'true'",
                   `        uses: ${attest}`,
                   '',
                   '      - name: "Guarded inside a bracketed and chain"',
-                  "        if: inputs.deploy == 'true' && (inputs.publish == 'true' && inputs.repo-visibility == 'public')",
+                  "        if: inputs.deploy == 'true' && (inputs.publish == 'true' && steps.visibility.outputs.is-public == 'true')",
                   `        uses: ${attest}`,
                   '',
                   '      - name: "Guarded inside an expression wrapper"',
-                  `        if: ${expressionOpen} inputs.repo-visibility == 'public' }}`,
+                  `        if: ${expressionOpen} steps.visibility.outputs.is-public == 'true' }}`,
                   `        uses: ${attest}`,
                   '',
                   '      - name: "Guarded after a quoted hash in a block condition"',
                   '        if: |-',
                   "          contains(github.ref, ' #skip') &&",
-                  "          inputs.repo-visibility == 'public'",
+                  "          steps.visibility.outputs.is-public == 'true'",
                   `        uses: ${attest}`,
                   '',
                   '      - name: "Guarded after a quoted hash in a double-quoted condition"',
-                  `        if: "contains(github.ref, ' #skip') && inputs.repo-visibility == 'public'"`,
+                  `        if: "contains(github.ref, ' #skip') && steps.visibility.outputs.is-public == 'true'"`,
                   `        uses: ${attest}`,
                   '',
                   `      - uses: ${attestProvenance}`,
@@ -176,7 +170,7 @@ jobs:
                   `      # uses: ${attest}`,
                   '',
                   '      - name: "Guarded with the action reference on the line after uses"',
-                  "        if: inputs.repo-visibility == 'public'",
+                  "        if: steps.visibility.outputs.is-public == 'true'",
                   '        uses: >-',
                   `          ${attest}`,
                   '',
@@ -206,7 +200,7 @@ jobs:
                   `          ${cosign} --yes --key cosign.key --annotations "$(echo "a #b")" --use-signing-config=false --tlog-upload=false "$IMAGE"`,
                   '',
                   '      - name: "Guarded provenance publish"',
-                  "        if: inputs.repo-visibility == 'public'",
+                  "        if: steps.visibility.outputs.is-public == 'true'",
                   '        shell: bash',
                   '        run: |',
                   `          ${npmPublish} \\`,
@@ -239,19 +233,19 @@ jobs:
                   '  NPM_CONFIG_PROVENANCE: ""',
                   ...workflow([
                     '      - name: "Guarded pnpm provenance publish"',
-                    "        if: inputs.repo-visibility == 'public'",
+                    "        if: steps.visibility.outputs.is-public == 'true'",
                     '        shell: bash',
                     `        run: ${pnpmPublish} --provenance`,
                     '',
                     '      - name: "Guarded recursive pnpm provenance publish"',
-                    "        if: inputs.repo-visibility == 'public'",
+                    "        if: steps.visibility.outputs.is-public == 'true'",
                     '        shell: bash',
                     `        run: ${pnpmBinary} -r publish --provenance`,
                     '',
                     '      - env:',
                     '          NPM_CONFIG_PROVENANCE: "true"',
                     '        name: "Guarded publish with provenance switched on in the step env"',
-                    "        if: inputs.repo-visibility == 'public'",
+                    "        if: steps.visibility.outputs.is-public == 'true'",
                     '        shell: bash',
                     `        run: ${npmPublish} --access public`,
                     '',
@@ -266,7 +260,7 @@ jobs:
                 '.github/workflows/clean-alias.yml': workflow([
                   '      - &guarded-anchored-step',
                   '        name: "Guarded attest that anchors its action reference"',
-                  "        if: inputs.repo-visibility == 'public'",
+                  "        if: steps.visibility.outputs.is-public == 'true'",
                   `        uses: &guarded-attest-action ${attest}`,
                   '        with:',
                   '          subject-path: &fixture-subject dist',
@@ -283,6 +277,12 @@ jobs:
                   '        working-directory: *fixture-subject',
                 ]),
                 '.github/actions/group/nested/action.yml': action([
+                  '    - name: "Guarded by the repo-visibility input"',
+                  "      if: inputs.deploy == 'true' && inputs.repo-visibility == 'public'",
+                  `      uses: ${attest}`,
+                  '      with:',
+                  '        subject-path: dist',
+                  '',
                   '    - name: "Nested attest with mixed case owner"',
                   "      if: inputs.repo-visibility == 'public'",
                   `      uses: "${attestMixedCase}"`,
@@ -318,7 +318,7 @@ jobs:
                   '        with:',
                   '          subject-path: dist',
                   '      - name: "Next step has the guard"',
-                  "        if: inputs.repo-visibility == 'public'",
+                  "        if: steps.visibility.outputs.is-public == 'true'",
                   '        shell: bash',
                   '        run: echo guarded',
                 ]),
@@ -326,28 +326,51 @@ jobs:
               'commented-guard': {
                 '.github/workflows/commented-guard.yml': workflow([
                   '      - name: "Guard only in a trailing comment"',
-                  "        if: inputs.deploy == 'true' # && inputs.repo-visibility == 'public'",
+                  "        if: inputs.deploy == 'true' # && steps.visibility.outputs.is-public == 'true'",
                   `        uses: ${attest}`,
                 ]),
               },
               'guard-or': {
                 '.github/workflows/guard-or.yml': workflow([
                   '      - name: "Guard as one side of a top-level or"',
-                  "        if: inputs.deploy == 'true' || inputs.repo-visibility == 'public'",
+                  "        if: inputs.deploy == 'true' || steps.visibility.outputs.is-public == 'true'",
                   `        uses: ${attest}`,
                 ]),
               },
               'guard-negated': {
                 '.github/workflows/guard-negated.yml': workflow([
                   '      - name: "Negated guard"',
-                  "        if: inputs.deploy == 'true' && !(inputs.repo-visibility == 'public')",
+                  "        if: inputs.deploy == 'true' && !(steps.visibility.outputs.is-public == 'true')",
                   `        uses: ${attest}`,
                 ]),
               },
               'guard-mixed-expression': {
                 '.github/workflows/guard-mixed-expression.yml': workflow([
                   '      - name: "Guard beside an expression wrapper that covers only part of the condition"',
-                  `        if: ${expressionOpen} inputs.deploy == 'true' }} && inputs.repo-visibility == 'public'`,
+                  `        if: ${expressionOpen} inputs.deploy == 'true' }} && steps.visibility.outputs.is-public == 'true'`,
+                  `        uses: ${attest}`,
+                ]),
+              },
+              // An is-public that is not a step output is set by the caller or the job, even in a composite action.
+              'attest-guard-input-is-public': {
+                '.github/actions/guard-input-is-public/action.yml': action([
+                  '    - name: "Attest limited by an is-public input"',
+                  "      if: inputs.is-public == 'true'",
+                  `      uses: ${attest}`,
+                ]),
+              },
+              'attest-guard-env-is-public': {
+                '.github/actions/guard-env-is-public/action.yml': action([
+                  '    - name: "Attest limited by an is-public env value"',
+                  "      if: env.is-public == 'true'",
+                  `      uses: ${attest}`,
+                ]),
+              },
+              // A composite action may use its repo-visibility input, but a workflow's inputs are set by its caller.
+              'attest-guard-workflow-input-visibility': {
+                '.github/workflows/attest-guard-workflow-input-visibility.yml': workflow([
+                  '      - name: "Attest limited by a workflow repo-visibility input"',
+                  "        if: inputs.repo-visibility == 'public'",
                   `        uses: ${attest}`,
                 ]),
               },
@@ -739,7 +762,7 @@ jobs:
                 '.github/workflows/attest-lone-dash.yml': workflow([
                   '      -',
                   '        name: "Attest whose step starts with a dash on its own line"',
-                  "        if: inputs.repo-visibility == 'public'",
+                  "        if: steps.visibility.outputs.is-public == 'true'",
                   `        uses: ${attest}`,
                 ]),
               },
@@ -758,7 +781,7 @@ jobs:
               // Guarded, but a flow mapping's if: cannot be read reliably, so the step is still reported.
               'attest-flow-style': {
                 '.github/workflows/attest-flow-style.yml': workflow([
-                  `      - { name: "Attest in a flow mapping", if: "inputs.repo-visibility == 'public'", uses: ${attest} }`,
+                  `      - { name: "Attest in a flow mapping", if: "steps.visibility.outputs.is-public == 'true'", uses: ${attest} }`,
                 ]),
               },
               'attest-uses-next-line': {
@@ -771,7 +794,7 @@ jobs:
               'attest-alias-uses': {
                 '.github/workflows/attest-alias-uses.yml': workflow([
                   '      - name: "Guarded attest that anchors its action reference"',
-                  "        if: inputs.repo-visibility == 'public'",
+                  "        if: steps.visibility.outputs.is-public == 'true'",
                   `        uses: &attest-action ${attest}`,
                   '',
                   '      - name: "Attest without a condition reusing the anchored action reference"',
@@ -784,7 +807,7 @@ jobs:
                   ...workflow([
                     '      - &guarded-attest-step',
                     '        name: "Guarded attest step anchored for reuse"',
-                    "        if: inputs.repo-visibility == 'public'",
+                    "        if: steps.visibility.outputs.is-public == 'true'",
                     `        uses: ${attest}`,
                   ]),
                   '  other:',
@@ -798,12 +821,12 @@ jobs:
                 '.github/workflows/attest-alias-nested.yml': [
                   ...workflow([
                     '      - name: "Guarded attest that anchors its action reference"',
-                    "        if: inputs.repo-visibility == 'public'",
+                    "        if: steps.visibility.outputs.is-public == 'true'",
                     `        uses: &nested-attest-action ${attest}`,
                     '',
                     '      - &guarded-alias-step',
                     '        name: "Guarded attest step reusing the anchored action reference"',
-                    "        if: inputs.repo-visibility == 'public'",
+                    "        if: steps.visibility.outputs.is-public == 'true'",
                     '        uses: *nested-attest-action',
                   ]),
                   '  other:',
@@ -816,19 +839,19 @@ jobs:
               'attest-alias-unlocated': {
                 '.github/workflows/attest-alias-unlocated.yml': workflow([
                   '      - name: "Guarded attest that anchors its action reference"',
-                  "        if: inputs.repo-visibility == 'public'",
+                  "        if: steps.visibility.outputs.is-public == 'true'",
                   `        uses: &lone-dash-attest-action ${attest}`,
                   '',
                   '      -',
                   '        name: "Guarded attest on a lone dash reusing the anchored action reference"',
-                  "        if: inputs.repo-visibility == 'public'",
+                  "        if: steps.visibility.outputs.is-public == 'true'",
                   '        uses: *lone-dash-attest-action',
                 ]),
               },
               'npm-publish-alias': {
                 '.github/workflows/npm-publish-alias.yml': workflow([
                   '      - name: "Guarded provenance publish anchored for reuse"',
-                  "        if: inputs.repo-visibility == 'public'",
+                  "        if: steps.visibility.outputs.is-public == 'true'",
                   '        shell: bash',
                   '        run: &provenance-publish |',
                   `          ${npmBinary} \\`,
@@ -842,7 +865,7 @@ jobs:
               'npm-provenance-env-alias': {
                 '.github/workflows/npm-provenance-env-alias.yml': workflow([
                   '      - name: "Guarded publish with provenance switched on in an anchored env"',
-                  "        if: inputs.repo-visibility == 'public'",
+                  "        if: steps.visibility.outputs.is-public == 'true'",
                   '        env: &provenance-env',
                   '          NPM_CONFIG_PROVENANCE: "true"',
                   '        shell: bash',
@@ -975,6 +998,42 @@ jobs:
 
       - name: "Offending fixture: guard beside a partial expression wrapper"
         id: guard-mixed-expression
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: guard is an is-public input"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "attest-guard-input-is-public"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: guard is an is-public input"
+        id: attest-guard-input-is-public
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: guard is an is-public env value"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "attest-guard-env-is-public"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: guard is an is-public env value"
+        id: attest-guard-env-is-public
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: guard is a workflow repo-visibility input"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "attest-guard-workflow-input-visibility"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: guard is a workflow repo-visibility input"
+        id: attest-guard-workflow-input-visibility
         continue-on-error: true
         uses: ./template/.github/actions/check-attestation-steps-guarded
 
@@ -1649,6 +1708,9 @@ jobs:
           GUARD_OR_OUTCOME: "${{steps.guard-or.outcome}}"
           GUARD_NEGATED_OUTCOME: "${{steps.guard-negated.outcome}}"
           GUARD_MIXED_EXPRESSION_OUTCOME: "${{steps.guard-mixed-expression.outcome}}"
+          ATTEST_GUARD_INPUT_IS_PUBLIC_OUTCOME: "${{steps.attest-guard-input-is-public.outcome}}"
+          ATTEST_GUARD_ENV_IS_PUBLIC_OUTCOME: "${{steps.attest-guard-env-is-public.outcome}}"
+          ATTEST_GUARD_WORKFLOW_INPUT_VISIBILITY_OUTCOME: "${{steps.attest-guard-workflow-input-visibility.outcome}}"
           COSIGN_LOGGED_OUTCOME: "${{steps.cosign-logged.outcome}}"
           COSIGN_KEYLESS_OUTCOME: "${{steps.cosign-keyless.outcome}}"
           COSIGN_KEY_EMPTY_OUTCOME: "${{steps.cosign-key-empty.outcome}}"
@@ -1716,6 +1778,12 @@ jobs:
               { outcome: process.env.GUARD_OR_OUTCOME, message: 'Attest whose guard is one side of a top-level or was not detected' },
               { outcome: process.env.GUARD_NEGATED_OUTCOME, message: 'Attest whose guard is negated was not detected' },
               { outcome: process.env.GUARD_MIXED_EXPRESSION_OUTCOME, message: 'Attest whose guard sits beside a partial expression wrapper was not detected' },
+              { outcome: process.env.ATTEST_GUARD_INPUT_IS_PUBLIC_OUTCOME, message: 'Attest whose guard is an is-public input was not detected' },
+              { outcome: process.env.ATTEST_GUARD_ENV_IS_PUBLIC_OUTCOME, message: 'Attest whose guard is an is-public env value was not detected' },
+              {
+                outcome: process.env.ATTEST_GUARD_WORKFLOW_INPUT_VISIBILITY_OUTCOME,
+                message: 'Attest whose guard is a workflow repo-visibility input was not detected',
+              },
               { outcome: process.env.COSIGN_LOGGED_OUTCOME, message: 'Signature uploaded to the transparency log was not detected' },
               { outcome: process.env.COSIGN_KEYLESS_OUTCOME, message: 'Keyless signature was not detected' },
               { outcome: process.env.COSIGN_KEY_EMPTY_OUTCOME, message: 'Signature with an empty key was not detected' },
