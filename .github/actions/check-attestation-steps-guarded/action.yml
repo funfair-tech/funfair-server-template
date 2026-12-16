@@ -105,7 +105,8 @@ runs:
           // set inline before the command, exported in the script or written to GITHUB_ENV.
           const envKey = /^(\s*-\s+|\s*)env\s*:(.*)$/;
           const provenanceEntry = /(^|[{,\s])["']?npm_config_provenance["']?\s*:([^,}]*)/i;
-          const stepKeyLine = /^\s*-\s+["']?[\w-]+["']?\s*:/;
+          // A step starts at a sequence item holding a key, or at one holding only an anchor with the step's keys below it.
+          const stepKeyLine = /^\s*-\s+(["']?[\w-]+["']?\s*:|&\S+\s*(#.*)?$)/;
           const ifKey = /^(\s*-\s+|\s*)if\s*:/;
           const guardAdvice = "add a repo-visibility == 'public' or is-public == 'true' condition to";
           const unguardedAttestMessage = `Attest step is not limited to public repositories; ${guardAdvice} its if:.`;
@@ -601,6 +602,66 @@ runs:
                 .map(({ message }) => ({ line: lineIndex + 1, message }));
             });
 
+          // A YAML alias (*name) repeats the node its anchor (&name) marks without repeating its text, so the checks above
+          // never see what it brings into another step. The node is the anchor's line plus every deeper line after it. An
+          // anchor is followed when its node holds an attest reference, a publish command, a provenance env entry or an alias
+          // of another followed anchor, since those depend on the step they end up in; cosign checks read only the command
+          // text, which they already check where it is anchored. Only an alias that is a step's whole uses: value has that
+          // step's guard checked; any other alias of a followed anchor, such as a whole step or a merge key, is reported.
+          const anchorToken = /(?:^|[\s,[{])&([^\s,[\]{}&*]+)/g;
+          const aliasToken = /(?:^|[\s,[{])\*([^\s,[\]{}&*]+)/g;
+          const usesAlias = /^(\s*-\s+|\s*)uses\s*:\s*\*[^\s,[\]{}&*]+$/;
+          const aliasMessage =
+            'YAML alias reuses an attest step, publish command or provenance setting, so the check cannot read it where it is used; write it out in full.';
+
+          const yamlAliasFindings = lines => {
+            const content = lines.map(line => (isContent(line) ? withoutShellComment(line) : ''));
+            const names = (text, token) => [...text.matchAll(token)].map(match => match[1]);
+            const anchors = content.flatMap((line, index) => {
+              const lineAnchors = names(line, anchorToken);
+              if (lineAnchors.length === 0) {
+                return [];
+              }
+
+              let end = index + 1;
+              while (end < lines.length && (content[end] === '' || indentOf(lines[end]) > indentOf(lines[index]))) {
+                end++;
+              }
+
+              // Continuation lines are joined so a command split across them is still found.
+              const node = content.slice(index, end).join('\n').replace(/\\\n/g, ' ');
+              return lineAnchors.map(name => ({ name, node }));
+            });
+
+            const followed = new Set();
+            const reaches = node =>
+              attestReference.test(node) ||
+              publishCommand.test(node) ||
+              provenanceEntry.test(node) ||
+              names(node, aliasToken).some(name => followed.has(name));
+            for (let added = anchors; added.length > 0; ) {
+              added = anchors.filter(anchor => !followed.has(anchor.name) && reaches(anchor.node));
+              added.forEach(anchor => followed.add(anchor.name));
+            }
+
+            return content.flatMap((line, lineIndex) => {
+              if (!names(line, aliasToken).some(name => followed.has(name))) {
+                return [];
+              }
+
+              if (!usesAlias.test(line)) {
+                return [{ line: lineIndex + 1, message: aliasMessage }];
+              }
+
+              const start = stepStartFor(lines, lineIndex);
+              if (start === -1) {
+                return [{ line: lineIndex + 1, message: unlocatedAttestMessage }];
+              }
+
+              return isPublicOnly(lines, start) ? [] : [{ line: lineIndex + 1, message: unguardedAttestMessage }];
+            });
+          };
+
           let total = 0;
           for (const file of listFiles()) {
             const lines = fs.readFileSync(file, 'utf8').split('\n');
@@ -609,6 +670,7 @@ runs:
               ...commandFindings(lines, provenanceEnvScopes(lines)),
               ...foldedRunFindings(lines),
               ...scriptedCommandFindings(lines),
+              ...yamlAliasFindings(lines),
             ];
             for (const finding of findings) {
               core.error(finding.message, { file, startLine: finding.line });

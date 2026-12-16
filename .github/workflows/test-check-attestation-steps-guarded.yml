@@ -260,6 +260,27 @@ jobs:
                     '        shell: bash',
                   ]),
                 ],
+                // A step anchored on its own dash line is still located, an alias of the attest reference in a guarded step
+                // passes, and an alias of a value that holds no attestation or publish passes in an unguarded step.
+                '.github/workflows/clean-alias.yml': workflow([
+                  '      - &guarded-anchored-step',
+                  '        name: "Guarded attest that anchors its action reference"',
+                  "        if: inputs.repo-visibility == 'public'",
+                  `        uses: &guarded-attest-action ${attest}`,
+                  '        with:',
+                  '          subject-path: &fixture-subject dist',
+                  '',
+                  '      - name: "Guarded attest reusing the anchored action reference"',
+                  "        if: steps.visibility.outputs.is-public == 'true'",
+                  '        uses: *guarded-attest-action',
+                  '        with:',
+                  '          subject-path: *fixture-subject',
+                  '',
+                  '      - name: "Unguarded step reusing a value with no attestation or publish"',
+                  '        shell: bash',
+                  '        run: ls',
+                  '        working-directory: *fixture-subject',
+                ]),
                 '.github/actions/group/nested/action.yml': action([
                   '    - name: "Nested attest with mixed case owner"',
                   "      if: inputs.repo-visibility == 'public'",
@@ -718,6 +739,92 @@ jobs:
                   '      - name: "Attest without a condition with the action reference on the line after uses"',
                   '        uses:',
                   `          ${attest}`,
+                ]),
+              },
+              'attest-alias-uses': {
+                '.github/workflows/attest-alias-uses.yml': workflow([
+                  '      - name: "Guarded attest that anchors its action reference"',
+                  "        if: inputs.repo-visibility == 'public'",
+                  `        uses: &attest-action ${attest}`,
+                  '',
+                  '      - name: "Attest without a condition reusing the anchored action reference"',
+                  '        uses: *attest-action',
+                ]),
+              },
+              // The reused step is guarded, but an alias of a whole step cannot be read where it is used, so it is reported.
+              'attest-alias-step': {
+                '.github/workflows/attest-alias-step.yml': [
+                  ...workflow([
+                    '      - &guarded-attest-step',
+                    '        name: "Guarded attest step anchored for reuse"',
+                    "        if: inputs.repo-visibility == 'public'",
+                    `        uses: ${attest}`,
+                  ]),
+                  '  other:',
+                  '    runs-on: ubuntu-latest',
+                  '    steps:',
+                  '      - *guarded-attest-step',
+                ],
+              },
+              // The reused step holds only an alias of the attest reference, so it is followed through that alias.
+              'attest-alias-nested': {
+                '.github/workflows/attest-alias-nested.yml': [
+                  ...workflow([
+                    '      - name: "Guarded attest that anchors its action reference"',
+                    "        if: inputs.repo-visibility == 'public'",
+                    `        uses: &nested-attest-action ${attest}`,
+                    '',
+                    '      - &guarded-alias-step',
+                    '        name: "Guarded attest step reusing the anchored action reference"',
+                    "        if: inputs.repo-visibility == 'public'",
+                    '        uses: *nested-attest-action',
+                  ]),
+                  '  other:',
+                  '    runs-on: ubuntu-latest',
+                  '    steps:',
+                  '      - *guarded-alias-step',
+                ],
+              },
+              // Guarded, but the step starts with a dash on its own line, so its guard cannot be checked.
+              'attest-alias-unlocated': {
+                '.github/workflows/attest-alias-unlocated.yml': workflow([
+                  '      - name: "Guarded attest that anchors its action reference"',
+                  "        if: inputs.repo-visibility == 'public'",
+                  `        uses: &lone-dash-attest-action ${attest}`,
+                  '',
+                  '      -',
+                  '        name: "Guarded attest on a lone dash reusing the anchored action reference"',
+                  "        if: inputs.repo-visibility == 'public'",
+                  '        uses: *lone-dash-attest-action',
+                ]),
+              },
+              'npm-publish-alias': {
+                '.github/workflows/npm-publish-alias.yml': workflow([
+                  '      - name: "Guarded provenance publish anchored for reuse"',
+                  "        if: inputs.repo-visibility == 'public'",
+                  '        shell: bash',
+                  '        run: &provenance-publish |',
+                  `          ${npmBinary} \\`,
+                  '            publish --provenance',
+                  '',
+                  '      - name: "Provenance publish without a condition reusing the anchored command"',
+                  '        shell: bash',
+                  '        run: *provenance-publish',
+                ]),
+              },
+              'npm-provenance-env-alias': {
+                '.github/workflows/npm-provenance-env-alias.yml': workflow([
+                  '      - name: "Guarded publish with provenance switched on in an anchored env"',
+                  "        if: inputs.repo-visibility == 'public'",
+                  '        env: &provenance-env',
+                  '          NPM_CONFIG_PROVENANCE: "true"',
+                  '        shell: bash',
+                  `        run: ${npmPublish} --access public`,
+                  '',
+                  '      - name: "Publish without a condition reusing the anchored provenance env"',
+                  '        env: *provenance-env',
+                  '        shell: bash',
+                  `        run: ${npmPublish} --access public`,
                 ]),
               },
             };
@@ -1396,6 +1503,78 @@ jobs:
         continue-on-error: true
         uses: ./template/.github/actions/check-attestation-steps-guarded
 
+      - name: "Use fixture: attest without condition reusing an aliased action reference"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "attest-alias-uses"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: attest without condition reusing an aliased action reference"
+        id: attest-alias-uses
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: attest step reused through an alias"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "attest-alias-step"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: attest step reused through an alias"
+        id: attest-alias-step
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: attest step reused through an alias of an aliased action reference"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "attest-alias-nested"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: attest step reused through an alias of an aliased action reference"
+        id: attest-alias-nested
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: aliased action reference in a step that cannot be located"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "attest-alias-unlocated"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: aliased action reference in a step that cannot be located"
+        id: attest-alias-unlocated
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: provenance publish reused through an alias"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "npm-publish-alias"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: provenance publish reused through an alias"
+        id: npm-publish-alias
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: provenance env reused through an alias"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "npm-provenance-env-alias"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: provenance env reused through an alias"
+        id: npm-provenance-env-alias
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
       - name: "Assert offending steps were detected"
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -1453,6 +1632,12 @@ jobs:
           ATTEST_YAML_ACTION_OUTCOME: "${{steps.attest-yaml-action.outcome}}"
           ATTEST_FLOW_STYLE_OUTCOME: "${{steps.attest-flow-style.outcome}}"
           ATTEST_USES_NEXT_LINE_OUTCOME: "${{steps.attest-uses-next-line.outcome}}"
+          ATTEST_ALIAS_USES_OUTCOME: "${{steps.attest-alias-uses.outcome}}"
+          ATTEST_ALIAS_STEP_OUTCOME: "${{steps.attest-alias-step.outcome}}"
+          ATTEST_ALIAS_NESTED_OUTCOME: "${{steps.attest-alias-nested.outcome}}"
+          ATTEST_ALIAS_UNLOCATED_OUTCOME: "${{steps.attest-alias-unlocated.outcome}}"
+          NPM_PUBLISH_ALIAS_OUTCOME: "${{steps.npm-publish-alias.outcome}}"
+          NPM_PROVENANCE_ENV_ALIAS_OUTCOME: "${{steps.npm-provenance-env-alias.outcome}}"
         with:
           script: |
             // Sort order: the order the offending fixture steps run in
@@ -1520,6 +1705,15 @@ jobs:
                 outcome: process.env.ATTEST_USES_NEXT_LINE_OUTCOME,
                 message: 'Attest without condition with the action reference on the line after uses was not detected',
               },
+              { outcome: process.env.ATTEST_ALIAS_USES_OUTCOME, message: 'Attest without condition reusing an aliased action reference was not detected' },
+              { outcome: process.env.ATTEST_ALIAS_STEP_OUTCOME, message: 'Attest step reused through an alias was not detected' },
+              {
+                outcome: process.env.ATTEST_ALIAS_NESTED_OUTCOME,
+                message: 'Attest step reused through an alias of an aliased action reference was not detected',
+              },
+              { outcome: process.env.ATTEST_ALIAS_UNLOCATED_OUTCOME, message: 'Aliased action reference in a step that cannot be located was not detected' },
+              { outcome: process.env.NPM_PUBLISH_ALIAS_OUTCOME, message: 'Provenance publish reused through an alias was not detected' },
+              { outcome: process.env.NPM_PROVENANCE_ENV_ALIAS_OUTCOME, message: 'Provenance env reused through an alias was not detected' },
             ];
 
             const missed = checks.filter(check => check.outcome !== 'failure');
