@@ -74,6 +74,18 @@ runs:
         secret-name: "docker-image-signing-public-key"
         secret-value: "${{inputs.docker-image-signing-public-key}}"
 
+    # cosign needs the password to decrypt the private key, so a missing one fails the build here rather than at the
+    # sign step, after the image has already been pushed by digest.
+    - name: "Check Required Secrets: docker-image-signing-key-password"
+      if: |-
+        inputs.deploy == 'true' &&
+        inputs.repo-visibility == 'private' &&
+        inputs.docker-image-signing-key != ''
+      uses: ./.github/actions/check-required-secret
+      with:
+        secret-name: "docker-image-signing-key-password"
+        secret-value: "${{inputs.docker-image-signing-key-password}}"
+
     - name: "Build and export docker container"
       id: build-test
       uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
