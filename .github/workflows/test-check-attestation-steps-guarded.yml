@@ -91,7 +91,7 @@ jobs:
         with:
           clean: true
           fetch-depth: 1
-          path: template
+          path: "template"
           persist-credentials: false
 
       - name: "Write fixtures"
