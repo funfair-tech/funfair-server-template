@@ -150,6 +150,16 @@ jobs:
                   `        if: ${expressionOpen} inputs.repo-visibility == 'public' }}`,
                   `        uses: ${attest}`,
                   '',
+                  '      - name: "Guarded after a quoted hash in a block condition"',
+                  '        if: |-',
+                  "          contains(github.ref, ' #skip') &&",
+                  "          inputs.repo-visibility == 'public'",
+                  `        uses: ${attest}`,
+                  '',
+                  '      - name: "Guarded after a quoted hash in a double-quoted condition"',
+                  `        if: "contains(github.ref, ' #skip') && inputs.repo-visibility == 'public'"`,
+                  `        uses: ${attest}`,
+                  '',
                   `      - uses: ${attestProvenance}`,
                   '        with:',
                   '          subject-path: dist',
@@ -389,6 +399,24 @@ jobs:
                   '        run: |',
                   `          ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false \\`,
                   '            --use-signing-config "$IMAGE"',
+                ]),
+              },
+              'cosign-quoted-hash': {
+                '.github/workflows/cosign-quoted-hash.yml': workflow([
+                  '      - name: "Signature whose log upload is switched back on after a quoted hash"',
+                  '        shell: bash',
+                  '        run: |',
+                  `          ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false \\`,
+                  '            --annotations "note= #1" --tlog-upload=true "$IMAGE"',
+                ]),
+              },
+              'cosign-quoted-hash-continued': {
+                '.github/workflows/cosign-quoted-hash-continued.yml': workflow([
+                  '      - name: "Signature whose log upload is switched back on after a quoted hash on a continuation line"',
+                  '        shell: bash',
+                  '        run: |',
+                  `          ${cosign} --yes --key "$KEY" --use-signing-config=false --tlog-upload=false --annotations "note= \\`,
+                  '            #1" --tlog-upload=true "$IMAGE"',
                 ]),
               },
               'npm-provenance-unguarded': {
@@ -761,6 +789,30 @@ jobs:
         continue-on-error: true
         uses: ./template/.github/actions/check-attestation-steps-guarded
 
+      - name: "Use fixture: cosign log upload switched back on after a quoted hash"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "cosign-quoted-hash"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: cosign log upload switched back on after a quoted hash"
+        id: cosign-quoted-hash
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
+      - name: "Use fixture: cosign log upload switched back on after a quoted hash on a continuation line"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "cosign-quoted-hash-continued"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: cosign log upload switched back on after a quoted hash on a continuation line"
+        id: cosign-quoted-hash-continued
+        continue-on-error: true
+        uses: ./template/.github/actions/check-attestation-steps-guarded
+
       - name: "Use fixture: unguarded npm provenance publish"
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -872,6 +924,8 @@ jobs:
           COSIGN_TIMESTAMP_SERVER_OUTCOME: "${{steps.cosign-timestamp-server.outcome}}"
           COSIGN_TLOG_UPLOAD_REENABLED_OUTCOME: "${{steps.cosign-tlog-upload-reenabled.outcome}}"
           COSIGN_SIGNING_CONFIG_REENABLED_OUTCOME: "${{steps.cosign-signing-config-reenabled.outcome}}"
+          COSIGN_QUOTED_HASH_OUTCOME: "${{steps.cosign-quoted-hash.outcome}}"
+          COSIGN_QUOTED_HASH_CONTINUED_OUTCOME: "${{steps.cosign-quoted-hash-continued.outcome}}"
           NPM_PROVENANCE_UNGUARDED_OUTCOME: "${{steps.npm-provenance-unguarded.outcome}}"
           NPM_CONTINUED_SUBCOMMAND_OUTCOME: "${{steps.npm-continued-subcommand.outcome}}"
           NPM_CONTINUED_OPTION_OUTCOME: "${{steps.npm-continued-option.outcome}}"
@@ -907,6 +961,11 @@ jobs:
               { outcome: process.env.COSIGN_TIMESTAMP_SERVER_OUTCOME, message: 'Signature sent to a timestamp authority was not detected' },
               { outcome: process.env.COSIGN_TLOG_UPLOAD_REENABLED_OUTCOME, message: 'Log upload switched back on was not detected' },
               { outcome: process.env.COSIGN_SIGNING_CONFIG_REENABLED_OUTCOME, message: 'Public signing config switched back on was not detected' },
+              { outcome: process.env.COSIGN_QUOTED_HASH_OUTCOME, message: 'Log upload switched back on after a quoted hash was not detected' },
+              {
+                outcome: process.env.COSIGN_QUOTED_HASH_CONTINUED_OUTCOME,
+                message: 'Log upload switched back on after a quoted hash on a continuation line was not detected',
+              },
               { outcome: process.env.NPM_PROVENANCE_UNGUARDED_OUTCOME, message: 'Unguarded npm provenance publish was not detected' },
               { outcome: process.env.NPM_CONTINUED_SUBCOMMAND_OUTCOME, message: 'Provenance publish with its subcommand continued was not detected' },
               { outcome: process.env.NPM_CONTINUED_OPTION_OUTCOME, message: 'Provenance publish with its option continued was not detected' },

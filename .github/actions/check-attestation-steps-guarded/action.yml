@@ -110,7 +110,47 @@ runs:
           const indentOf = line => line.length - line.trimStart().length;
           const isComment = line => line.trimStart().startsWith('#') || line.startsWith('---');
           const isContent = line => line.trim() !== '' && !isComment(line);
-          const withoutTrailingComment = line => line.replace(/(^|\s)#.*$/, '');
+          // Returns a function that drops a line's comment: a # that starts a word (at the line start or after unescaped
+          // whitespace) outside the quotes given, up to the end of the line. A quote still open at a line end carries on to
+          // the next line given to the same function. A backslash escapes the next character only where double quotes
+          // count, as in shell and YAML, and never in single quotes.
+          const commentStripper = quotes => {
+            const escapes = quotes.includes('"');
+            let quote = null;
+            return line => {
+              let atWordStart = true;
+              for (let index = 0; index < line.length; index++) {
+                const character = line[index];
+                if (escapes && quote !== "'" && character === '\\') {
+                  index++;
+                  atWordStart = false;
+                } else if (quote !== null) {
+                  quote = character === quote ? null : quote;
+                } else if (character === '#' && atWordStart) {
+                  return line.slice(0, index);
+                } else if (quotes.includes(character)) {
+                  quote = character;
+                  atWordStart = false;
+                } else {
+                  atWordStart = /\s/.test(character);
+                }
+              }
+
+              return line;
+            };
+          };
+          const shellQuotes = `'"`;
+          // The quotes that hide a # in an if: value. YAML ends a plain scalar at a comment even inside the expression's
+          // quotes, but not a quoted one. A block scalar holds no comments after its header, and an expression has no #
+          // outside its single-quoted strings, so only a # outside those (such as a comment line after it) is dropped.
+          const conditionQuotes = value => {
+            const first = value.trimStart().charAt(0);
+            if (first === '"' || first === "'") {
+              return first;
+            }
+
+            return first === '|' || first === '>' ? "'" : '';
+          };
 
           // Climbs through ever shallower lines until one is a sequence item holding a key, which is the step around the line.
           const stepStartFor = (lines, lineIndex) => {
@@ -158,7 +198,7 @@ runs:
                   valueLines.push(lines[next]);
                 }
 
-                return valueLines.map(withoutTrailingComment).join('\n');
+                return valueLines.map(commentStripper(conditionQuotes(valueLines.join('\n')))).join('\n');
               }
             }
 
@@ -261,11 +301,13 @@ runs:
             return !expressionBrace.test(expression) && requiresPublic(expression);
           };
 
-          // Shell continuation lines are joined so options on a later line count towards the command on the first.
+          // Shell continuation lines are joined so options on a later line count towards the command on the first. One
+          // stripper reads them all, so a quoted string that runs across a continuation keeps its # out of comments.
           const commandAt = (lines, lineIndex) => {
+            const withoutComment = commentStripper(shellQuotes);
             const parts = [];
             for (let index = lineIndex; index < lines.length; index++) {
-              const line = withoutTrailingComment(lines[index]).trimEnd();
+              const line = withoutComment(lines[index]).trimEnd();
               if (!line.endsWith('\\')) {
                 parts.push(line);
                 break;
@@ -295,7 +337,7 @@ runs:
             lines.flatMap((line, lineIndex) => {
               // Each check matches the whole joined command so a subcommand on a continuation line counts, and runs only from
               // the command's first line so each command is reported once.
-              const continuesPrevious = lineIndex > 0 && withoutTrailingComment(lines[lineIndex - 1]).trimEnd().endsWith('\\');
+              const continuesPrevious = lineIndex > 0 && commentStripper(shellQuotes)(lines[lineIndex - 1]).trimEnd().endsWith('\\');
               if (!isContent(line) || continuesPrevious) {
                 return [];
               }
