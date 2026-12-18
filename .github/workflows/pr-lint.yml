@@ -1310,6 +1310,8 @@ jobs:
         uses: ./.github/actions/lint-markdownlint
         with:
           base-ref: "${{github.base_ref}}"
+          # Fork code must not get the internal npm registry's certificate.
+          npm-cache-cert: "${{env.IS_FORK_PR != 'true' && vars.NPM_CACHE_CERT || ''}}"
 
   # @@required: merge
   lint-code-pylint:
