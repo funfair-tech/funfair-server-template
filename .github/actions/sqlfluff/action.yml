@@ -1,0 +1,23 @@
+--- # Run SQLFluff at the current Arch Linux Extra package version
+# Maintain in repo: funfair-server-template
+name: "Run SQLFluff"
+description: "Runs the current Arch Linux Extra SQLFluff version in an isolated Python environment"
+inputs:
+  mode:
+    description: "File scope to lint: 'pr' for changed SQL files or 'workspace' for all non-ignored SQL files"
+    required: true
+  base-ref:
+    description: "Pull request base branch; required when mode is 'pr'"
+    required: false
+    default: ""
+
+runs:
+  using: "composite"
+  steps:
+    - name: "Run SQLFluff at Arch version"
+      shell: bash
+      env:
+        SQLFLUFF_MODE: "${{inputs.mode}}"
+        SQLFLUFF_BASE_REF: "${{inputs.base-ref}}"
+      run: |
+        python3 "$GITHUB_ACTION_PATH/run.py" --mode "$SQLFLUFF_MODE" --base-ref "$SQLFLUFF_BASE_REF"
