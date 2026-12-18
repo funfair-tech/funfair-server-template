@@ -20,4 +20,4 @@ runs:
         SQLFLUFF_MODE: "${{inputs.mode}}"
         SQLFLUFF_BASE_REF: "${{inputs.base-ref}}"
       run: |
-        python3 "$GITHUB_ACTION_PATH/run.py" --mode "$SQLFLUFF_MODE" --base-ref "$SQLFLUFF_BASE_REF"
+        PYTHONPATH="$GITHUB_ACTION_PATH/.." python3 "$GITHUB_ACTION_PATH/run.py" --mode "$SQLFLUFF_MODE" --base-ref "$SQLFLUFF_BASE_REF"
