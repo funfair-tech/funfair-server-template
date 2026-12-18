@@ -254,7 +254,8 @@ that action's other inputs, against the version `<input>` was just bumped to, so
 
 Peer ranges may use `^`, `~`, `>=`, `>`, `<=`, `<`, `=` or bare versions, `x` and `*` wildcards, spaces (and) and `||`
 (or). A range that cannot be parsed (other syntax or an empty `||` branch) fails that input: it is reported as a
-failure and the input is not bumped. When the `npm-peer` input fails, its `<input>` keeps its own bump.
+failure and the input is not bumped. When the `npm-peer` input fails, its `<input>` is held back at its current version
+and reported too, so a constrained pair is never written out of step.
 
 ## SQLFluff
 
