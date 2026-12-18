@@ -187,24 +187,34 @@ under the runner's temporary folder and removed when the job ends:
 | `lint-code-ansible-lint` | `ansible-lint` from PyPI | Every pull request; scans the repository, excluding `.github` |
 | `lint-code-cfn-lint` | `cfn-lint` from PyPI | `*.yaml/yml/json/template` with a top-level `AWSTemplateFormatVersion` key |
 | `lint-code-check-json` | `check-json` from the `pre-commit-hooks` PyPI package | `*.json` |
-| `lint-code-check-xml` | `check-xml` from the `pre-commit-hooks` PyPI package | `*.xml` |
+| `lint-code-check-xml` | `check-xml` from the `pre-commit-hooks` PyPI package | XML files, by the extensions pre-commit's `identify` tags as `xml` (see below) |
 | `lint-code-check-yaml` | `check-yaml` from the `pre-commit-hooks` PyPI package | `*.yml/yaml` |
 | `lint-code-composite-action-lint` | `composite-action-lint` built with a pinned `go install` | `.github/actions/**/*.yml/yaml` |
 | `lint-code-dotenv-linter` | `dotenv-linter` built from crates.io with `cargo install --locked` | `.env` / `.env.*` |
 | `lint-code-eslint` | `eslint`, `@typescript-eslint/parser` and `typescript` from npm | `*.js/jsx/ts/tsx`; skipped without an `eslint.config.*` flat config |
-| `lint-code-flake8` | `flake8` from PyPI | `*.py` |
+| `lint-code-flake8` | `flake8` from PyPI | Python files, as pre-commit's `identify` tags them (see below) |
 | `lint-code-hadolint` | Hadolint release binary, verified against the release checksums | `Dockerfile*` |
 | `lint-code-markdownlint` | `markdownlint-cli` from npm | `*.md`, except `CHANGELOG.md` |
-| `lint-code-pylint` | `pylint` from PyPI | `*.py` |
+| `lint-code-pylint` | `pylint` from PyPI | Python files, as pre-commit's `identify` tags them (see below) |
 | `lint-code-shellcheck` | ShellCheck from the `shellcheck-py` PyPI package | Shell scripts by extension or shebang, and extensionless files whose first line is a `# shellcheck shell=...` directive |
 | `lint-code-sqlfluff` | `sqlfluff` from PyPI | `*.sql` |
 | `lint-code-stylelint` | `stylelint` and `stylelint-config-standard` from npm | `*.css` |
-| `lint-code-xmllint` | `xmllint` provided by the runner | `*.xml` |
+| `lint-code-xmllint` | `xmllint` provided by the runner | XML files, by the extensions pre-commit's `identify` tags as `xml` (see below) |
 | `lint-code-yamllint` | `yamllint` from PyPI | `*.yml/yaml` |
 
 PyPI tools are installed into a Python 3.13 virtual environment and npm tools with `--ignore-scripts`. The
 `lint-code-trufflehog`, `lint-code-poutine` and `lint-code-zizmor` jobs keep their own actions. These versions can
 differ from the tools installed on a developer's host by `credfeto-global-pre-commit`.
+
+The XML and Python jobs select files as that repository's pre-commit hooks do (`types: [xml]` and
+`types: [python]`), using the tags from pre-commit's `identify` 2.6.20:
+
+- XML: `*.csproj`, `*.fsproj`, `*.gpx`, `*.inx`, `*.kml`, `*.lpi`, `*.mscx`, `*.pom`, `*.props`, `*.pyproj`,
+  `*.resx`, `*.rng`, `*.slnx`, `*.svg`, `*.targets`, `*.urdf`, `*.vbproj`, `*.vcxproj`, `*.wixproj`, `*.wsdl`,
+  `*.wxi`, `*.wxl`, `*.wxs`, `*.xacro`, `*.xaml`, `*.xcscheme`, `*.xcworkspacedata`, `*.xhtml`, `*.xlf`, `*.xliff`,
+  `*.xml`, `*.xsd`, `*.xsl`, `*.xslt`, `*.yin` and `*.zcml`.
+- Python: `*.gyp`, `*.gypi`, `*.py`, `*.pyt`, `*.pyw`, `*.tac` and `*.wsgi`, files named `.pdbrc` or `wscript`, and
+  any other executable file whose shebang names `python`, `python2` or `python3` (with or without a version suffix).
 
 ### Linter version updates
 

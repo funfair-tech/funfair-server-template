@@ -1,7 +1,7 @@
 --- # Validate changed XML files with xmllint
 # Maintain in repo: funfair-server-template
 name: "Lint: xmllint"
-description: "Validates the *.xml files changed against base-ref with the runner's xmllint"
+description: "Validates the XML files changed against base-ref with the runner's xmllint"
 
 inputs:
   base-ref:
@@ -12,13 +12,24 @@ runs:
   using: composite
   # Sort order: execution order
   steps:
+    # As in the global pre-commit hooks (types: [xml]), XML files are the extensions pre-commit's identify 2.6.20 tags as xml.
+    # Sort order: alphabetical, ascending, case-insensitive
     - name: "Select changed XML files"
       id: files
       shell: bash
       run: |
         mkdir -p "$RUNNER_TEMP/lint-xmllint"
         git diff -z --name-only --diff-filter=d --merge-base "origin/$BASE_REF" HEAD -- \
-          ':(glob,icase)**/*.xml' > "$RUNNER_TEMP/lint-xmllint/files"
+          ':(glob,icase)**/*.csproj' ':(glob,icase)**/*.fsproj' ':(glob,icase)**/*.gpx' ':(glob,icase)**/*.inx' \
+          ':(glob,icase)**/*.kml' ':(glob,icase)**/*.lpi' ':(glob,icase)**/*.mscx' ':(glob,icase)**/*.pom' \
+          ':(glob,icase)**/*.props' ':(glob,icase)**/*.pyproj' ':(glob,icase)**/*.resx' ':(glob,icase)**/*.rng' \
+          ':(glob,icase)**/*.slnx' ':(glob,icase)**/*.svg' ':(glob,icase)**/*.targets' ':(glob,icase)**/*.urdf' \
+          ':(glob,icase)**/*.vbproj' ':(glob,icase)**/*.vcxproj' ':(glob,icase)**/*.wixproj' ':(glob,icase)**/*.wsdl' \
+          ':(glob,icase)**/*.wxi' ':(glob,icase)**/*.wxl' ':(glob,icase)**/*.wxs' ':(glob,icase)**/*.xacro' \
+          ':(glob,icase)**/*.xaml' ':(glob,icase)**/*.xcscheme' ':(glob,icase)**/*.xcworkspacedata' ':(glob,icase)**/*.xhtml' \
+          ':(glob,icase)**/*.xlf' ':(glob,icase)**/*.xliff' ':(glob,icase)**/*.xml' ':(glob,icase)**/*.xsd' \
+          ':(glob,icase)**/*.xsl' ':(glob,icase)**/*.xslt' ':(glob,icase)**/*.yin' ':(glob,icase)**/*.zcml' \
+          > "$RUNNER_TEMP/lint-xmllint/files"
         echo "count=$(tr -cd '\0' < "$RUNNER_TEMP/lint-xmllint/files" | wc -c)" >> "$GITHUB_OUTPUT"
       env:
         BASE_REF: "${{inputs.base-ref}}"
