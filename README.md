@@ -241,8 +241,20 @@ writes it in the same commit; if an asset is missing or a download or hash fails
 failure is reported. `lint-dotenv-linter` uses this for its `sha256-x86_64` and `sha256-aarch64` inputs.
 This covers every action under `.github/actions`, not only the `lint-*` ones: the deployment's `cfn-lint` action
 carries the same annotated cfn-lint `version` as `lint-cfn-lint`, so both are bumped together.
-The ESLint action's `typescript-version` has no comment, because it must stay inside `@typescript-eslint/parser`'s
-TypeScript peer range, which the newest TypeScript release can be outside; update it by hand with `parser-version`.
+An npm package that must fit another input of the same action uses a peer-aware kind, resolved after that action's
+other inputs so the pair is bumped together:
+
+- `npm-peer:<package>:fits:<input>`: the newest stable `<package>` inside the peer range that the npm package pinned
+  by `<input>` declares for it. The ESLint action's `typescript-version` uses
+  `npm-peer:typescript:fits:parser-version`, because TypeScript must stay inside `@typescript-eslint/parser`'s peer
+  range, which the newest TypeScript release can be outside.
+- `npm-peer:<package>:accepts:<input>`: the newest stable `<package>` whose own peer range accepts the version
+  `<input>` pins. The Stylelint action's `config-standard-version` uses
+  `npm-peer:stylelint-config-standard:accepts:version`.
+
+Peer ranges may use `^`, `~`, `>=`, `>`, `<=`, `<`, `=` or bare versions, `x` and `*` wildcards, spaces (and) and `||`
+(or). A range that cannot be parsed (other syntax or an empty `||` branch), in any release checked before a match is
+found, fails that input: it is reported as a failure and the input is not bumped.
 
 ## SQLFluff
 

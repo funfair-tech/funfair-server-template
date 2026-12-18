@@ -9,10 +9,17 @@
 #   github-tag:<owner>/<repo>[:<tag-prefix>]    highest stable X.Y.Z tag after removing the prefix (for example go)
 #   go-module:<module path>                     Go module proxy @latest, without the leading v
 #   npm:<package>                               npm dist-tags latest
+#   npm-peer:<package>:fits:<input>             newest stable <package> inside the peer range the npm package pinned by
+#                                               <input> (an npm: input in the same action) declares for <package>
+#   npm-peer:<package>:accepts:<input>          newest stable <package> whose own peer range for the npm package pinned by
+#                                               <input> accepts the version <input> pins
 #   pypi:<package>                              highest PyPI release that is X.Y[.Z[.W]] with at least one file not yanked
 # The input's default must be a quoted version on its own "default:" line. This workflow reads every annotated input in
 # .github/actions/*/action.yml, so a new tool or input needs only the comment, not a change here. Inputs without the
-# comment are never touched.
+# comment are never touched. npm-peer inputs are resolved after the other inputs of the same action, against the version
+# their <input> was just bumped to, so a constrained pair is always bumped together. Peer ranges may use ^, ~, >=, >, <=,
+# <, = or bare versions, x and * wildcards, spaces (and) and || (or). A range that cannot be parsed (other syntax or an
+# empty || branch), in any release checked before a match is found, fails that input: it is reported and not bumped.
 #
 # A SHA-256 input for a github-release asset is linked to its version input with a comment on the line directly above it:
 #   # version-checksum: <version input name> asset=<asset file name, where {version} is replaced by the new version>
@@ -217,6 +224,104 @@ jobs:
               return crypto.createHash('sha256').update(content).digest('hex');
             };
 
+            // npm peer ranges: ^, ~, >=, >, <=, <, = or bare versions with x and * wildcards, joined by spaces (and) or
+            // || (or). Any other syntax, such as hyphen ranges or prerelease tags, is rejected so nothing is bumped on a guess.
+            const comparatorPattern = /^(\^|~|>=|<=|>|<|=)?v?(\d+|[xX*])(?:\.(\d+|[xX*]))?(?:\.(\d+|[xX*]))?$/;
+            const fillVersion = parts => [...parts, 0, 0, 0].slice(0, 3).join('.');
+            const nextVersion = (parts, index) => fillVersion([...parts.slice(0, index), parts[index] + 1]);
+            const boundsFor = (operator, parts) => {
+              if (parts.length === 0) {
+                return operator === '<' || operator === '>' ? [['<', '0.0.0']] : [];
+              }
+
+              const low = fillVersion(parts);
+              const exact = parts.length === 3;
+              const lastPart = parts.length - 1;
+              const firstNonZero = parts.findIndex(part => part !== 0);
+              // Sort order: alphabetical by operator, ascending
+              const bounds = {
+                '<': [['<', low]],
+                '<=': exact ? [['<=', low]] : [['<', nextVersion(parts, lastPart)]],
+                '=': exact ? [['>=', low], ['<=', low]] : [['>=', low], ['<', nextVersion(parts, lastPart)]],
+                '>': exact ? [['>', low]] : [['>=', nextVersion(parts, lastPart)]],
+                '>=': [['>=', low]],
+                '^': [['>=', low], ['<', nextVersion(parts, firstNonZero === -1 ? lastPart : firstNonZero)]],
+                '~': [['>=', low], ['<', nextVersion(parts, parts.length >= 2 ? 1 : 0)]],
+              };
+              return bounds[operator];
+            };
+
+            const parseComparator = token => {
+              const match = comparatorPattern.exec(token);
+              if (match === null) {
+                throw new Error(`unsupported peer range comparator '${token}'`);
+              }
+
+              const [, operator = '=', ...rest] = match;
+              const numeric = rest.findIndex(part => part === undefined || !/^\d+$/.test(part));
+              const parts = (numeric === -1 ? rest : rest.slice(0, numeric)).map(Number);
+              return boundsFor(operator, parts);
+            };
+
+            const parseComparatorSet = set => {
+              const tokens = set.trim().split(/\s+/).filter(token => token !== '');
+              if (tokens.length === 0) {
+                throw new Error('empty peer range or || branch');
+              }
+
+              return tokens.flatMap(parseComparator);
+            };
+
+            const parseRange = range => range.replace(/(>=|<=|>|<|=|\^|~)\s+/g, '$1').split('||').map(parseComparatorSet);
+
+            const testBound = (version, [operator, bound]) => {
+              const order = compareVersions(version, bound);
+              // Sort order: alphabetical by operator, ascending
+              const results = { '<': order < 0, '<=': order <= 0, '>': order > 0, '>=': order >= 0 };
+              return results[operator];
+            };
+
+            const satisfies = (version, range) => parseRange(range).some(bounds => bounds.every(bound => testBound(version, bound)));
+
+            // Each stable release of an npm package, newest first, with its peerDependencies.
+            const npmReleases = async name => {
+              const url = `https://registry.npmjs.org/${name.replace('/', '%2f')}`;
+              const document = await fetchWithRetry(url, url, { Accept: 'application/vnd.npm.install-v1+json' }, response => response.json());
+              return Object.entries(document?.versions ?? {})
+                .filter(([version]) => versionPattern.test(version))
+                .map(([version, manifest]) => ({ version, peers: manifest?.peerDependencies ?? {} }))
+                .sort((left, right) => compareVersions(right.version, left.version));
+            };
+
+            // npm-peer:<package>:fits:<input> is the newest <package> inside the peer range that the npm package pinned by
+            // <input> declares for it; npm-peer:<package>:accepts:<input> is the newest <package> whose own peer range for
+            // that npm package accepts the version pinned by <input>.
+            const resolveNpmPeer = async (spec, siblings) => {
+              const [name, relation, siblingInput, extra] = spec.split(':');
+              const sibling = siblings.get(siblingInput);
+              if (extra !== undefined || (relation !== 'fits' && relation !== 'accepts') || sibling?.kind !== 'npm') {
+                throw new Error(`npm-peer:${spec} must be <package>:fits|accepts:<input with an npm version-source>`);
+              }
+
+              const releases = await npmReleases(name);
+              if (relation === 'accepts') {
+                const accepts = release => release.peers[sibling.identifier] !== undefined && satisfies(sibling.version, release.peers[sibling.identifier]);
+                return { version: releases.find(accepts)?.version };
+              }
+
+              const siblingRelease = (await npmReleases(sibling.identifier)).find(release => release.version === sibling.version);
+              if (siblingRelease === undefined) {
+                throw new Error(`${sibling.identifier} ${sibling.version} was not found on npm`);
+              }
+
+              const range = siblingRelease.peers[name];
+              if (range === undefined) {
+                throw new Error(`${sibling.identifier} ${sibling.version} declares no peer dependency on ${name}`);
+              }
+
+              return { version: releases.find(release => satisfies(release.version, range))?.version };
+            };
+
             // Returns the index of the quoted default line of the input declared at inputIndex, or -1.
             const findDefault = (lines, inputIndex) => {
               for (let j = inputIndex + 1; j < lines.length && !/^ {0,2}\S/.test(lines[j]); j++) {
@@ -254,6 +359,7 @@ jobs:
                 const data = await fetchJson(`https://registry.npmjs.org/-/package/${name.replace('/', '%2f')}/dist-tags`);
                 return { version: data?.latest };
               },
+              'npm-peer': async (spec, siblings) => resolveNpmPeer(spec, siblings),
               pypi: async name => {
                 const data = await fetchJson(`https://pypi.org/pypi/${encodeURIComponent(name)}/json`);
                 const released = Object.entries(data?.releases ?? {}).filter(([, files]) => files.some(file => !file.yanked));
@@ -297,10 +403,10 @@ jobs:
 
             // Returns the latest stable version of kind:identifier, with the release it came from for a github-release
             // source, or undefined after recording why there is none.
-            const lookupLatest = async (relative, name, kind, identifier) => {
+            const lookupLatest = async (relative, name, kind, identifier, siblings) => {
               let resolved;
               try {
-                resolved = await resolvers[kind](identifier);
+                resolved = await resolvers[kind](identifier, siblings);
               } catch (error) {
                 failures.push(`${relative}: ${name}: looking up ${kind}:${identifier} failed: ${error.message}`);
                 return undefined;
@@ -345,7 +451,7 @@ jobs:
             };
 
             // Returns the bump description, or undefined when the input was left unchanged.
-            const bumpAnnotatedInput = async ({ lines, annotationIndex, annotation, input, relative }, links) => {
+            const bumpAnnotatedInput = async ({ lines, annotationIndex, annotation, input, relative, siblings }, links) => {
               const [, kind, identifier] = annotation;
               const defaultIndex = input === null ? -1 : findDefault(lines, annotationIndex + 1);
               const current = defaultIndex === -1 ? undefined : defaultPattern.exec(lines[defaultIndex])[2];
@@ -355,7 +461,7 @@ jobs:
               }
 
               const name = input[1];
-              const resolved = await lookupLatest(relative, name, kind, identifier);
+              const resolved = await lookupLatest(relative, name, kind, identifier, siblings);
               if (resolved === undefined) {
                 return undefined;
               }
@@ -384,27 +490,46 @@ jobs:
               return bump;
             };
 
+            // The annotated inputs of an action file, by name, with their source and current default.
+            const annotatedVersions = lines => {
+              const versions = new Map();
+              lines.forEach((line, index) => {
+                const annotation = annotationPattern.exec(line);
+                const input = inputPattern.exec(lines[index + 1] ?? '');
+                const defaultIndex = annotation === null || input === null ? -1 : findDefault(lines, index + 1);
+                if (defaultIndex !== -1) {
+                  versions.set(input[1], { kind: annotation[1], identifier: annotation[2], version: defaultPattern.exec(lines[defaultIndex])[2] });
+                }
+              });
+              return versions;
+            };
+
             const bumpActionFile = async file => {
               const relative = path.relative(process.env.GITHUB_WORKSPACE, file);
               const lines = fs.readFileSync(file, 'utf8').split('\n');
               const links = readChecksumLinks(lines, relative);
               const versionInputs = new Set();
               let changed = false;
-              for (let i = 0; i < lines.length; i++) {
-                const annotation = annotationPattern.exec(lines[i]);
-                if (annotation === null) {
-                  continue;
-                }
+              // npm-peer sources are resolved after the rest, against the versions their sibling inputs were just bumped
+              // to, so a constrained pair is never written mismatched.
+              for (const peerPass of [false, true]) {
+                const siblings = peerPass ? annotatedVersions(lines) : new Map();
+                for (let i = 0; i < lines.length; i++) {
+                  const annotation = annotationPattern.exec(lines[i]);
+                  if (annotation === null || (annotation[1] === 'npm-peer') !== peerPass) {
+                    continue;
+                  }
 
-                const input = inputPattern.exec(lines[i + 1] ?? '');
-                if (input !== null) {
-                  versionInputs.add(input[1]);
-                }
+                  const input = inputPattern.exec(lines[i + 1] ?? '');
+                  if (input !== null) {
+                    versionInputs.add(input[1]);
+                  }
 
-                const bump = await bumpAnnotatedInput({ lines, annotationIndex: i, annotation, input, relative }, links);
-                if (bump !== undefined) {
-                  bumps.push(bump);
-                  changed = true;
+                  const bump = await bumpAnnotatedInput({ lines, annotationIndex: i, annotation, input, relative, siblings }, links);
+                  if (bump !== undefined) {
+                    bumps.push(bump);
+                    changed = true;
+                  }
                 }
               }
 
