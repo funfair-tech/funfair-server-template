@@ -91,6 +91,7 @@ jobs:
       PRERELEASE_BAGET_CACHE: ""
       RELEASE_BAGET_CACHE: ""
 
+    # Sort order: execution order
     steps:
       # Every later step in this job that uses a secret or allocates reuses this condition through the *trusted-run
       # alias, so the trust test is written once. "Initialise Workspace" spells it out because it adds a runner test.
@@ -278,6 +279,7 @@ jobs:
       PRERELEASE_BAGET_CACHE: ""
       RELEASE_BAGET_CACHE: ""
 
+    # Sort order: execution order
     steps:
       # Failing here, rather than skipping the job, stops a run with no build version satisfying
       # the required build-pre-release check. No later step has a status check function in its

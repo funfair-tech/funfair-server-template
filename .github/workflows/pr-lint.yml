@@ -44,6 +44,7 @@ jobs:
       || 'ubuntu-latest')}}
     outputs:
       is_template: "${{steps.visibility.outputs.is-template}}"
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -74,6 +75,7 @@ jobs:
     needs: [repo-info]
     if: needs.repo-info.outputs.is_template == 'true'
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -114,6 +116,7 @@ jobs:
       github.event.pull_request.draft == false &&
       !contains(github.event.pull_request.labels.*.name, 'Changelog Not Required')
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -188,6 +191,7 @@ jobs:
       github.actor != 'dependabot[bot]' &&
       !startsWith(github.head_ref, 'dependabot/')
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -250,6 +254,7 @@ jobs:
   changelog-template-unreleased-is-empty:
     if: github.event.pull_request.draft == false
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -331,6 +336,7 @@ jobs:
   changelog-has-no-placeholders:
     if: github.event.pull_request.draft == false
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -413,6 +419,7 @@ jobs:
   lint-code-trufflehog:
     if: github.event.pull_request.draft == false
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -448,6 +455,7 @@ jobs:
   has-no-merge-conflicts:
     if: github.event.pull_request.draft == false
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -477,6 +485,7 @@ jobs:
   has-no-file-or-folder-case-sensitivity-issues:
     if: github.event.pull_request.draft == false
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -506,6 +515,7 @@ jobs:
   no-ignored-files:
     if: github.event.pull_request.draft == false
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -537,6 +547,7 @@ jobs:
   no-prohibited-files:
     if: github.event.pull_request.draft == false
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -567,6 +578,7 @@ jobs:
     # Check that no workflow expression is used inside a run: or script: body
     if: github.event.pull_request.draft == false
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -597,6 +609,7 @@ jobs:
     # Check that every actions/checkout step states persist-credentials, so none keeps the token in the git config by default
     if: github.event.pull_request.draft == false
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -660,6 +673,7 @@ jobs:
     # policy blocks on public repositories; the pattern's [_] keeps this file from matching itself.
     if: github.event.pull_request.draft == false
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -739,6 +753,7 @@ jobs:
     # Check that there are no dependencies with security problems in the PR
     if: github.event.pull_request.draft == false
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -777,6 +792,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -806,6 +822,7 @@ jobs:
   no-changelog-only-change:
     # Check that the PR changes more than just the changelog; runs on every PR, including drafts and bots
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -837,6 +854,7 @@ jobs:
   valid-changelog:
     if: github.event.pull_request.draft == false
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -893,6 +911,7 @@ jobs:
       github.event.pull_request.draft == false &&
       ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -1504,6 +1523,7 @@ jobs:
       security-events: write
       contents: read
       pull-requests: write
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -1557,6 +1577,7 @@ jobs:
     # It runs on draft pull requests too, so a workflow change sees its findings before it is marked ready.
     # A finding that cannot be fixed is ignored on its own line with "# zizmor: ignore[<rule>] <reason>".
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
