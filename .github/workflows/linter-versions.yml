@@ -12,7 +12,13 @@
 #   pypi:<package>                              highest PyPI release that is X.Y[.Z[.W]] with at least one file not yanked
 # The input's default must be a quoted version on its own "default:" line. This workflow reads every annotated input in
 # .github/actions/*/action.yml, so a new tool or input needs only the comment, not a change here. Inputs without the
-# comment (such as checksums) are never touched.
+# comment are never touched.
+#
+# A SHA-256 input for a github-release asset is linked to its version input with a comment on the line directly above it:
+#   # version-checksum: <version input name> asset=<asset file name, where {version} is replaced by the new version>
+# Its default must be a quoted 64-character lower-case hex SHA-256. When the version input is bumped, every linked asset
+# is downloaded from the release the lookup found and its SHA-256 is written in the same commit; if any download or hash
+# fails, that version is not bumped and the failure is reported.
 name: "Repo: Update linter versions to latest released versions"
 on:
   push:
@@ -126,6 +132,8 @@ jobs:
             // A stable version: two to four dot-separated numbers, with no pre-release or build suffix.
             const versionPattern = /^[0-9]+(\.[0-9]+){1,3}$/;
             const annotationPattern = /^ {2}# version-source: ([a-z-]+):(\S+)$/;
+            const checksumPattern = /^ {2}# version-checksum: ([A-Za-z0-9_-]+) asset=([A-Za-z0-9._{}-]+)$/;
+            const sha256Pattern = /^[0-9a-f]{64}$/;
             const inputPattern = /^ {2}([A-Za-z0-9_-]+):$/;
             const defaultPattern = /^( {4}default: )"([^"]*)"$/;
             // One attempt plus four retries, each capped at 60 seconds, all within 300 seconds per lookup.
@@ -179,6 +187,42 @@ jobs:
               return { owner, repo };
             };
 
+            // The tag each github-release lookup resolved, so checksum assets are read from that same release.
+            const releaseTags = new Map();
+
+            // Downloads a release asset of the release the version lookup resolved and returns its SHA-256.
+            const releaseAssetSha256 = async (repository, asset) => {
+              const tag = releaseTags.get(repository);
+              const parameters = { ...splitRepository(repository), tag };
+              const { data: release } = await retry(`${repository} release ${tag}`, () => github.rest.repos.getReleaseByTag(parameters));
+              const match = release.assets.find(candidate => candidate.name === asset);
+              if (match === undefined) {
+                throw new Error(`release ${tag} has no asset ${asset}`);
+              }
+
+              const content = await retry(asset, async () => {
+                const headers = { 'User-Agent': 'linter-version-bump (GitHub Actions)' };
+                const response = await fetch(match.browser_download_url, { headers, signal: AbortSignal.timeout(requestTimeout) });
+                if (!response.ok) {
+                  throw new Error(`HTTP ${response.status}`);
+                }
+
+                return Buffer.from(await response.arrayBuffer());
+              });
+              return crypto.createHash('sha256').update(content).digest('hex');
+            };
+
+            // Returns the index of the quoted default line of the input declared at inputIndex, or -1.
+            const findDefault = (lines, inputIndex) => {
+              for (let j = inputIndex + 1; j < lines.length && !/^ {0,2}\S/.test(lines[j]); j++) {
+                if (defaultPattern.test(lines[j])) {
+                  return j;
+                }
+              }
+
+              return -1;
+            };
+
             // Sort order: alphabetical by source kind, ascending, case-insensitive
             const resolvers = {
               crates: async name => {
@@ -187,6 +231,7 @@ jobs:
               },
               'github-release': async repository => {
                 const { data } = await retry(`${repository} latest release`, () => github.rest.repos.getLatestRelease(splitRepository(repository)));
+                releaseTags.set(repository, data.tag_name);
                 return withoutPrefix(data.tag_name, 'v');
               },
               'github-tag': async spec => {
@@ -224,6 +269,29 @@ jobs:
               const relative = path.relative(process.env.GITHUB_WORKSPACE, file);
               const lines = fs.readFileSync(file, 'utf8').split('\n');
               let changed = false;
+
+              // Checksum inputs linked to a version input, each with the asset name its SHA-256 is computed from.
+              const checksums = [];
+              // Version inputs with a malformed checksum link are never bumped, so no checksum can be left stale.
+              const brokenLinks = new Set();
+              for (let i = 0; i < lines.length; i++) {
+                const link = checksumPattern.exec(lines[i]);
+                if (link === null) {
+                  continue;
+                }
+
+                const input = inputPattern.exec(lines[i + 1] ?? '');
+                const defaultIndex = input === null ? -1 : findDefault(lines, i + 1);
+                if (defaultIndex === -1 || !sha256Pattern.test(defaultPattern.exec(lines[defaultIndex])[2])) {
+                  failures.push(`${relative}:${i + 1}: the checksum annotation must be followed by an input with a quoted SHA-256 default`);
+                  brokenLinks.add(link[1]);
+                  continue;
+                }
+
+                checksums.push({ versionInput: link[1], asset: link[2], input: input[1], defaultIndex });
+              }
+
+              const versionInputs = new Set();
               for (let i = 0; i < lines.length; i++) {
                 const annotation = annotationPattern.exec(lines[i]);
                 if (annotation === null) {
@@ -232,12 +300,9 @@ jobs:
 
                 const [, kind, identifier] = annotation;
                 const input = inputPattern.exec(lines[i + 1] ?? '');
-                let defaultIndex = -1;
-                for (let j = i + 2; input !== null && j < lines.length && !/^ {0,2}\S/.test(lines[j]); j++) {
-                  if (defaultPattern.test(lines[j])) {
-                    defaultIndex = j;
-                    break;
-                  }
+                const defaultIndex = input === null ? -1 : findDefault(lines, i + 1);
+                if (input !== null) {
+                  versionInputs.add(input[1]);
                 }
 
                 const current = defaultIndex === -1 ? undefined : defaultPattern.exec(lines[defaultIndex])[2];
@@ -265,12 +330,44 @@ jobs:
                   continue;
                 }
 
+                // Every linked checksum is recomputed from the new release first; if any fails, the version is not bumped.
+                const linked = checksums.filter(checksum => checksum.versionInput === input[1]);
+                if (brokenLinks.has(input[1])) {
+                  failures.push(`${relative}: ${input[1]}: a linked checksum annotation is malformed; not bumped`);
+                  continue;
+                }
+
+                if (linked.length > 0 && kind !== 'github-release') {
+                  failures.push(`${relative}: ${input[1]}: checksum inputs are only supported for github-release sources; not bumped`);
+                  continue;
+                }
+
+                const updates = [];
+                try {
+                  for (const checksum of linked) {
+                    const asset = checksum.asset.replaceAll('{version}', latest);
+                    updates.push({ ...checksum, sha256: await releaseAssetSha256(identifier, asset) });
+                  }
+                } catch (error) {
+                  failures.push(`${relative}: ${input[1]}: computing the SHA-256 of a ${latest} asset failed, so it was not bumped: ${error.message}`);
+                  continue;
+                }
+
                 lines[defaultIndex] = `${defaultPattern.exec(lines[defaultIndex])[1]}"${latest}"`;
+                for (const update of updates) {
+                  lines[update.defaultIndex] = `${defaultPattern.exec(lines[update.defaultIndex])[1]}"${update.sha256}"`;
+                }
+
                 changed = true;
-                const bump = `${kind}:${identifier} ${current} -> ${latest} (${relative} ${input[1]})`;
+                const checksumNote = updates.length === 0 ? '' : `, with ${updates.map(update => update.input).join(', ')}`;
+                const bump = `${kind}:${identifier} ${current} -> ${latest} (${relative} ${input[1]}${checksumNote})`;
                 bumps.push(bump);
                 core.info(`ℹ️ Bumping \u001b[38;5;6m${bump}`);
                 core.notice(`Bumping ${bump}`);
+              }
+
+              for (const checksum of checksums.filter(candidate => !versionInputs.has(candidate.versionInput))) {
+                failures.push(`${relative}: ${checksum.input}: its version-checksum names ${checksum.versionInput}, which has no version-source`);
               }
 
               if (changed) {

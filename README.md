@@ -190,7 +190,7 @@ under the runner's temporary folder and removed when the job ends:
 | `lint-code-check-xml` | `check-xml` from the `pre-commit-hooks` PyPI package | XML files, by the extensions pre-commit's `identify` tags as `xml` (see below) |
 | `lint-code-check-yaml` | `check-yaml` from the `pre-commit-hooks` PyPI package | `*.yml/yaml` |
 | `lint-code-composite-action-lint` | `composite-action-lint` built with a pinned `go install` | `.github/actions/**/*.yml/yaml` |
-| `lint-code-dotenv-linter` | `dotenv-linter` built from crates.io with `cargo install --locked` | `.env` / `.env.*` |
+| `lint-code-dotenv-linter` | dotenv-linter release binary, verified against the SHA-256 inputs pinned in the action | `.env` / `.env.*` |
 | `lint-code-eslint` | `eslint`, `@typescript-eslint/parser` and `typescript` from npm | `*.js/jsx/ts/tsx`; skipped without an `eslint.config.*` flat config |
 | `lint-code-flake8` | `flake8` from PyPI | Python files, as pre-commit's `identify` tags them (see below) |
 | `lint-code-hadolint` | Hadolint release binary, verified against the release checksums | `Dockerfile*` |
@@ -233,7 +233,14 @@ than the input's `default`, commits the new defaults to a `depends/linters/<hash
 - `npm:<package>`: the package's `latest` dist-tag.
 - `pypi:<package>`: the highest PyPI release made only of numbers, with at least one file not yanked.
 
-Adding a tool or a version input needs only the comment; inputs without one, such as checksums, are never changed.
+Adding a tool or a version input needs only the comment; inputs without one are never changed.
+
+For a release that publishes no checksum file, each asset's SHA-256 is pinned as an input and linked to the version
+input with a comment directly above it, in the form `# version-checksum: <version input> asset=<asset name>`, where
+`{version}` in the asset name is replaced by the new version. The default must be the quoted lower-case hex SHA-256.
+When that version is bumped, the workflow downloads each linked asset from the new `github-release` release, computes
+its SHA-256 and writes it in the same commit; if any download or hash fails, the version is not bumped and the failure
+is reported. `lint-dotenv-linter` uses this for its `sha256-x86_64` and `sha256-aarch64` inputs.
 This covers every action under `.github/actions`, not only the `lint-*` ones: the deployment's `cfn-lint` action
 carries the same annotated cfn-lint `version` as `lint-cfn-lint`, so both are bumped together.
 The ESLint action's `typescript-version` has no comment, because it must stay inside `@typescript-eslint/parser`'s
