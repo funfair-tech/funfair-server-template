@@ -204,18 +204,14 @@ under the runner's temporary folder and removed when the job ends:
 
 PyPI tools are installed into a Python 3.13 virtual environment and npm tools with `--ignore-scripts`. npm tools
 trust the certificate in the `NPM_CACHE_CERT` repository variable, if set, for the runner's npm registry (never for a
-fork pull request), as the NPM build does. The `lint-code-trufflehog`, `lint-code-poutine` and `lint-code-zizmor` jobs keep their own actions. These versions can
-differ from the tools installed on a developer's host by `credfeto-global-pre-commit`.
+fork pull request), as the NPM build does. The `lint-code-trufflehog`, `lint-code-poutine` and `lint-code-zizmor`
+jobs keep their own actions. These versions can differ from the tools installed on a developer's host by
+`credfeto-global-pre-commit`.
 
 The XML and Python jobs select files as that repository's pre-commit hooks do (`types: [xml]` and
-`types: [python]`), using the tags from pre-commit's `identify` 2.6.20:
-
-- XML: `*.csproj`, `*.fsproj`, `*.gpx`, `*.inx`, `*.kml`, `*.lpi`, `*.mscx`, `*.pom`, `*.props`, `*.pyproj`,
-  `*.resx`, `*.rng`, `*.slnx`, `*.svg`, `*.targets`, `*.urdf`, `*.vbproj`, `*.vcxproj`, `*.wixproj`, `*.wsdl`,
-  `*.wxi`, `*.wxl`, `*.wxs`, `*.xacro`, `*.xaml`, `*.xcscheme`, `*.xcworkspacedata`, `*.xhtml`, `*.xlf`, `*.xliff`,
-  `*.xml`, `*.xsd`, `*.xsl`, `*.xslt`, `*.yin` and `*.zcml`.
-- Python: `*.gyp`, `*.gypi`, `*.py`, `*.pyt`, `*.pyw`, `*.tac` and `*.wsgi`, files named `.pdbrc` or `wscript`, and
-  any other executable file whose shebang names `python`, `python2` or `python3` (with or without a version suffix).
+`types: [python]`), using the tags from pre-commit's `identify`. The exact extensions, file names and shebang rules
+are in the file selection steps of `.github/actions/lint-check-xml`, `.github/actions/lint-xmllint`,
+`.github/actions/lint-flake8` and `.github/actions/lint-pylint`.
 
 ### Linter version updates
 
