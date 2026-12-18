@@ -1,7 +1,7 @@
 --- # Lint changed JavaScript and TypeScript files with ESLint
 # Maintain in repo: funfair-server-template
 name: "Lint: ESLint"
-description: "Installs a pinned ESLint from npm and lints the *.js, *.jsx, *.ts and *.tsx files changed against base-ref when there is an ESLint flat config"
+description: "Installs pinned ESLint and @typescript-eslint/parser from npm and lints the JavaScript and TypeScript files changed against base-ref"
 
 inputs:
   base-ref:
@@ -12,13 +12,25 @@ inputs:
     description: "ESLint version to install from npm"
     required: false
     default: "10.17.0"
+  # version-source: npm:@typescript-eslint/parser
+  parser-version:
+    description: "@typescript-eslint/parser version to install from npm, for an ESLint flat config that requires it"
+    required: false
+    default: "8.76.0"
+  # No version-source annotation: TypeScript must stay inside the parser's peer range (>=4.8.4 <6.1.0 for parser 8.76.0),
+  # which the newest npm release does not, so it is updated by hand alongside parser-version.
+  # Move to TypeScript 7 once a @typescript-eslint/parser release accepts it as a peer dependency.
+  typescript-version:
+    description: "TypeScript version to install from npm, as the @typescript-eslint/parser peer dependency"
+    required: false
+    default: "6.0.3"
 
 runs:
   using: composite
   # Sort order: execution order
   steps:
-    # As in the global pre-commit hook, ESLint is skipped when the repository has no package.json or no ESLint config.
-    # ESLint 10 reads only flat config files, so a repository with only a legacy .eslintrc* file is skipped with a warning.
+    # ESLint is skipped only when the repository has no ESLint flat config; no package.json is needed, because the action
+    # installs ESLint and the parser itself.
     - name: "Select changed JavaScript and TypeScript files"
       id: files
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -40,18 +52,9 @@ runs:
 
           // Sort order: alphabetical, ascending, case-insensitive
           const flatConfigs = ['eslint.config.cjs', 'eslint.config.cts', 'eslint.config.js', 'eslint.config.mjs', 'eslint.config.mts', 'eslint.config.ts'];
-          // Sort order: alphabetical, ascending, case-insensitive
-          const legacyConfigs = ['.eslintrc', '.eslintrc.cjs', '.eslintrc.js', '.eslintrc.json', '.eslintrc.yaml', '.eslintrc.yml'];
-          if (!isFile('package.json')) {
-            skip('ℹ️ No package.json; skipping ESLint');
-            return;
-          }
-
-          if (!flatConfigs.some(isFile)) {
-            if (legacyConfigs.some(isFile)) {
-              core.warning('⚠️ Only a legacy .eslintrc* config was found, which ESLint 10 cannot read; add an eslint.config.* file to lint with ESLint');
-            }
-
+          // The config is usually a symlink to .github/linters, so it is found with stat, which follows symlinks.
+          const hasFlatConfig = flatConfigs.some(file => fs.statSync(file, { throwIfNoEntry: false })?.isFile() === true);
+          if (!hasFlatConfig) {
             skip('ℹ️ No ESLint flat config; skipping ESLint');
             return;
           }
@@ -95,15 +98,21 @@ runs:
       shell: bash
       run: | # zizmor: ignore[adhoc-packages] only action.yml is distributed, so no lockfile ships; the version input pins it
         npm install --prefix "$RUNNER_TEMP/lint-eslint/npm" --ignore-scripts --no-audit --no-fund --no-save \
-          "eslint@$VERSION"
+          "eslint@$VERSION" "@typescript-eslint/parser@$PARSER_VERSION" "typescript@$TYPESCRIPT_VERSION"
         echo "ℹ️ Installed ESLint $("$RUNNER_TEMP/lint-eslint/npm/node_modules/.bin/eslint" --version)"
       env:
         VERSION: "${{inputs.version}}"
+        PARSER_VERSION: "${{inputs.parser-version}}"
+        TYPESCRIPT_VERSION: "${{inputs.typescript-version}}"
 
+    # NODE_PATH lets a CommonJS config require @typescript-eslint/parser from the temporary install when the repository
+    # does not provide it; packages in the repository's own node_modules are found first.
     - name: "Run ESLint"
       if: steps.files.outputs.count != '0'
       shell: bash
       run: xargs -0 -r -a "$RUNNER_TEMP/lint-eslint/files" -- "$RUNNER_TEMP/lint-eslint/npm/node_modules/.bin/eslint"
+      env:
+        NODE_PATH: "${{runner.temp}}/lint-eslint/npm/node_modules"
 
     - name: "Remove ESLint"
       if: always()
