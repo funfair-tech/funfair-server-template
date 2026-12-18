@@ -7,6 +7,10 @@ inputs:
   base-ref:
     description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
     required: true
+  npm-cache-cert:
+    description: "PEM certificate of the npm registry the runner is configured to use, when that certificate is not publicly trusted"
+    required: false
+    default: ""
   # version-source: npm:stylelint
   version:
     description: "Stylelint version to install from npm"
@@ -44,16 +48,23 @@ runs:
       with:
         node-version: "24"
 
+    # A self-hosted runner's npm configuration can point at a registry whose certificate is not publicly trusted, so
+    # npm is pointed at that certificate when one is given.
     - name: "Install Stylelint"
       if: steps.files.outputs.count != '0'
       shell: bash
       run: | # zizmor: ignore[adhoc-packages] only action.yml is distributed, so no lockfile ships; the inputs pin them
+        if [ -n "$NPM_CACHE_CERT" ]; then
+          printf '%s\n' "$NPM_CACHE_CERT" > "$RUNNER_TEMP/lint-stylelint/npm-ca.crt"
+          export NPM_CONFIG_CAFILE="$RUNNER_TEMP/lint-stylelint/npm-ca.crt"
+        fi
         npm install --prefix "$RUNNER_TEMP/lint-stylelint/npm" --ignore-scripts --no-audit --no-fund --no-save \
           "stylelint@$VERSION" "stylelint-config-standard@$CONFIG_STANDARD_VERSION"
         echo "ℹ️ Installed Stylelint $("$RUNNER_TEMP/lint-stylelint/npm/node_modules/.bin/stylelint" --version)"
       env:
         VERSION: "${{inputs.version}}"
         CONFIG_STANDARD_VERSION: "${{inputs.config-standard-version}}"
+        NPM_CACHE_CERT: "${{inputs.npm-cache-cert}}"
 
     # The repository's .stylelintrc.yml is found from the working folder; --config-basedir lets its "extends" resolve
     # stylelint-config-standard from the temporary install rather than the repository's node_modules.
