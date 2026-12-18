@@ -267,14 +267,11 @@ jobs:
               .filter(file => fs.existsSync(file))
               .sort();
 
-            for (const file of actionFiles) {
-              const relative = path.relative(process.env.GITHUB_WORKSPACE, file);
-              const lines = fs.readFileSync(file, 'utf8').split('\n');
-              let changed = false;
-
-              // Checksum inputs linked to a version input, each with the asset name its SHA-256 is computed from.
+            // Reads the checksum inputs linked to a version input, each with the asset name its SHA-256 is computed from.
+            // Version inputs with a malformed checksum link are returned in brokenLinks and never bumped, so no checksum can
+            // be left stale.
+            const readChecksumLinks = (lines, relative) => {
               const checksums = [];
-              // Version inputs with a malformed checksum link are never bumped, so no checksum can be left stale.
               const brokenLinks = new Set();
               for (let i = 0; i < lines.length; i++) {
                 const link = checksumPattern.exec(lines[i]);
@@ -293,88 +290,131 @@ jobs:
                 checksums.push({ versionInput: link[1], asset: link[2], input: input[1], defaultIndex });
               }
 
+              return { checksums, brokenLinks };
+            };
+
+            // Returns the latest stable version of kind:identifier, or undefined after recording why there is none.
+            const lookupLatest = async (relative, name, kind, identifier) => {
+              let latest;
+              try {
+                latest = await resolvers[kind](identifier);
+              } catch (error) {
+                failures.push(`${relative}: ${name}: looking up ${kind}:${identifier} failed: ${error.message}`);
+                return undefined;
+              }
+
+              // Validate before logging, so a malformed value from a download is never written to the log or a file.
+              if (typeof latest !== 'string' || !versionPattern.test(latest)) {
+                failures.push(`${relative}: ${name}: ${kind}:${identifier} returned no stable version`);
+                return undefined;
+              }
+
+              return latest;
+            };
+
+            // Recomputes every checksum linked to the version input from the new release first; returns the updates, or
+            // undefined after recording why the version cannot be bumped.
+            const linkedChecksumUpdates = async ({ relative, name, kind, identifier, latest }, { checksums, brokenLinks }) => {
+              const linked = checksums.filter(checksum => checksum.versionInput === name);
+              if (brokenLinks.has(name)) {
+                failures.push(`${relative}: ${name}: a linked checksum annotation is malformed; not bumped`);
+                return undefined;
+              }
+
+              if (linked.length > 0 && kind !== 'github-release') {
+                failures.push(`${relative}: ${name}: checksum inputs are only supported for github-release sources; not bumped`);
+                return undefined;
+              }
+
+              const updates = [];
+              try {
+                for (const checksum of linked) {
+                  const asset = checksum.asset.replaceAll('{version}', latest);
+                  updates.push({ ...checksum, sha256: await releaseAssetSha256(identifier, asset) });
+                }
+              } catch (error) {
+                failures.push(`${relative}: ${name}: computing the SHA-256 of a ${latest} asset failed, so it was not bumped: ${error.message}`);
+                return undefined;
+              }
+
+              return updates;
+            };
+
+            // Bumps the annotated version input in lines, with its linked checksums, when a newer stable release exists.
+            // Returns the bump description, or undefined when the input was left unchanged.
+            const bumpAnnotatedInput = async ({ lines, annotationIndex, annotation, input, relative }, links) => {
+              const [, kind, identifier] = annotation;
+              const defaultIndex = input === null ? -1 : findDefault(lines, annotationIndex + 1);
+              const current = defaultIndex === -1 ? undefined : defaultPattern.exec(lines[defaultIndex])[2];
+              if (input === null || current === undefined || !versionPattern.test(current) || resolvers[kind] === undefined) {
+                failures.push(`${relative}:${annotationIndex + 1}: the annotation must be followed by an input with a quoted stable version default`);
+                return undefined;
+              }
+
+              const name = input[1];
+              const latest = await lookupLatest(relative, name, kind, identifier);
+              if (latest === undefined) {
+                return undefined;
+              }
+
+              if (compareVersions(latest, current) <= 0) {
+                core.info(`✅ ${relative} ${name} (${kind}:${identifier}) is current at ${current}`);
+                return undefined;
+              }
+
+              const updates = await linkedChecksumUpdates({ relative, name, kind, identifier, latest }, links);
+              if (updates === undefined) {
+                return undefined;
+              }
+
+              lines[defaultIndex] = `${defaultPattern.exec(lines[defaultIndex])[1]}"${latest}"`;
+              for (const update of updates) {
+                lines[update.defaultIndex] = `${defaultPattern.exec(lines[update.defaultIndex])[1]}"${update.sha256}"`;
+              }
+
+              const checksumNote = updates.length === 0 ? '' : `, with ${updates.map(update => update.input).join(', ')}`;
+              const bump = `${kind}:${identifier} ${current} -> ${latest} (${relative} ${name}${checksumNote})`;
+              core.info(`ℹ️ Bumping \u001b[38;5;6m${bump}`);
+              core.notice(`Bumping ${bump}`);
+              return bump;
+            };
+
+            // Bumps every annotated version input in one action file and writes the file when any input changed.
+            const bumpActionFile = async file => {
+              const relative = path.relative(process.env.GITHUB_WORKSPACE, file);
+              const lines = fs.readFileSync(file, 'utf8').split('\n');
+              const links = readChecksumLinks(lines, relative);
               const versionInputs = new Set();
+              let changed = false;
               for (let i = 0; i < lines.length; i++) {
                 const annotation = annotationPattern.exec(lines[i]);
                 if (annotation === null) {
                   continue;
                 }
 
-                const [, kind, identifier] = annotation;
                 const input = inputPattern.exec(lines[i + 1] ?? '');
-                const defaultIndex = input === null ? -1 : findDefault(lines, i + 1);
                 if (input !== null) {
                   versionInputs.add(input[1]);
                 }
 
-                const current = defaultIndex === -1 ? undefined : defaultPattern.exec(lines[defaultIndex])[2];
-                if (input === null || current === undefined || !versionPattern.test(current) || resolvers[kind] === undefined) {
-                  failures.push(`${relative}:${i + 1}: the annotation must be followed by an input with a quoted stable version default`);
-                  continue;
+                const bump = await bumpAnnotatedInput({ lines, annotationIndex: i, annotation, input, relative }, links);
+                if (bump !== undefined) {
+                  bumps.push(bump);
+                  changed = true;
                 }
-
-                let latest;
-                try {
-                  latest = await resolvers[kind](identifier);
-                } catch (error) {
-                  failures.push(`${relative}: ${input[1]}: looking up ${kind}:${identifier} failed: ${error.message}`);
-                  continue;
-                }
-
-                // Validate before logging, so a malformed value from a download is never written to the log or a file.
-                if (typeof latest !== 'string' || !versionPattern.test(latest)) {
-                  failures.push(`${relative}: ${input[1]}: ${kind}:${identifier} returned no stable version`);
-                  continue;
-                }
-
-                if (compareVersions(latest, current) <= 0) {
-                  core.info(`✅ ${relative} ${input[1]} (${kind}:${identifier}) is current at ${current}`);
-                  continue;
-                }
-
-                // Every linked checksum is recomputed from the new release first; if any fails, the version is not bumped.
-                const linked = checksums.filter(checksum => checksum.versionInput === input[1]);
-                if (brokenLinks.has(input[1])) {
-                  failures.push(`${relative}: ${input[1]}: a linked checksum annotation is malformed; not bumped`);
-                  continue;
-                }
-
-                if (linked.length > 0 && kind !== 'github-release') {
-                  failures.push(`${relative}: ${input[1]}: checksum inputs are only supported for github-release sources; not bumped`);
-                  continue;
-                }
-
-                const updates = [];
-                try {
-                  for (const checksum of linked) {
-                    const asset = checksum.asset.replaceAll('{version}', latest);
-                    updates.push({ ...checksum, sha256: await releaseAssetSha256(identifier, asset) });
-                  }
-                } catch (error) {
-                  failures.push(`${relative}: ${input[1]}: computing the SHA-256 of a ${latest} asset failed, so it was not bumped: ${error.message}`);
-                  continue;
-                }
-
-                lines[defaultIndex] = `${defaultPattern.exec(lines[defaultIndex])[1]}"${latest}"`;
-                for (const update of updates) {
-                  lines[update.defaultIndex] = `${defaultPattern.exec(lines[update.defaultIndex])[1]}"${update.sha256}"`;
-                }
-
-                changed = true;
-                const checksumNote = updates.length === 0 ? '' : `, with ${updates.map(update => update.input).join(', ')}`;
-                const bump = `${kind}:${identifier} ${current} -> ${latest} (${relative} ${input[1]}${checksumNote})`;
-                bumps.push(bump);
-                core.info(`ℹ️ Bumping \u001b[38;5;6m${bump}`);
-                core.notice(`Bumping ${bump}`);
               }
 
-              for (const checksum of checksums.filter(candidate => !versionInputs.has(candidate.versionInput))) {
+              for (const checksum of links.checksums.filter(candidate => !versionInputs.has(candidate.versionInput))) {
                 failures.push(`${relative}: ${checksum.input}: its version-checksum names ${checksum.versionInput}, which has no version-source`);
               }
 
               if (changed) {
                 fs.writeFileSync(file, lines.join('\n'));
               }
+            };
+
+            for (const file of actionFiles) {
+              await bumpActionFile(file);
             }
 
             core.setOutput('failures', failures.join('\n'));
