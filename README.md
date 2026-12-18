@@ -238,9 +238,10 @@ Adding a tool or a version input needs only the comment; inputs without one are 
 For a release that publishes no checksum file, each asset's SHA-256 is pinned as an input and linked to the version
 input with a comment directly above it, in the form `# version-checksum: <version input> asset=<asset name>`, where
 `{version}` in the asset name is replaced by the new version. The default must be the quoted lower-case hex SHA-256.
-When that version is bumped, the workflow downloads each linked asset from the new `github-release` release, computes
-its SHA-256 and writes it in the same commit; if any download or hash fails, the version is not bumped and the failure
-is reported. `lint-dotenv-linter` uses this for its `sha256-x86_64` and `sha256-aarch64` inputs.
+When that version is bumped, the workflow takes each linked asset's SHA-256 from the `digest` GitHub records for it in
+the new `github-release` release, downloading and hashing the asset only when that digest is missing or invalid, and
+writes it in the same commit; if an asset is missing or a download or hash fails, the version is not bumped and the
+failure is reported. `lint-dotenv-linter` uses this for its `sha256-x86_64` and `sha256-aarch64` inputs.
 This covers every action under `.github/actions`, not only the `lint-*` ones: the deployment's `cfn-lint` action
 carries the same annotated cfn-lint `version` as `lint-cfn-lint`, so both are bumped together.
 The ESLint action's `typescript-version` has no comment, because it must stay inside `@typescript-eslint/parser`'s

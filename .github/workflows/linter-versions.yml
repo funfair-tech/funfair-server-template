@@ -16,9 +16,10 @@
 #
 # A SHA-256 input for a github-release asset is linked to its version input with a comment on the line directly above it:
 #   # version-checksum: <version input name> asset=<asset file name, where {version} is replaced by the new version>
-# Its default must be a quoted 64-character lower-case hex SHA-256. When the version input is bumped, every linked asset
-# is downloaded from the release the lookup found and its SHA-256 is written in the same commit; if any download or hash
-# fails, that version is not bumped and the failure is reported.
+# Its default must be a quoted 64-character lower-case hex SHA-256. When the version input is bumped, each linked asset's
+# SHA-256 is taken from the digest GitHub records for it in the release the lookup found, or, when that digest is missing
+# or not a valid SHA-256, from downloading and hashing the asset, and is written in the same commit; if an asset is
+# missing or a download or hash fails, that version is not bumped and the failure is reported.
 name: "Repo: Update linter versions to latest released versions"
 on:
   push:
@@ -141,6 +142,7 @@ jobs:
             const annotationPattern = /^ {2}# version-source: ([a-z-]+):(\S+)$/;
             const checksumPattern = /^ {2}# version-checksum: ([A-Za-z0-9_-]+) asset=([A-Za-z0-9._{}-]+)$/;
             const sha256Pattern = /^[0-9a-f]{64}$/;
+            const digestPattern = /^sha256:([0-9a-f]{64})$/;
             const inputPattern = /^ {2}([A-Za-z0-9_-]+):$/;
             const defaultPattern = /^( {4}default: )"([^"]*)"$/;
             // One attempt plus four retries, each capped at 60 seconds, all within 300 seconds per lookup.
@@ -196,20 +198,22 @@ jobs:
               return { owner, repo };
             };
 
-            // The tag each github-release lookup resolved, so checksum assets are read from that same release.
-            const releaseTags = new Map();
-
-            // Downloads a release asset of the release the version lookup resolved and returns its SHA-256.
-            const releaseAssetSha256 = async (repository, asset) => {
-              const tag = releaseTags.get(repository);
-              const parameters = { ...splitRepository(repository), tag };
-              const { data: release } = await retry(`${repository} release ${tag}`, () => github.rest.repos.getReleaseByTag(parameters));
+            // Returns the SHA-256 of an asset of the release the version lookup resolved: the digest GitHub records for the
+            // asset when it is a valid SHA-256, otherwise the hash of the downloaded asset.
+            const releaseAssetSha256 = async (release, asset) => {
               const match = release.assets.find(candidate => candidate.name === asset);
               if (match === undefined) {
-                throw new Error(`release ${tag} has no asset ${asset}`);
+                throw new Error(`release ${release.tag_name} has no asset ${asset}`);
+              }
+
+              const digest = digestPattern.exec(match.digest ?? '');
+              if (digest !== null) {
+                core.info(`✅ ${asset}: digest from release`);
+                return digest[1];
               }
 
               const content = await fetchWithRetry(asset, match.browser_download_url, {}, async response => Buffer.from(await response.arrayBuffer()));
+              core.info(`⚠️ ${asset}: no digest, downloaded and hashed`);
               return crypto.createHash('sha256').update(content).digest('hex');
             };
 
@@ -232,8 +236,7 @@ jobs:
               },
               'github-release': async repository => {
                 const { data } = await retry(`${repository} latest release`, () => github.rest.repos.getLatestRelease(splitRepository(repository)));
-                releaseTags.set(repository, data.tag_name);
-                return withoutPrefix(data.tag_name, 'v');
+                return { version: withoutPrefix(data.tag_name, 'v'), release: data };
               },
               'github-tag': async spec => {
                 const [repository, prefix = ''] = spec.split(':');
@@ -292,28 +295,30 @@ jobs:
               return { checksums, brokenLinks };
             };
 
-            // Returns the latest stable version of kind:identifier, or undefined after recording why there is none.
+            // Returns the latest stable version of kind:identifier, with the release it came from for a github-release
+            // source, or undefined after recording why there is none.
             const lookupLatest = async (relative, name, kind, identifier) => {
-              let latest;
+              let resolved;
               try {
-                latest = await resolvers[kind](identifier);
+                resolved = await resolvers[kind](identifier);
               } catch (error) {
                 failures.push(`${relative}: ${name}: looking up ${kind}:${identifier} failed: ${error.message}`);
                 return undefined;
               }
 
+              const { version: latest, release } = typeof resolved === 'object' && resolved !== null ? resolved : { version: resolved };
               // Validate before logging, so a malformed value from a download is never written to the log or a file.
               if (typeof latest !== 'string' || !versionPattern.test(latest)) {
                 failures.push(`${relative}: ${name}: ${kind}:${identifier} returned no stable version`);
                 return undefined;
               }
 
-              return latest;
+              return { latest, release };
             };
 
             // Recomputes every checksum linked to the version input from the new release first; returns the updates, or
             // undefined after recording why the version cannot be bumped.
-            const linkedChecksumUpdates = async ({ relative, name, kind, identifier, latest }, { checksums, brokenLinks }) => {
+            const linkedChecksumUpdates = async ({ relative, name, kind, latest, release }, { checksums, brokenLinks }) => {
               const linked = checksums.filter(checksum => checksum.versionInput === name);
               if (brokenLinks.has(name)) {
                 failures.push(`${relative}: ${name}: a linked checksum annotation is malformed; not bumped`);
@@ -329,7 +334,7 @@ jobs:
               try {
                 for (const checksum of linked) {
                   const asset = checksum.asset.replaceAll('{version}', latest);
-                  updates.push({ ...checksum, sha256: await releaseAssetSha256(identifier, asset) });
+                  updates.push({ ...checksum, sha256: await releaseAssetSha256(release, asset) });
                 }
               } catch (error) {
                 failures.push(`${relative}: ${name}: computing the SHA-256 of a ${latest} asset failed, so it was not bumped: ${error.message}`);
@@ -350,17 +355,19 @@ jobs:
               }
 
               const name = input[1];
-              const latest = await lookupLatest(relative, name, kind, identifier);
-              if (latest === undefined) {
+              const resolved = await lookupLatest(relative, name, kind, identifier);
+              if (resolved === undefined) {
                 return undefined;
               }
+
+              const { latest, release } = resolved;
 
               if (compareVersions(latest, current) <= 0) {
                 core.info(`✅ ${relative} ${name} (${kind}:${identifier}) is current at ${current}`);
                 return undefined;
               }
 
-              const updates = await linkedChecksumUpdates({ relative, name, kind, identifier, latest }, links);
+              const updates = await linkedChecksumUpdates({ relative, name, kind, latest, release }, links);
               if (updates === undefined) {
                 return undefined;
               }
