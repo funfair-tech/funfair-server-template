@@ -13,6 +13,12 @@ inputs:
 runs:
   using: "composite"
   steps:
+    - name: "Setup Python"
+      if: inputs.tool != 'actionlint'
+      uses: actions/setup-python@42375524e23c412d93fb67b49958b491fce71c38 # v5.6.0
+      with:
+        python-version: "3.13"
+
     - name: "Setup Go"
       if: inputs.tool == 'actionlint'
       uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0

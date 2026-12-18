@@ -182,7 +182,8 @@ with the repository's actionlint or yamllint configuration. These jobs run
 alongside Super-Linter for comparison; Super-Linter remains enabled for its
 other checks until their standalone replacements are validated.
 
-Run the same workspace check locally with Python 3 and Git installed:
+Both CI actions provision Python 3.13 with `venv` support. Local runs need
+Python 3 with `venv` and `pip` support, as well as Git:
 
 ```bash
 PYTHONPATH=.github/actions python3 \
@@ -199,8 +200,8 @@ PYTHONPATH=.github/actions python3 \
 This runner does not update the machine-wide hooks maintained in `credfeto-global-pre-commit`; those hooks still use
 the SQLFluff installed on the developer's host and need a separate change to follow this version source.
 
-Run the Arch-aligned PR lint tools locally with Python 3, Git, and Go installed.
-Go is needed to build `actionlint`.
+Run the Arch-aligned PR lint tools locally with Python 3 with `venv` and `pip`
+support, and Git installed. Go is needed to build `actionlint`.
 
 ```bash
 PYTHONPATH=.github/actions python3 \
