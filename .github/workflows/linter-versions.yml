@@ -1,4 +1,4 @@
---- # Create a new branch bumping the pinned linter versions in the lint-* composite actions to their latest stable releases
+--- # Create a new branch bumping the pinned linter versions in the composite actions to their latest stable releases
 # Maintain in repo: funfair-server-template
 #
 # Every composite action input that pins a tool version carries a comment on the line directly above it, in the form
@@ -21,6 +21,7 @@ on:
     # Sort order: this workflow first, then actions alphabetical, ascending, case-insensitive
     paths:
       - ".github/workflows/linter-versions.yml"
+      - ".github/actions/cfn-lint/**"
       - ".github/actions/commit/**"
       - ".github/actions/lint-*/**"
   schedule:

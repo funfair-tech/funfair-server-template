@@ -7,6 +7,12 @@ inputs:
   template:
     description: "Path to the CloudFormation template file to lint"
     required: true
+  # Keep in step with lint-cfn-lint's version; linter-versions.yml bumps both.
+  # version-source: pypi:cfn-lint
+  version:
+    description: "cfn-lint version to install from PyPI"
+    required: false
+    default: "1.64.0"
 
 runs:
   using: composite
@@ -31,8 +37,10 @@ runs:
       run: |
         mkdir -p "$(dirname "$CFN_LINT_VENV")"
         python -m venv "$CFN_LINT_VENV"
-        echo "cfn-lint==1.59.0" >"$CFN_LINT_VENV/requirements.txt"
+        echo "cfn-lint==$VERSION" >"$CFN_LINT_VENV/requirements.txt"
         "$CFN_LINT_VENV/bin/pip" install --quiet -r "$CFN_LINT_VENV/requirements.txt"
+      env:
+        VERSION: "${{inputs.version}}"
 
     - name: "Run Cloud Formation Linter"
       shell: bash
