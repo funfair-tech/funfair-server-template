@@ -163,7 +163,6 @@ jobs:
               throw lastError;
             };
 
-            // Fetches url with retries, sending the shared User-Agent with the given headers, and returns readBody(response).
             const fetchWithRetry = (description, url, headers, readBody) =>
               retry(description, async () => {
                 const requestHeaders = { ...headers, 'User-Agent': 'linter-version-bump (GitHub Actions)' };
@@ -340,7 +339,6 @@ jobs:
               return updates;
             };
 
-            // Bumps the annotated version input in lines, with its linked checksums, when a newer stable release exists.
             // Returns the bump description, or undefined when the input was left unchanged.
             const bumpAnnotatedInput = async ({ lines, annotationIndex, annotation, input, relative }, links) => {
               const [, kind, identifier] = annotation;
@@ -379,7 +377,6 @@ jobs:
               return bump;
             };
 
-            // Bumps every annotated version input in one action file and writes the file when any input changed.
             const bumpActionFile = async file => {
               const relative = path.relative(process.env.GITHUB_WORKSPACE, file);
               const lines = fs.readFileSync(file, 'utf8').split('\n');
