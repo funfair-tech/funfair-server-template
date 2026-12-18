@@ -9,8 +9,8 @@ exclude_rules = RF05
 # RF02 - Unqualified reference 'Latin1_General_CI_AS' found in select with more than one referenced table/view | [references.qualification]
 # RF03 - | Unqualified reference 'Latin1_General_CI_AS' found in | single table select. | [references.consistent]
 # RF05 = Do not use special characters in identifiers. | [references.special_chars]
-# SQLFluff runs as a standalone PR and SQL-build check at the current Arch version.
-# Keep this configuration aligned with the root .sqlfluff file.
+# SQLFluff runs in the lint-code-sqlfluff PR check and in SQL builds, at the version pinned in .github/actions/lint-sqlfluff.
+# The root .sqlfluff is a symlink to this file, so SQLFluff finds it from the repository root.
 
 prefer_quoted_identifiers = true
 

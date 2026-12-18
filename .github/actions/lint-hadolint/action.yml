@@ -1,0 +1,65 @@
+--- # Lint changed Dockerfiles with Hadolint
+# Maintain in repo: funfair-server-template
+name: "Lint: Hadolint"
+description: "Installs a pinned Hadolint release binary, verified against the release's checksums, and lints the Dockerfile* files changed against base-ref"
+
+inputs:
+  base-ref:
+    description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
+    required: true
+  version:
+    description: "Hadolint release version to install, without the leading v"
+    required: false
+    default: "2.17.0"
+
+runs:
+  using: composite
+  # Sort order: execution order
+  steps:
+    - name: "Select changed Dockerfiles"
+      id: files
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/lint-hadolint"
+        git diff -z --name-only --diff-filter=d --merge-base "origin/$BASE_REF" HEAD -- \
+          ':(glob)**/Dockerfile*' > "$RUNNER_TEMP/lint-hadolint/files"
+        echo "count=$(tr -cd '\0' < "$RUNNER_TEMP/lint-hadolint/files" | wc -c)" >> "$GITHUB_OUTPUT"
+      env:
+        BASE_REF: "${{inputs.base-ref}}"
+
+    - name: "Report no Dockerfiles"
+      if: steps.files.outputs.count == '0'
+      shell: bash
+      run: echo "ℹ️ No changed Dockerfiles; skipping Hadolint"
+
+    # The release's checksums.sha256 lists every binary, written by sha256sum -b as "<hash> *<file>".
+    - name: "Install Hadolint"
+      if: steps.files.outputs.count != '0'
+      shell: bash
+      run: |
+        cd "$RUNNER_TEMP/lint-hadolint"
+        case "$RUNNER_ARCH" in
+          X64) asset=hadolint-linux-x86_64 ;;
+          ARM64) asset=hadolint-linux-arm64 ;;
+          *) echo "::error::❌ Hadolint has no release binary for runner architecture $RUNNER_ARCH"; exit 1 ;;
+        esac
+        base="https://github.com/hadolint/hadolint/releases/download/v${VERSION}"
+        curl --fail --silent --show-error --location --retry 3 --output "$asset" "$base/$asset"
+        curl --fail --silent --show-error --location --retry 3 --output checksums.sha256 "$base/checksums.sha256"
+        grep -E "^[0-9a-f]{64} [ *]${asset}\$" checksums.sha256 | sha256sum --check --strict -
+        mkdir bin
+        install -m 0755 "$asset" bin/hadolint
+        bin/hadolint --version
+      env:
+        VERSION: "${{inputs.version}}"
+
+    # Hadolint reads the repository's .hadolint.yaml from the working folder.
+    - name: "Run Hadolint"
+      if: steps.files.outputs.count != '0'
+      shell: bash
+      run: xargs -0 -r -a "$RUNNER_TEMP/lint-hadolint/files" -- "$RUNNER_TEMP/lint-hadolint/bin/hadolint" --
+
+    - name: "Remove Hadolint"
+      if: always()
+      shell: bash
+      run: rm -rf "$RUNNER_TEMP/lint-hadolint"

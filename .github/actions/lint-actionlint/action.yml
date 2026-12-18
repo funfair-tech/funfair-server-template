@@ -1,0 +1,65 @@
+--- # Lint changed workflow files with actionlint
+# Maintain in repo: funfair-server-template
+name: "Lint: actionlint"
+description: "Installs a pinned actionlint release binary, verified against the release's checksums, and lints the workflow files changed against base-ref"
+
+inputs:
+  base-ref:
+    description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
+    required: true
+  version:
+    description: "actionlint release version to install, without the leading v"
+    required: false
+    default: "1.7.12"
+
+runs:
+  using: composite
+  # Sort order: execution order
+  steps:
+    - name: "Select changed workflow files"
+      id: files
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/lint-actionlint"
+        git diff -z --name-only --diff-filter=d --merge-base "origin/$BASE_REF" HEAD -- \
+          ':(glob).github/workflows/*.yml' ':(glob).github/workflows/*.yaml' > "$RUNNER_TEMP/lint-actionlint/files"
+        echo "count=$(tr -cd '\0' < "$RUNNER_TEMP/lint-actionlint/files" | wc -c)" >> "$GITHUB_OUTPUT"
+      env:
+        BASE_REF: "${{inputs.base-ref}}"
+
+    - name: "Report no workflow files"
+      if: steps.files.outputs.count == '0'
+      shell: bash
+      run: echo "ℹ️ No changed workflow files; skipping actionlint"
+
+    - name: "Install actionlint"
+      if: steps.files.outputs.count != '0'
+      shell: bash
+      run: |
+        cd "$RUNNER_TEMP/lint-actionlint"
+        case "$RUNNER_ARCH" in
+          X64) arch=amd64 ;;
+          ARM64) arch=arm64 ;;
+          *) echo "::error::❌ actionlint has no release binary for runner architecture $RUNNER_ARCH"; exit 1 ;;
+        esac
+        asset="actionlint_${VERSION}_linux_${arch}.tar.gz"
+        base="https://github.com/rhysd/actionlint/releases/download/v${VERSION}"
+        curl --fail --silent --show-error --location --retry 3 --output "$asset" "$base/$asset"
+        curl --fail --silent --show-error --location --retry 3 --output checksums.txt "$base/actionlint_${VERSION}_checksums.txt"
+        grep -F "  $asset" checksums.txt | sha256sum --check --strict -
+        mkdir bin
+        tar -xzf "$asset" -C bin actionlint
+        bin/actionlint -version
+      env:
+        VERSION: "${{inputs.version}}"
+
+    # actionlint reads .github/actionlint.yaml from the repository and checks run: scripts with the runner's shellcheck.
+    - name: "Run actionlint"
+      if: steps.files.outputs.count != '0'
+      shell: bash
+      run: xargs -0 -r -a "$RUNNER_TEMP/lint-actionlint/files" -- "$RUNNER_TEMP/lint-actionlint/bin/actionlint" --
+
+    - name: "Remove actionlint"
+      if: always()
+      shell: bash
+      run: rm -rf "$RUNNER_TEMP/lint-actionlint"

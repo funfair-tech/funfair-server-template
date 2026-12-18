@@ -132,8 +132,8 @@ for fork pull requests by default:
   pull request's Docker image must build from public base images.
 - `pr-update.yml` and `on-pr-closed.yml` skip fork pull requests, and `pr-update-fork.yml` and
   `pr-update-fork-apply.yml` read no secret.
-- The `build-pre-release` job in `build-and-publish-pre-release.yml` and the `poutine` job in `pr-lint.yml` hold
-  write permissions, so their checkout does not keep `github.token` in the git config for a fork pull request.
+- The `build-pre-release` job in `build-and-publish-pre-release.yml` and the `lint-code-poutine` job in `pr-lint.yml`
+  hold write permissions, so their checkout does not keep `github.token` in the git config for a fork pull request.
 
 Like the runner guards, these are best effort for `pull_request` workflows, because a fork can edit its own copy.
 Workflow permissions cannot be set per event, so a fork pull request run asks for the same scopes as an in-repo run.
@@ -170,73 +170,51 @@ file under `.github/workflows/`.
 
 ## PR lint jobs
 
-Each PR linter runs in its own required `lint-code-<tool>` job; Super-Linter is
-not used. Jobs check only changed files and skip installation when none match.
-Ansible and CloudFormation checks select files by their conventional paths or
-template names rather than treating every YAML file as a playbook or template.
-Dockerfiles retain both checks: `dockerfilelint` and Hadolint.
+Each PR linter runs in its own required `lint-code-<tool>` job; Super-Linter is not used. The tool set and file
+triggers follow the "Super-linter equivalent" table of `credfeto-global-pre-commit`. Each job calls a composite action
+at `.github/actions/lint-<tool>/action.yml` that holds all of its logic inline: it lists the files changed against
+the merge base with the pull request's base branch, skips with an `ℹ️` message when none match, and otherwise
+installs the tool and lints only those files with the repository's configuration. Nothing runs in a container.
 
-Tools available in Arch Linux Core or Extra run in an isolated Arch container
-at the current package version, which the runner checks against Arch package
-metadata. Other tools use their latest upstream release or registry version in
-a temporary container. Those upstream versions can change lint results without
-a repository change; each runner reports the version it installs. Local runs of
-these containers require Python 3, Git, and Docker:
+Each action pins its tool to an exact version in its `version` input default; callers pass none. Tools are installed
+under the runner's temporary folder and removed when the job ends:
 
-```bash
-PYTHONPATH=.github/actions python3 \
-  .github/actions/standalone-linter/run.py --tool shellcheck \
-  --base-ref origin/main
-```
+<!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
 
-The machine-wide hooks maintained in `credfeto-global-pre-commit` have not
-changed and may use different local versions; this PR migration changes only
-the checks in this repository.
+| Job | Tool and source | Files |
+| --- | --- | --- |
+| `lint-code-actionlint` | actionlint release binary, verified against the release checksums | `.github/workflows/*.yml/yaml` |
+| `lint-code-ansible-lint` | `ansible-lint` from PyPI | Every pull request; scans the repository, excluding `.github` |
+| `lint-code-cfn-lint` | `cfn-lint` from PyPI | `*.yaml/yml/json/template` with a top-level `AWSTemplateFormatVersion` key |
+| `lint-code-check-json` | `check-json` from the `pre-commit-hooks` PyPI package | `*.json` |
+| `lint-code-check-xml` | `check-xml` from the `pre-commit-hooks` PyPI package | `*.xml` |
+| `lint-code-check-yaml` | `check-yaml` from the `pre-commit-hooks` PyPI package | `*.yml/yaml` |
+| `lint-code-composite-action-lint` | `composite-action-lint` built with a pinned `go install` | `.github/actions/**/*.yml/yaml` |
+| `lint-code-dotenv-linter` | `dotenv-linter` built from crates.io with `cargo install --locked` | `.env` / `.env.*` |
+| `lint-code-eslint` | `eslint` from npm | `*.js/jsx/ts/tsx`; skipped without a `package.json` and an ESLint flat config |
+| `lint-code-flake8` | `flake8` from PyPI | `*.py` |
+| `lint-code-hadolint` | Hadolint release binary, verified against the release checksums | `Dockerfile*` |
+| `lint-code-markdownlint` | `markdownlint-cli` from npm | `*.md`, except `CHANGELOG.md` |
+| `lint-code-pylint` | `pylint` from PyPI | `*.py` |
+| `lint-code-shellcheck` | ShellCheck from the `shellcheck-py` PyPI package | Shell scripts by extension or shebang, and extensionless files whose first line is a `# shellcheck shell=...` directive |
+| `lint-code-sqlfluff` | `sqlfluff` from PyPI | `*.sql` |
+| `lint-code-stylelint` | `stylelint` and `stylelint-config-standard` from npm | `*.css` |
+| `lint-code-xmllint` | `xmllint` provided by the runner | `*.xml` |
+| `lint-code-yamllint` | `yamllint` from PyPI | `*.yml/yaml` |
+
+PyPI tools are installed into a Python 3.13 virtual environment and npm tools with `--ignore-scripts`. The
+`lint-code-trufflehog`, `lint-code-poutine` and `lint-code-zizmor` jobs keep their own actions. These versions can
+differ from the tools installed on a developer's host by `credfeto-global-pre-commit`.
 
 ## SQLFluff
 
-When there are SQL files to lint, PR lint and SQL builds read the current `sqlfluff` package version from Arch Linux
-Extra, then install that exact PyPI version into a temporary Python virtual environment. This keeps the version
-independent of the runner's operating system; an Arch metadata or installation
-failure fails the check rather than falling back to an older system version.
-PR lint checks changed SQL files, while SQL builds check non-ignored workspace
-SQL files and exclude generated `bin` and `obj` directories.
-
-PR lint also runs `actionlint`, Pylint, and `yamllint` as separate required
-jobs. Each resolves its tool version from Arch Linux Extra and checks changed
-files with the repository's actionlint or yamllint configuration.
-
-Both CI actions provision Python 3.13 with `venv` support. Local runs need
-Python 3 with `venv` and `pip` support, as well as Git:
+The `lint-sqlfluff` action runs in two modes. PR lint uses `mode: "pr"` to check the `*.sql` files changed against the
+base branch; SQL builds (`.github/actions/sql`) use `mode: "workspace"` to check every non-ignored `*.sql` file outside
+generated `bin` and `obj` folders. Both use the version pinned in the action and the repository's `.sqlfluff`
+configuration. Run the same check locally with that SQLFluff version:
 
 ```bash
-PYTHONPATH=.github/actions python3 \
-  .github/actions/sqlfluff/run.py --mode workspace
-```
-
-To check only SQL files changed from a local base branch, pass a base ref that exists in the checkout:
-
-```bash
-PYTHONPATH=.github/actions python3 \
-  .github/actions/sqlfluff/run.py --mode pr --base-ref origin/main
-```
-
-This runner does not update the machine-wide hooks maintained in `credfeto-global-pre-commit`; those hooks still use
-the SQLFluff installed on the developer's host and need a separate change to follow this version source.
-
-Run the Arch-aligned PR lint tools locally with Python 3 with `venv` and `pip`
-support, and Git installed. Go is needed to build `actionlint`.
-
-```bash
-PYTHONPATH=.github/actions python3 \
-  .github/actions/arch-linter/arch_linter.py --tool actionlint \
-  --mode pr --base-ref origin/main
-PYTHONPATH=.github/actions python3 \
-  .github/actions/arch-linter/arch_linter.py --tool pylint \
-  --mode pr --base-ref origin/main
-PYTHONPATH=.github/actions python3 \
-  .github/actions/arch-linter/arch_linter.py --tool yamllint \
-  --mode pr --base-ref origin/main
+sqlfluff lint .
 ```
 
 ## Linter configuration
