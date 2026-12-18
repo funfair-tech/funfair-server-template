@@ -191,7 +191,7 @@ under the runner's temporary folder and removed when the job ends:
 | `lint-code-check-yaml` | `check-yaml` from the `pre-commit-hooks` PyPI package | `*.yml/yaml` |
 | `lint-code-composite-action-lint` | `composite-action-lint` built with a pinned `go install` | `.github/actions/**/*.yml/yaml` |
 | `lint-code-dotenv-linter` | `dotenv-linter` built from crates.io with `cargo install --locked` | `.env` / `.env.*` |
-| `lint-code-eslint` | `eslint` from npm | `*.js/jsx/ts/tsx`; skipped without a `package.json` and an ESLint flat config |
+| `lint-code-eslint` | `eslint`, `@typescript-eslint/parser` and `typescript` from npm | `*.js/jsx/ts/tsx`; skipped without an `eslint.config.*` flat config |
 | `lint-code-flake8` | `flake8` from PyPI | `*.py` |
 | `lint-code-hadolint` | Hadolint release binary, verified against the release checksums | `Dockerfile*` |
 | `lint-code-markdownlint` | `markdownlint-cli` from npm | `*.md`, except `CHANGELOG.md` |
@@ -224,6 +224,8 @@ than the input's `default`, commits the new defaults to a `depends/linters/<hash
 - `pypi:<package>`: the highest PyPI release made only of numbers, with at least one file not yanked.
 
 Adding a tool or a version input needs only the comment; inputs without one, such as checksums, are never changed.
+The ESLint action's `typescript-version` has no comment, because it must stay inside `@typescript-eslint/parser`'s
+TypeScript peer range, which the newest TypeScript release can be outside; update it by hand with `parser-version`.
 
 ## SQLFluff
 
@@ -242,7 +244,9 @@ Linter configuration is kept in `.github/linters` where tools support an
 explicit config path. Root-level config paths required for automatic tool
 discovery are symlinks to those canonical files; `.github/actionlint.yaml` and
 `.github/zizmor.yml` are also discovery symlinks. The legacy `.gitleaks` and
-current `.gitleaks.toml` configs are distinct.
+current `.gitleaks.toml` configs are distinct. ESLint uses the flat config
+`.github/linters/eslint.config.js` (root `eslint.config.js` symlink), which
+requires `@typescript-eslint/parser`.
 
 ## Dotnet tool versions
 
