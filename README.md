@@ -274,10 +274,11 @@ sqlfluff lint .
 ## Linter configuration
 
 Each linter's canonical configuration file is kept in `.github/linters`. Where a tool reads its configuration from the
-repository root, the root has a symlink of the same name to the canonical file (for example `.markdownlint.yml`,
-`.pylintrc`, `actionlint.yaml` and `zizmor.yml`); configs used by explicit path, such as `syft.yml`, have no root link. Ignore files such as `.markdownlintignore` are real files
-at the repository root, not links. The actionlint and zizmor jobs pass their `.github/linters` config explicitly
-(`.github/linters/actionlint.yaml` and `.github/linters/zizmor.yml`) rather than relying on discovery. The legacy
+repository root, the root has a symlink of the same name to the canonical file (for example `.markdownlint.yml` and
+`.pylintrc`); configs used by explicit path, such as `syft.yml`, have no root link. The root `actionlint.yaml` and
+`zizmor.yml` links are kept for consistency with that rule, but the actionlint and zizmor jobs do not read them: they
+pass `.github/linters/actionlint.yaml` and `.github/linters/zizmor.yml` explicitly. Ignore files such as
+`.markdownlintignore` are real files at the repository root, not links. The legacy
 `.gitleaks` and current `.gitleaks.toml` configs are distinct. ESLint uses the flat config
 `.github/linters/eslint.config.js` (root `eslint.config.js` symlink), which
 requires `@typescript-eslint/parser`.
