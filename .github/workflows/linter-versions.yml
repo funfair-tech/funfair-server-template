@@ -183,7 +183,7 @@ jobs:
                 return await readBody(response);
               });
 
-            const fetchJson = url => fetchWithRetry(url, url, { Accept: 'application/json' }, response => response.json());
+            const fetchJson = (url, accept = 'application/json') => fetchWithRetry(url, url, { Accept: accept }, response => response.json());
 
             // Numeric comparison, segment by segment; with equal leading segments the longer version is higher.
             const compareVersions = (a, b) => {
@@ -281,12 +281,12 @@ jobs:
               return results[operator];
             };
 
-            const satisfies = (version, range) => parseRange(range).some(bounds => bounds.every(bound => testBound(version, bound)));
+            const satisfies = (version, sets) => sets.some(bounds => bounds.every(bound => testBound(version, bound)));
 
             // Each stable release of an npm package, newest first, with its peerDependencies.
             const npmReleases = async name => {
               const url = `https://registry.npmjs.org/${name.replace('/', '%2f')}`;
-              const document = await fetchWithRetry(url, url, { Accept: 'application/vnd.npm.install-v1+json' }, response => response.json());
+              const document = await fetchJson(url, 'application/vnd.npm.install-v1+json');
               return Object.entries(document?.versions ?? {})
                 .filter(([version]) => versionPattern.test(version))
                 .map(([version, manifest]) => ({ version, peers: manifest?.peerDependencies ?? {} }))
@@ -305,7 +305,10 @@ jobs:
 
               const releases = await npmReleases(name);
               if (relation === 'accepts') {
-                const accepts = release => release.peers[sibling.identifier] !== undefined && satisfies(sibling.version, release.peers[sibling.identifier]);
+                const accepts = release => {
+                  const peerRange = release.peers[sibling.identifier];
+                  return peerRange !== undefined && satisfies(sibling.version, parseRange(peerRange));
+                };
                 return { version: releases.find(accepts)?.version };
               }
 
@@ -319,7 +322,8 @@ jobs:
                 throw new Error(`${sibling.identifier} ${sibling.version} declares no peer dependency on ${name}`);
               }
 
-              return { version: releases.find(release => satisfies(release.version, range))?.version };
+              const sets = parseRange(range);
+              return { version: releases.find(release => satisfies(release.version, sets))?.version };
             };
 
             // Returns the index of the quoted default line of the input declared at inputIndex, or -1.
@@ -359,7 +363,7 @@ jobs:
                 const data = await fetchJson(`https://registry.npmjs.org/-/package/${name.replace('/', '%2f')}/dist-tags`);
                 return { version: data?.latest };
               },
-              'npm-peer': async (spec, siblings) => resolveNpmPeer(spec, siblings),
+              'npm-peer': resolveNpmPeer,
               pypi: async name => {
                 const data = await fetchJson(`https://pypi.org/pypi/${encodeURIComponent(name)}/json`);
                 const released = Object.entries(data?.releases ?? {}).filter(([, files]) => files.some(file => !file.yanked));

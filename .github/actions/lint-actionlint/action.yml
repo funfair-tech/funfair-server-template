@@ -51,10 +51,11 @@ runs:
       run: |
         cd "$RUNNER_TEMP/lint-actionlint"
         case "$RUNNER_ARCH" in
-          X64) asset="actionlint_${VERSION}_linux_amd64.tar.gz"; sha256="$SHA256_X86_64" ;;
-          ARM64) asset="actionlint_${VERSION}_linux_arm64.tar.gz"; sha256="$SHA256_AARCH64" ;;
+          X64) arch=amd64; sha256="$SHA256_X86_64" ;;
+          ARM64) arch=arm64; sha256="$SHA256_AARCH64" ;;
           *) echo "::error::❌ actionlint has no release binary for runner architecture $RUNNER_ARCH"; exit 1 ;;
         esac
+        asset="actionlint_${VERSION}_linux_${arch}.tar.gz"
         curl --fail --silent --show-error --location --retry 3 --output "$asset" \
           "https://github.com/rhysd/actionlint/releases/download/v${VERSION}/$asset"
         if ! echo "$sha256  $asset" | sha256sum --check --strict -; then
