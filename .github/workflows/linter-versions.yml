@@ -11,15 +11,14 @@
 #   npm:<package>                               npm dist-tags latest
 #   npm-peer:<package>:fits:<input>             newest stable <package> inside the peer range the npm package pinned by
 #                                               <input> (an npm: input in the same action) declares for <package>
-#   npm-peer:<package>:accepts:<input>          newest stable <package> whose own peer range for the npm package pinned by
-#                                               <input> accepts the version <input> pins
 #   pypi:<package>                              highest PyPI release that is X.Y[.Z[.W]] with at least one file not yanked
 # The input's default must be a quoted version on its own "default:" line. This workflow reads every annotated input in
 # .github/actions/*/action.yml, so a new tool or input needs only the comment, not a change here. Inputs without the
 # comment are never touched. npm-peer inputs are resolved after the other inputs of the same action, against the version
-# their <input> was just bumped to, so a constrained pair is always bumped together. Peer ranges may use ^, ~, >=, >, <=,
-# <, = or bare versions, x and * wildcards, spaces (and) and || (or). A range that cannot be parsed (other syntax or an
-# empty || branch), in any release checked before a match is found, fails that input: it is reported and not bumped.
+# their <input> was just bumped to, so a constrained pair is bumped together; when the npm-peer input fails, it is
+# reported and not bumped, and its <input> keeps its own bump. Peer ranges may use ^, ~, >=, >, <=, <, = or bare
+# versions, x and * wildcards, spaces (and) and || (or). A range that cannot be parsed (other syntax or an empty ||
+# branch) fails that input: it is reported and not bumped.
 #
 # A SHA-256 input for a github-release asset is linked to its version input with a comment on the line directly above it:
 #   # version-checksum: <version input name> asset=<asset file name, where {version} is replaced by the new version>
@@ -294,24 +293,15 @@ jobs:
             };
 
             // npm-peer:<package>:fits:<input> is the newest <package> inside the peer range that the npm package pinned by
-            // <input> declares for it; npm-peer:<package>:accepts:<input> is the newest <package> whose own peer range for
-            // that npm package accepts the version pinned by <input>.
+            // <input> declares for it.
             const resolveNpmPeer = async (spec, siblings) => {
               const [name, relation, siblingInput, extra] = spec.split(':');
               const sibling = siblings.get(siblingInput);
-              if (extra !== undefined || (relation !== 'fits' && relation !== 'accepts') || sibling?.kind !== 'npm') {
-                throw new Error(`npm-peer:${spec} must be <package>:fits|accepts:<input with an npm version-source>`);
+              if (extra !== undefined || relation !== 'fits' || sibling?.kind !== 'npm') {
+                throw new Error(`npm-peer:${spec} must be <package>:fits:<input with an npm version-source>`);
               }
 
               const releases = await npmReleases(name);
-              if (relation === 'accepts') {
-                const accepts = release => {
-                  const peerRange = release.peers[sibling.identifier];
-                  return peerRange !== undefined && satisfies(sibling.version, parseRange(peerRange));
-                };
-                return { version: releases.find(accepts)?.version };
-              }
-
               const siblingRelease = (await npmReleases(sibling.identifier)).find(release => release.version === sibling.version);
               if (siblingRelease === undefined) {
                 throw new Error(`${sibling.identifier} ${sibling.version} was not found on npm`);
@@ -515,7 +505,7 @@ jobs:
               const versionInputs = new Set();
               let changed = false;
               // npm-peer sources are resolved after the rest, against the versions their sibling inputs were just bumped
-              // to, so a constrained pair is never written mismatched.
+              // to, so a constrained pair moves together whenever its npm-peer input resolves.
               for (const peerPass of [false, true]) {
                 const siblings = peerPass ? annotatedVersions(lines) : new Map();
                 for (let i = 0; i < lines.length; i++) {

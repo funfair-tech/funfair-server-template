@@ -243,20 +243,18 @@ failure is reported. `lint-actionlint`, `lint-dotenv-linter` and `lint-hadolint`
 and `sha256-aarch64` inputs.
 This covers every action under `.github/actions`, not only the `lint-*` ones: the deployment's `cfn-lint` action
 carries the same annotated cfn-lint `version` as `lint-cfn-lint`, so both are bumped together.
-An npm package that must fit another input of the same action uses a peer-aware kind, resolved after that action's
-other inputs so the pair is bumped together:
+An npm package that must fit another input of the same action uses `npm-peer:<package>:fits:<input>`: the newest
+stable `<package>` inside the peer range that the npm package pinned by `<input>` declares for it. It is resolved after
+that action's other inputs, against the version `<input>` was just bumped to, so the pair is bumped together:
 
-- `npm-peer:<package>:fits:<input>`: the newest stable `<package>` inside the peer range that the npm package pinned
-  by `<input>` declares for it. The ESLint action's `typescript-version` uses
-  `npm-peer:typescript:fits:parser-version`, because TypeScript must stay inside `@typescript-eslint/parser`'s peer
-  range, which the newest TypeScript release can be outside.
-- `npm-peer:<package>:accepts:<input>`: the newest stable `<package>` whose own peer range accepts the version
-  `<input>` pins. The Stylelint action's `config-standard-version` uses
-  `npm-peer:stylelint-config-standard:accepts:version`.
+- The ESLint action's `typescript-version` uses `npm-peer:typescript:fits:parser-version`, because TypeScript must stay
+  inside `@typescript-eslint/parser`'s peer range, which the newest TypeScript release can be outside.
+- The Stylelint action's `version` uses `npm-peer:stylelint:fits:config-standard-version`, because Stylelint must stay
+  inside `stylelint-config-standard`'s peer range, which the newest Stylelint release can be outside.
 
 Peer ranges may use `^`, `~`, `>=`, `>`, `<=`, `<`, `=` or bare versions, `x` and `*` wildcards, spaces (and) and `||`
-(or). A range that cannot be parsed (other syntax or an empty `||` branch), in any release checked before a match is
-found, fails that input: it is reported as a failure and the input is not bumped.
+(or). A range that cannot be parsed (other syntax or an empty `||` branch) fails that input: it is reported as a
+failure and the input is not bumped. When the `npm-peer` input fails, its `<input>` keeps its own bump.
 
 ## SQLFluff
 
