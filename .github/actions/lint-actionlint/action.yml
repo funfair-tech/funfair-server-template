@@ -54,11 +54,19 @@ runs:
       env:
         VERSION: "${{inputs.version}}"
 
-    # actionlint reads .github/actionlint.yaml from the repository and checks run: scripts with the runner's shellcheck.
+    # actionlint uses the repository's .github/linters/actionlint.yaml when there is one, and otherwise its own discovery
+    # of .github/actionlint.yaml; it checks run: scripts with the runner's shellcheck.
     - name: "Run actionlint"
       if: steps.files.outputs.count != '0'
       shell: bash
-      run: xargs -0 -r -a "$RUNNER_TEMP/lint-actionlint/files" -- "$RUNNER_TEMP/lint-actionlint/bin/actionlint" --
+      run: |
+        config=()
+        if [ -f "$CONFIG_FILE" ]; then
+          config=(-config-file "$CONFIG_FILE")
+        fi
+        xargs -0 -r -a "$RUNNER_TEMP/lint-actionlint/files" -- "$RUNNER_TEMP/lint-actionlint/bin/actionlint" "${config[@]}" --
+      env:
+        CONFIG_FILE: ".github/linters/actionlint.yaml"
 
     - name: "Remove actionlint"
       if: always()
