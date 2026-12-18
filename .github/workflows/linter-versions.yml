@@ -163,16 +163,19 @@ jobs:
               throw lastError;
             };
 
-            const fetchJson = url =>
-              retry(url, async () => {
-                const headers = { Accept: 'application/json', 'User-Agent': 'linter-version-bump (GitHub Actions)' };
-                const response = await fetch(url, { headers, signal: AbortSignal.timeout(requestTimeout) });
+            // Fetches url with retries, sending the shared User-Agent with the given headers, and returns readBody(response).
+            const fetchWithRetry = (description, url, headers, readBody) =>
+              retry(description, async () => {
+                const requestHeaders = { ...headers, 'User-Agent': 'linter-version-bump (GitHub Actions)' };
+                const response = await fetch(url, { headers: requestHeaders, signal: AbortSignal.timeout(requestTimeout) });
                 if (!response.ok) {
                   throw new Error(`HTTP ${response.status}`);
                 }
 
-                return await response.json();
+                return await readBody(response);
               });
+
+            const fetchJson = url => fetchWithRetry(url, url, { Accept: 'application/json' }, response => response.json());
 
             // Numeric comparison, segment by segment; with equal leading segments the longer version is higher.
             const compareVersions = (a, b) => {
@@ -207,15 +210,7 @@ jobs:
                 throw new Error(`release ${tag} has no asset ${asset}`);
               }
 
-              const content = await retry(asset, async () => {
-                const headers = { 'User-Agent': 'linter-version-bump (GitHub Actions)' };
-                const response = await fetch(match.browser_download_url, { headers, signal: AbortSignal.timeout(requestTimeout) });
-                if (!response.ok) {
-                  throw new Error(`HTTP ${response.status}`);
-                }
-
-                return Buffer.from(await response.arrayBuffer());
-              });
+              const content = await fetchWithRetry(asset, match.browser_download_url, {}, async response => Buffer.from(await response.arrayBuffer()));
               return crypto.createHash('sha256').update(content).digest('hex');
             };
 
