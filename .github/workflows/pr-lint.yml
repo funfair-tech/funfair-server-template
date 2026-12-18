@@ -17,9 +17,9 @@ concurrency:
 
 # Pull requests from forks are never passed a secret, even where the repository sends secrets to fork
 # pull request workflows, and should not run on self-hosted runners, so they run every check on
-# GitHub-hosted runners with the read-only github.token (lint-code is the only job that uses SOURCE_PUSH_TOKEN).
+# GitHub-hosted runners. The standalone linter jobs do not need SOURCE_PUSH_TOKEN.
 # The env context is not available to runs-on, so the fork test there is the check-runner anchor on the first job,
-# which every other job reuses as *check-runner.
+# which other jobs reuse as *check-runner; the reusable linter workflow applies the same guard.
 # The runs-on guard is best effort, not an enforced boundary: a pull_request run uses the workflow
 # files from the pull request's merge ref, so a fork can edit it. The enforced controls are the
 # repository or organisation settings that require approval for fork pull request workflows and
@@ -888,45 +888,121 @@ jobs:
           untrusted-output: "true"
 
   # @@required: merge
-  lint-code:
+  lint-code-ansible-lint:
     if: |-
       github.event.pull_request.draft == false &&
       ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
-    runs-on: *check-runner
-    steps:
-      - name: "Initialise Workspace"
-        if: runner.environment == 'self-hosted'
-        shell: bash
-        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+    uses: ./.github/workflows/reusable-pr-linter.yml
+    with:
+      tool: "ansible-lint"
 
-      - name: "Set Active Environment"
-        shell: bash
-        run: |
-          {
-            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
-            echo "ACTIVE_HOSTNAME=$HOSTNAME"
-            echo "ACTIVE_USER=$USER"
-          } >> "$GITHUB_ENV"
+  # @@required: merge
+  lint-code-shellcheck:
+    if: |-
+      github.event.pull_request.draft == false &&
+      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    uses: ./.github/workflows/reusable-pr-linter.yml
+    with:
+      tool: "shellcheck"
 
-      - name: "Checkout Source"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          clean: true
-          fetch-depth: 0
-          persist-credentials: false
+  # @@required: merge
+  lint-code-cfn-lint:
+    if: |-
+      github.event.pull_request.draft == false &&
+      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    uses: ./.github/workflows/reusable-pr-linter.yml
+    with:
+      tool: "cfn-lint"
 
-      - name: "Check Required Secrets"
-        if: env.IS_FORK_PR != 'true'
-        uses: ./.github/actions/check-required-secret
-        with:
-          secret-name: "SOURCE_PUSH_TOKEN"
-          secret-value: "${{secrets.SOURCE_PUSH_TOKEN}}"
+  # @@required: merge
+  lint-code-stylelint:
+    if: |-
+      github.event.pull_request.draft == false &&
+      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    uses: ./.github/workflows/reusable-pr-linter.yml
+    with:
+      tool: "stylelint"
 
-      - name: "Run Linter"
-        uses: ./.github/actions/super-linter
-        with:
-          mode: "pr"
-          github-token: "${{env.IS_FORK_PR == 'true' && github.token || secrets.SOURCE_PUSH_TOKEN}}"
+  # @@required: merge
+  lint-code-hadolint:
+    if: |-
+      github.event.pull_request.draft == false &&
+      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    uses: ./.github/workflows/reusable-pr-linter.yml
+    with:
+      tool: "hadolint"
+
+  # @@required: merge
+  lint-code-dockerfilelint:
+    if: |-
+      github.event.pull_request.draft == false &&
+      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    uses: ./.github/workflows/reusable-pr-linter.yml
+    with:
+      tool: "dockerfilelint"
+
+  # @@required: merge
+  lint-code-dotenv-linter:
+    if: |-
+      github.event.pull_request.draft == false &&
+      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    uses: ./.github/workflows/reusable-pr-linter.yml
+    with:
+      tool: "dotenv-linter"
+
+  # @@required: merge
+  lint-code-eslint:
+    if: |-
+      github.event.pull_request.draft == false &&
+      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    uses: ./.github/workflows/reusable-pr-linter.yml
+    with:
+      tool: "eslint"
+
+  # @@required: merge
+  lint-code-jsonlint:
+    if: |-
+      github.event.pull_request.draft == false &&
+      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    uses: ./.github/workflows/reusable-pr-linter.yml
+    with:
+      tool: "jsonlint"
+
+  # @@required: merge
+  lint-code-markdownlint:
+    if: |-
+      github.event.pull_request.draft == false &&
+      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    uses: ./.github/workflows/reusable-pr-linter.yml
+    with:
+      tool: "markdownlint"
+
+  # @@required: merge
+  lint-code-psscriptanalyzer:
+    if: |-
+      github.event.pull_request.draft == false &&
+      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    uses: ./.github/workflows/reusable-pr-linter.yml
+    with:
+      tool: "psscriptanalyzer"
+
+  # @@required: merge
+  lint-code-flake8:
+    if: |-
+      github.event.pull_request.draft == false &&
+      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    uses: ./.github/workflows/reusable-pr-linter.yml
+    with:
+      tool: "flake8"
+
+  # @@required: merge
+  lint-code-xmllint:
+    if: |-
+      github.event.pull_request.draft == false &&
+      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    uses: ./.github/workflows/reusable-pr-linter.yml
+    with:
+      tool: "xmllint"
 
   # @@required: merge
   lint-code-sqlfluff:

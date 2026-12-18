@@ -20,8 +20,10 @@ VERSION_PATTERN = re.compile(
 MAX_ARGUMENT_BYTES = 128 * 1024
 
 
-def get_arch_package_version(package_name: str) -> str:
-    """Return the supported Arch Linux Extra package version."""
+def get_arch_package_version(
+    package_name: str, repository: str = ARCH_REPOSITORY
+) -> str:
+    """Return the supported Arch Linux package version from a repository."""
     request = urllib.request.Request(
         ARCH_PACKAGE_SEARCH_URL.format(package_name),
         headers={"User-Agent": "funfair-server-template Arch linter resolver"},
@@ -40,12 +42,13 @@ def get_arch_package_version(package_name: str) -> str:
         for package in results
         if isinstance(package, dict)
         and package.get("pkgname") == package_name
-        and package.get("repo") == ARCH_REPOSITORY
+        and package.get("repo") == repository
         and package.get("arch") in {"x86_64", "any"}
     ]
     if not packages:
         raise ValueError(
-            f"Arch Linux Extra did not return the {package_name} package"
+            f"Arch Linux {repository} did not return "
+            f"the {package_name} package"
         )
 
     packages.sort(
@@ -54,7 +57,8 @@ def get_arch_package_version(package_name: str) -> str:
     version = packages[0].get("pkgver")
     if not isinstance(version, str) or not VERSION_PATTERN.fullmatch(version):
         raise ValueError(
-            f"Arch Linux Extra returned an invalid {package_name} version"
+            f"Arch Linux {repository} returned an invalid "
+            f"{package_name} version"
         )
 
     return version

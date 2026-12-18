@@ -37,7 +37,6 @@ skip:
 
   - rule: github_action_from_unverified_creator_used
     purl:
-      - pkg:githubactions/super-linter/super-linter
       - pkg:githubactions/stefanzweifel/git-auto-commit-action
       - pkg:githubactions/crazy-max/ghaction-github-labeler
       - pkg:githubactions/peaceiris/actions-gh-pages
