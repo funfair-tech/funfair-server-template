@@ -234,6 +234,8 @@ than the input's `default`, commits the new defaults to a `depends/linters/<hash
 - `pypi:<package>`: the highest PyPI release made only of numbers, with at least one file not yanked.
 
 Adding a tool or a version input needs only the comment; inputs without one, such as checksums, are never changed.
+This covers every action under `.github/actions`, not only the `lint-*` ones: the deployment's `cfn-lint` action
+carries the same annotated cfn-lint `version` as `lint-cfn-lint`, so both are bumped together.
 The ESLint action's `typescript-version` has no comment, because it must stay inside `@typescript-eslint/parser`'s
 TypeScript peer range, which the newest TypeScript release can be outside; update it by hand with `parser-version`.
 
