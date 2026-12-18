@@ -1,7 +1,7 @@
 --- # Lint changed Dockerfiles with Hadolint
 # Maintain in repo: funfair-server-template
 name: "Lint: Hadolint"
-description: "Installs a pinned Hadolint release binary, verified against the release's checksums, and lints the Dockerfile* files changed against base-ref"
+description: "Installs a pinned Hadolint release binary, verified against SHA-256 inputs, and lints the Dockerfile* files changed against base-ref"
 
 inputs:
   base-ref:
@@ -12,6 +12,16 @@ inputs:
     description: "Hadolint release version to install, without the leading v"
     required: false
     default: "2.17.0"
+  # version-checksum: version asset=hadolint-linux-arm64
+  sha256-aarch64:
+    description: "SHA-256 of the hadolint-linux-arm64 release asset for version"
+    required: false
+    default: "10253e832d05a2a0abeae267260d2b046517b7e6249340f55672b6eb300f6ecf"
+  # version-checksum: version asset=hadolint-linux-x86_64
+  sha256-x86_64:
+    description: "SHA-256 of the hadolint-linux-x86_64 release asset for version"
+    required: false
+    default: "f6b18723466c74b16396a3d9a7018a7822592978a7246ddb6f4e2de1357706b3"
 
 runs:
   using: composite
@@ -33,26 +43,31 @@ runs:
       shell: bash
       run: echo "ℹ️ No changed Dockerfiles; skipping Hadolint"
 
-    # The release's checksums.sha256 lists every binary, written by sha256sum -b as "<hash> *<file>".
+    # Each asset's SHA-256 is pinned as an input, which linter-versions.yml refreshes whenever it bumps the version, so a
+    # release whose assets were replaced after pinning fails here.
     - name: "Install Hadolint"
       if: steps.files.outputs.count != '0'
       shell: bash
       run: |
         cd "$RUNNER_TEMP/lint-hadolint"
         case "$RUNNER_ARCH" in
-          X64) asset=hadolint-linux-x86_64 ;;
-          ARM64) asset=hadolint-linux-arm64 ;;
+          X64) asset=hadolint-linux-x86_64; sha256="$SHA256_X86_64" ;;
+          ARM64) asset=hadolint-linux-arm64; sha256="$SHA256_AARCH64" ;;
           *) echo "::error::❌ Hadolint has no release binary for runner architecture $RUNNER_ARCH"; exit 1 ;;
         esac
-        base="https://github.com/hadolint/hadolint/releases/download/v${VERSION}"
-        curl --fail --silent --show-error --location --retry 3 --output "$asset" "$base/$asset"
-        curl --fail --silent --show-error --location --retry 3 --output checksums.sha256 "$base/checksums.sha256"
-        grep -E "^[0-9a-f]{64} [ *]${asset}\$" checksums.sha256 | sha256sum --check --strict -
+        curl --fail --silent --show-error --location --retry 3 --output "$asset" \
+          "https://github.com/hadolint/hadolint/releases/download/v${VERSION}/$asset"
+        if ! echo "$sha256  $asset" | sha256sum --check --strict -; then
+          echo "::error::❌ $asset does not match the pinned SHA-256 for Hadolint $VERSION"
+          exit 1
+        fi
         mkdir bin
         install -m 0755 "$asset" bin/hadolint
         bin/hadolint --version
       env:
         VERSION: "${{inputs.version}}"
+        SHA256_AARCH64: "${{inputs.sha256-aarch64}}"
+        SHA256_X86_64: "${{inputs.sha256-x86_64}}"
 
     # Hadolint reads the repository's .hadolint.yaml from the working folder.
     - name: "Run Hadolint"

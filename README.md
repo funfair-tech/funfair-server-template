@@ -183,7 +183,7 @@ under the runner's temporary folder and removed when the job ends:
 
 | Job | Tool and source | Files |
 | --- | --- | --- |
-| `lint-code-actionlint` | actionlint release binary, verified against the release checksums | `.github/workflows/*.yml/yaml` |
+| `lint-code-actionlint` | actionlint release binary, verified against the SHA-256 inputs pinned in the action | `.github/workflows/*.yml/yaml` |
 | `lint-code-ansible-lint` | `ansible-lint` from PyPI | Every pull request; scans the repository, excluding `.github` |
 | `lint-code-cfn-lint` | `cfn-lint` from PyPI | `*.yaml/yml/json/template` with a top-level `AWSTemplateFormatVersion` key |
 | `lint-code-check-json` | `check-json` from the `pre-commit-hooks` PyPI package | `*.json` |
@@ -193,7 +193,7 @@ under the runner's temporary folder and removed when the job ends:
 | `lint-code-dotenv-linter` | dotenv-linter release binary, verified against the SHA-256 inputs pinned in the action | `.env` / `.env.*` |
 | `lint-code-eslint` | `eslint`, `@typescript-eslint/parser` and `typescript` from npm | `*.js/jsx/ts/tsx`; skipped without an `eslint.config.*` flat config |
 | `lint-code-flake8` | `flake8` from PyPI | Python files, as pre-commit's `identify` tags them (see below) |
-| `lint-code-hadolint` | Hadolint release binary, verified against the release checksums | `Dockerfile*` |
+| `lint-code-hadolint` | Hadolint release binary, verified against the SHA-256 inputs pinned in the action | `Dockerfile*` |
 | `lint-code-markdownlint` | `markdownlint-cli` from npm | `*.md`, except `CHANGELOG.md` |
 | `lint-code-pylint` | `pylint` from PyPI | Python files, as pre-commit's `identify` tags them (see below) |
 | `lint-code-shellcheck` | ShellCheck from the `shellcheck-py` PyPI package | Shell scripts by extension or shebang, and extensionless files whose first line is a `# shellcheck shell=...` directive |
@@ -232,13 +232,15 @@ than the input's `default`, commits the new defaults to a `depends/linters/<hash
 
 Adding a tool or a version input needs only the comment; inputs without one are never changed.
 
-For a release that publishes no checksum file, each asset's SHA-256 is pinned as an input and linked to the version
-input with a comment directly above it, in the form `# version-checksum: <version input> asset=<asset name>`, where
+A release binary is verified against SHA-256 values pinned in its action, not against a checksum file downloaded from
+the same release, so replacing a release's assets cannot also replace what they are checked against. Each asset's
+SHA-256 is pinned as an input and linked to the version input with a comment directly above it, in the form `# version-checksum: <version input> asset=<asset name>`, where
 `{version}` in the asset name is replaced by the new version. The default must be the quoted lower-case hex SHA-256.
 When that version is bumped, the workflow takes each linked asset's SHA-256 from the `digest` GitHub records for it in
 the new `github-release` release, downloading and hashing the asset only when that digest is missing or invalid, and
 writes it in the same commit; if an asset is missing or a download or hash fails, the version is not bumped and the
-failure is reported. `lint-dotenv-linter` uses this for its `sha256-x86_64` and `sha256-aarch64` inputs.
+failure is reported. `lint-actionlint`, `lint-dotenv-linter` and `lint-hadolint` use this for their `sha256-x86_64`
+and `sha256-aarch64` inputs.
 This covers every action under `.github/actions`, not only the `lint-*` ones: the deployment's `cfn-lint` action
 carries the same annotated cfn-lint `version` as `lint-cfn-lint`, so both are bumped together.
 An npm package that must fit another input of the same action uses a peer-aware kind, resolved after that action's
