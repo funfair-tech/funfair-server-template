@@ -18,12 +18,12 @@ runs:
   # Sort order: execution order
   steps:
     # As in the global pre-commit hooks (types: [xml]), XML files are the extensions pre-commit's identify 2.6.20 tags as xml.
-    # Sort order: alphabetical, ascending, case-insensitive
     - name: "Select changed XML files"
       id: files
       shell: bash
       run: |
         mkdir -p "$RUNNER_TEMP/lint-check-xml"
+        # Sort order: alphabetical, ascending, case-insensitive
         git diff -z --name-only --diff-filter=d --merge-base "origin/$BASE_REF" HEAD -- \
           ':(glob,icase)**/*.csproj' ':(glob,icase)**/*.fsproj' ':(glob,icase)**/*.gpx' ':(glob,icase)**/*.inx' \
           ':(glob,icase)**/*.kml' ':(glob,icase)**/*.lpi' ':(glob,icase)**/*.mscx' ':(glob,icase)**/*.pom' \
