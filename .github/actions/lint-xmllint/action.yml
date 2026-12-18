@@ -40,15 +40,12 @@ runs:
       run: echo "ℹ️ No changed XML files; skipping xmllint"
 
     # xmllint comes from the runner's libxml2 tools; a runner without it fails here rather than skipping the check.
-    - name: "Show xmllint version"
-      if: steps.files.outputs.count != '0'
-      shell: bash
-      run: xmllint --version
-
     - name: "Run xmllint"
       if: steps.files.outputs.count != '0'
       shell: bash
-      run: xargs -0 -r -a "$RUNNER_TEMP/lint-xmllint/files" -- xmllint --noout
+      run: |
+        xmllint --version
+        xargs -0 -r -a "$RUNNER_TEMP/lint-xmllint/files" -- xmllint --noout
 
     - name: "Remove file list"
       if: always()
