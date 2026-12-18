@@ -4,6 +4,7 @@ name: "Lint: ansible-lint"
 description: "Installs a pinned ansible-lint from PyPI into a virtual environment and scans the repository, excluding .github"
 
 inputs:
+  # version-source: pypi:ansible-lint
   version:
     description: "ansible-lint version to install from PyPI"
     required: false
