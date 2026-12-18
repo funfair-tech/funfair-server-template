@@ -1208,6 +1208,8 @@ jobs:
         uses: ./.github/actions/lint-eslint
         with:
           base-ref: "${{github.base_ref}}"
+          # Fork code must not get the internal npm registry's certificate.
+          npm-cache-cert: "${{env.IS_FORK_PR != 'true' && vars.NPM_CACHE_CERT || ''}}"
 
   # @@required: merge
   lint-code-flake8:
@@ -1449,6 +1451,8 @@ jobs:
         uses: ./.github/actions/lint-stylelint
         with:
           base-ref: "${{github.base_ref}}"
+          # Fork code must not get the internal npm registry's certificate.
+          npm-cache-cert: "${{env.IS_FORK_PR != 'true' && vars.NPM_CACHE_CERT || ''}}"
 
   # @@required: merge
   lint-code-xmllint:

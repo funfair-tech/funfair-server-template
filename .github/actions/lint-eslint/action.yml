@@ -7,6 +7,10 @@ inputs:
   base-ref:
     description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
     required: true
+  npm-cache-cert:
+    description: "PEM certificate of the npm registry the runner is configured to use, when that certificate is not publicly trusted"
+    required: false
+    default: ""
   # version-source: npm:eslint
   version:
     description: "ESLint version to install from npm"
@@ -87,16 +91,29 @@ runs:
       with:
         node-version: "24"
 
+    # A self-hosted runner's npm configuration can point at a registry whose certificate is not publicly trusted, so
+    # both npm steps point npm at that certificate when one is given.
     # The flat config imports its plugins and shared configs from the repository's own node_modules.
     - name: "Install repository packages"
       if: steps.files.outputs.count != '0' && steps.files.outputs.has-lock-file == 'true'
       shell: bash
-      run: npm ci --ignore-scripts --no-audit --no-fund
+      run: |
+        if [ -n "$NPM_CACHE_CERT" ]; then
+          printf '%s\n' "$NPM_CACHE_CERT" > "$RUNNER_TEMP/lint-eslint/npm-ca.crt"
+          export NPM_CONFIG_CAFILE="$RUNNER_TEMP/lint-eslint/npm-ca.crt"
+        fi
+        npm ci --ignore-scripts --no-audit --no-fund
+      env:
+        NPM_CACHE_CERT: "${{inputs.npm-cache-cert}}"
 
     - name: "Install ESLint"
       if: steps.files.outputs.count != '0'
       shell: bash
       run: | # zizmor: ignore[adhoc-packages] only action.yml is distributed, so no lockfile ships; the version input pins it
+        if [ -n "$NPM_CACHE_CERT" ]; then
+          printf '%s\n' "$NPM_CACHE_CERT" > "$RUNNER_TEMP/lint-eslint/npm-ca.crt"
+          export NPM_CONFIG_CAFILE="$RUNNER_TEMP/lint-eslint/npm-ca.crt"
+        fi
         npm install --prefix "$RUNNER_TEMP/lint-eslint/npm" --ignore-scripts --no-audit --no-fund --no-save \
           "eslint@$VERSION" "@typescript-eslint/parser@$PARSER_VERSION" "typescript@$TYPESCRIPT_VERSION"
         echo "ℹ️ Installed ESLint $("$RUNNER_TEMP/lint-eslint/npm/node_modules/.bin/eslint" --version)"
@@ -104,6 +121,7 @@ runs:
         VERSION: "${{inputs.version}}"
         PARSER_VERSION: "${{inputs.parser-version}}"
         TYPESCRIPT_VERSION: "${{inputs.typescript-version}}"
+        NPM_CACHE_CERT: "${{inputs.npm-cache-cert}}"
 
     # NODE_PATH lets a CommonJS config require @typescript-eslint/parser from the temporary install when the repository
     # does not provide it; packages in the repository's own node_modules are found first.
