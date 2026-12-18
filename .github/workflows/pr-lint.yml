@@ -907,18 +907,20 @@ jobs:
 
   # @@required: merge
   lint-code-actionlint:
-    if: |-
+    if: &lint-code-if |-
       github.event.pull_request.draft == false &&
       ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
     runs-on: *check-runner
     # Sort order: execution order
     steps:
-      - name: "Initialise Workspace"
+      - &initialise-workspace
+        name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
         shell: bash
         run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
 
-      - name: "Set Active Environment"
+      - &set-active-environment
+        name: "Set Active Environment"
         shell: bash
         run: |
           {
@@ -927,7 +929,8 @@ jobs:
             echo "ACTIVE_USER=$USER"
           } >> "$GITHUB_ENV"
 
-      - name: "Checkout Source"
+      - &checkout-full-history
+        name: "Checkout Source"
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: true
@@ -941,25 +944,13 @@ jobs:
 
   # @@required: merge
   lint-code-ansible-lint:
-    if: |-
-      github.event.pull_request.draft == false &&
-      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    if: *lint-code-if
     runs-on: *check-runner
     # Sort order: execution order
     steps:
-      - name: "Initialise Workspace"
-        if: runner.environment == 'self-hosted'
-        shell: bash
-        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+      - *initialise-workspace
 
-      - name: "Set Active Environment"
-        shell: bash
-        run: |
-          {
-            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
-            echo "ACTIVE_HOSTNAME=$HOSTNAME"
-            echo "ACTIVE_USER=$USER"
-          } >> "$GITHUB_ENV"
+      - *set-active-environment
 
       - name: "Checkout Source"
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -973,32 +964,15 @@ jobs:
 
   # @@required: merge
   lint-code-cfn-lint:
-    if: |-
-      github.event.pull_request.draft == false &&
-      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    if: *lint-code-if
     runs-on: *check-runner
     # Sort order: execution order
     steps:
-      - name: "Initialise Workspace"
-        if: runner.environment == 'self-hosted'
-        shell: bash
-        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+      - *initialise-workspace
 
-      - name: "Set Active Environment"
-        shell: bash
-        run: |
-          {
-            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
-            echo "ACTIVE_HOSTNAME=$HOSTNAME"
-            echo "ACTIVE_USER=$USER"
-          } >> "$GITHUB_ENV"
+      - *set-active-environment
 
-      - name: "Checkout Source"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          clean: true
-          fetch-depth: 0
-          persist-credentials: false
+      - *checkout-full-history
 
       - name: "Run cfn-lint"
         uses: ./.github/actions/lint-cfn-lint
@@ -1007,32 +981,15 @@ jobs:
 
   # @@required: merge
   lint-code-check-json:
-    if: |-
-      github.event.pull_request.draft == false &&
-      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    if: *lint-code-if
     runs-on: *check-runner
     # Sort order: execution order
     steps:
-      - name: "Initialise Workspace"
-        if: runner.environment == 'self-hosted'
-        shell: bash
-        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+      - *initialise-workspace
 
-      - name: "Set Active Environment"
-        shell: bash
-        run: |
-          {
-            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
-            echo "ACTIVE_HOSTNAME=$HOSTNAME"
-            echo "ACTIVE_USER=$USER"
-          } >> "$GITHUB_ENV"
+      - *set-active-environment
 
-      - name: "Checkout Source"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          clean: true
-          fetch-depth: 0
-          persist-credentials: false
+      - *checkout-full-history
 
       - name: "Run check-json"
         uses: ./.github/actions/lint-check-json
@@ -1041,32 +998,15 @@ jobs:
 
   # @@required: merge
   lint-code-check-xml:
-    if: |-
-      github.event.pull_request.draft == false &&
-      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    if: *lint-code-if
     runs-on: *check-runner
     # Sort order: execution order
     steps:
-      - name: "Initialise Workspace"
-        if: runner.environment == 'self-hosted'
-        shell: bash
-        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+      - *initialise-workspace
 
-      - name: "Set Active Environment"
-        shell: bash
-        run: |
-          {
-            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
-            echo "ACTIVE_HOSTNAME=$HOSTNAME"
-            echo "ACTIVE_USER=$USER"
-          } >> "$GITHUB_ENV"
+      - *set-active-environment
 
-      - name: "Checkout Source"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          clean: true
-          fetch-depth: 0
-          persist-credentials: false
+      - *checkout-full-history
 
       - name: "Run check-xml"
         uses: ./.github/actions/lint-check-xml
@@ -1075,32 +1015,15 @@ jobs:
 
   # @@required: merge
   lint-code-check-yaml:
-    if: |-
-      github.event.pull_request.draft == false &&
-      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    if: *lint-code-if
     runs-on: *check-runner
     # Sort order: execution order
     steps:
-      - name: "Initialise Workspace"
-        if: runner.environment == 'self-hosted'
-        shell: bash
-        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+      - *initialise-workspace
 
-      - name: "Set Active Environment"
-        shell: bash
-        run: |
-          {
-            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
-            echo "ACTIVE_HOSTNAME=$HOSTNAME"
-            echo "ACTIVE_USER=$USER"
-          } >> "$GITHUB_ENV"
+      - *set-active-environment
 
-      - name: "Checkout Source"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          clean: true
-          fetch-depth: 0
-          persist-credentials: false
+      - *checkout-full-history
 
       - name: "Run check-yaml"
         uses: ./.github/actions/lint-check-yaml
@@ -1109,32 +1032,15 @@ jobs:
 
   # @@required: merge
   lint-code-composite-action-lint:
-    if: |-
-      github.event.pull_request.draft == false &&
-      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    if: *lint-code-if
     runs-on: *check-runner
     # Sort order: execution order
     steps:
-      - name: "Initialise Workspace"
-        if: runner.environment == 'self-hosted'
-        shell: bash
-        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+      - *initialise-workspace
 
-      - name: "Set Active Environment"
-        shell: bash
-        run: |
-          {
-            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
-            echo "ACTIVE_HOSTNAME=$HOSTNAME"
-            echo "ACTIVE_USER=$USER"
-          } >> "$GITHUB_ENV"
+      - *set-active-environment
 
-      - name: "Checkout Source"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          clean: true
-          fetch-depth: 0
-          persist-credentials: false
+      - *checkout-full-history
 
       - name: "Run composite-action-lint"
         uses: ./.github/actions/lint-composite-action-lint
@@ -1143,32 +1049,15 @@ jobs:
 
   # @@required: merge
   lint-code-dotenv-linter:
-    if: |-
-      github.event.pull_request.draft == false &&
-      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    if: *lint-code-if
     runs-on: *check-runner
     # Sort order: execution order
     steps:
-      - name: "Initialise Workspace"
-        if: runner.environment == 'self-hosted'
-        shell: bash
-        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+      - *initialise-workspace
 
-      - name: "Set Active Environment"
-        shell: bash
-        run: |
-          {
-            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
-            echo "ACTIVE_HOSTNAME=$HOSTNAME"
-            echo "ACTIVE_USER=$USER"
-          } >> "$GITHUB_ENV"
+      - *set-active-environment
 
-      - name: "Checkout Source"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          clean: true
-          fetch-depth: 0
-          persist-credentials: false
+      - *checkout-full-history
 
       - name: "Run dotenv-linter"
         uses: ./.github/actions/lint-dotenv-linter
@@ -1177,32 +1066,15 @@ jobs:
 
   # @@required: merge
   lint-code-eslint:
-    if: |-
-      github.event.pull_request.draft == false &&
-      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    if: *lint-code-if
     runs-on: *check-runner
     # Sort order: execution order
     steps:
-      - name: "Initialise Workspace"
-        if: runner.environment == 'self-hosted'
-        shell: bash
-        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+      - *initialise-workspace
 
-      - name: "Set Active Environment"
-        shell: bash
-        run: |
-          {
-            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
-            echo "ACTIVE_HOSTNAME=$HOSTNAME"
-            echo "ACTIVE_USER=$USER"
-          } >> "$GITHUB_ENV"
+      - *set-active-environment
 
-      - name: "Checkout Source"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          clean: true
-          fetch-depth: 0
-          persist-credentials: false
+      - *checkout-full-history
 
       - name: "Run ESLint"
         uses: ./.github/actions/lint-eslint
@@ -1213,32 +1085,15 @@ jobs:
 
   # @@required: merge
   lint-code-flake8:
-    if: |-
-      github.event.pull_request.draft == false &&
-      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    if: *lint-code-if
     runs-on: *check-runner
     # Sort order: execution order
     steps:
-      - name: "Initialise Workspace"
-        if: runner.environment == 'self-hosted'
-        shell: bash
-        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+      - *initialise-workspace
 
-      - name: "Set Active Environment"
-        shell: bash
-        run: |
-          {
-            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
-            echo "ACTIVE_HOSTNAME=$HOSTNAME"
-            echo "ACTIVE_USER=$USER"
-          } >> "$GITHUB_ENV"
+      - *set-active-environment
 
-      - name: "Checkout Source"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          clean: true
-          fetch-depth: 0
-          persist-credentials: false
+      - *checkout-full-history
 
       - name: "Run flake8"
         uses: ./.github/actions/lint-flake8
@@ -1247,32 +1102,15 @@ jobs:
 
   # @@required: merge
   lint-code-hadolint:
-    if: |-
-      github.event.pull_request.draft == false &&
-      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    if: *lint-code-if
     runs-on: *check-runner
     # Sort order: execution order
     steps:
-      - name: "Initialise Workspace"
-        if: runner.environment == 'self-hosted'
-        shell: bash
-        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+      - *initialise-workspace
 
-      - name: "Set Active Environment"
-        shell: bash
-        run: |
-          {
-            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
-            echo "ACTIVE_HOSTNAME=$HOSTNAME"
-            echo "ACTIVE_USER=$USER"
-          } >> "$GITHUB_ENV"
+      - *set-active-environment
 
-      - name: "Checkout Source"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          clean: true
-          fetch-depth: 0
-          persist-credentials: false
+      - *checkout-full-history
 
       - name: "Run Hadolint"
         uses: ./.github/actions/lint-hadolint
@@ -1281,32 +1119,15 @@ jobs:
 
   # @@required: merge
   lint-code-markdownlint:
-    if: |-
-      github.event.pull_request.draft == false &&
-      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    if: *lint-code-if
     runs-on: *check-runner
     # Sort order: execution order
     steps:
-      - name: "Initialise Workspace"
-        if: runner.environment == 'self-hosted'
-        shell: bash
-        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+      - *initialise-workspace
 
-      - name: "Set Active Environment"
-        shell: bash
-        run: |
-          {
-            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
-            echo "ACTIVE_HOSTNAME=$HOSTNAME"
-            echo "ACTIVE_USER=$USER"
-          } >> "$GITHUB_ENV"
+      - *set-active-environment
 
-      - name: "Checkout Source"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          clean: true
-          fetch-depth: 0
-          persist-credentials: false
+      - *checkout-full-history
 
       - name: "Run markdownlint"
         uses: ./.github/actions/lint-markdownlint
@@ -1317,32 +1138,15 @@ jobs:
 
   # @@required: merge
   lint-code-pylint:
-    if: |-
-      github.event.pull_request.draft == false &&
-      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    if: *lint-code-if
     runs-on: *check-runner
     # Sort order: execution order
     steps:
-      - name: "Initialise Workspace"
-        if: runner.environment == 'self-hosted'
-        shell: bash
-        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+      - *initialise-workspace
 
-      - name: "Set Active Environment"
-        shell: bash
-        run: |
-          {
-            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
-            echo "ACTIVE_HOSTNAME=$HOSTNAME"
-            echo "ACTIVE_USER=$USER"
-          } >> "$GITHUB_ENV"
+      - *set-active-environment
 
-      - name: "Checkout Source"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          clean: true
-          fetch-depth: 0
-          persist-credentials: false
+      - *checkout-full-history
 
       - name: "Run Pylint"
         uses: ./.github/actions/lint-pylint
@@ -1351,32 +1155,15 @@ jobs:
 
   # @@required: merge
   lint-code-shellcheck:
-    if: |-
-      github.event.pull_request.draft == false &&
-      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    if: *lint-code-if
     runs-on: *check-runner
     # Sort order: execution order
     steps:
-      - name: "Initialise Workspace"
-        if: runner.environment == 'self-hosted'
-        shell: bash
-        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+      - *initialise-workspace
 
-      - name: "Set Active Environment"
-        shell: bash
-        run: |
-          {
-            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
-            echo "ACTIVE_HOSTNAME=$HOSTNAME"
-            echo "ACTIVE_USER=$USER"
-          } >> "$GITHUB_ENV"
+      - *set-active-environment
 
-      - name: "Checkout Source"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          clean: true
-          fetch-depth: 0
-          persist-credentials: false
+      - *checkout-full-history
 
       - name: "Run ShellCheck"
         uses: ./.github/actions/lint-shellcheck
@@ -1385,32 +1172,15 @@ jobs:
 
   # @@required: merge
   lint-code-sqlfluff:
-    if: |-
-      github.event.pull_request.draft == false &&
-      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    if: *lint-code-if
     runs-on: *check-runner
     # Sort order: execution order
     steps:
-      - name: "Initialise Workspace"
-        if: runner.environment == 'self-hosted'
-        shell: bash
-        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+      - *initialise-workspace
 
-      - name: "Set Active Environment"
-        shell: bash
-        run: |
-          {
-            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
-            echo "ACTIVE_HOSTNAME=$HOSTNAME"
-            echo "ACTIVE_USER=$USER"
-          } >> "$GITHUB_ENV"
+      - *set-active-environment
 
-      - name: "Checkout Source"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          clean: true
-          fetch-depth: 0
-          persist-credentials: false
+      - *checkout-full-history
 
       - name: "Run SQLFluff"
         uses: ./.github/actions/lint-sqlfluff
@@ -1420,32 +1190,15 @@ jobs:
 
   # @@required: merge
   lint-code-stylelint:
-    if: |-
-      github.event.pull_request.draft == false &&
-      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    if: *lint-code-if
     runs-on: *check-runner
     # Sort order: execution order
     steps:
-      - name: "Initialise Workspace"
-        if: runner.environment == 'self-hosted'
-        shell: bash
-        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+      - *initialise-workspace
 
-      - name: "Set Active Environment"
-        shell: bash
-        run: |
-          {
-            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
-            echo "ACTIVE_HOSTNAME=$HOSTNAME"
-            echo "ACTIVE_USER=$USER"
-          } >> "$GITHUB_ENV"
+      - *set-active-environment
 
-      - name: "Checkout Source"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          clean: true
-          fetch-depth: 0
-          persist-credentials: false
+      - *checkout-full-history
 
       - name: "Run Stylelint"
         uses: ./.github/actions/lint-stylelint
@@ -1456,32 +1209,15 @@ jobs:
 
   # @@required: merge
   lint-code-xmllint:
-    if: |-
-      github.event.pull_request.draft == false &&
-      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    if: *lint-code-if
     runs-on: *check-runner
     # Sort order: execution order
     steps:
-      - name: "Initialise Workspace"
-        if: runner.environment == 'self-hosted'
-        shell: bash
-        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+      - *initialise-workspace
 
-      - name: "Set Active Environment"
-        shell: bash
-        run: |
-          {
-            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
-            echo "ACTIVE_HOSTNAME=$HOSTNAME"
-            echo "ACTIVE_USER=$USER"
-          } >> "$GITHUB_ENV"
+      - *set-active-environment
 
-      - name: "Checkout Source"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          clean: true
-          fetch-depth: 0
-          persist-credentials: false
+      - *checkout-full-history
 
       - name: "Run xmllint"
         uses: ./.github/actions/lint-xmllint
@@ -1490,32 +1226,15 @@ jobs:
 
   # @@required: merge
   lint-code-yamllint:
-    if: |-
-      github.event.pull_request.draft == false &&
-      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    if: *lint-code-if
     runs-on: *check-runner
     # Sort order: execution order
     steps:
-      - name: "Initialise Workspace"
-        if: runner.environment == 'self-hosted'
-        shell: bash
-        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+      - *initialise-workspace
 
-      - name: "Set Active Environment"
-        shell: bash
-        run: |
-          {
-            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
-            echo "ACTIVE_HOSTNAME=$HOSTNAME"
-            echo "ACTIVE_USER=$USER"
-          } >> "$GITHUB_ENV"
+      - *set-active-environment
 
-      - name: "Checkout Source"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          clean: true
-          fetch-depth: 0
-          persist-credentials: false
+      - *checkout-full-history
 
       - name: "Run yamllint"
         uses: ./.github/actions/lint-yamllint
@@ -1531,10 +1250,7 @@ jobs:
       pull-requests: write
     # Sort order: execution order
     steps:
-      - name: "Initialise Workspace"
-        if: runner.environment == 'self-hosted'
-        shell: bash
-        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+      - *initialise-workspace
 
       # This job's token has write scopes, so a fork pull request's checkout does not keep it in the
       # git config; nothing later in the job uses git credentials.
@@ -1585,19 +1301,9 @@ jobs:
     runs-on: *check-runner
     # Sort order: execution order
     steps:
-      - name: "Initialise Workspace"
-        if: runner.environment == 'self-hosted'
-        shell: bash
-        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+      - *initialise-workspace
 
-      - name: "Set Active Environment"
-        shell: bash
-        run: |
-          {
-            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
-            echo "ACTIVE_HOSTNAME=$HOSTNAME"
-            echo "ACTIVE_USER=$USER"
-          } >> "$GITHUB_ENV"
+      - *set-active-environment
 
       - name: "Checkout Source"
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
