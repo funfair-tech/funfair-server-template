@@ -1,1 +1,2 @@
-.github/linters/.markdownlintignore
+# Maintain in repo: funfair-server-template
+CHANGELOG.md
