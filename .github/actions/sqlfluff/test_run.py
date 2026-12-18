@@ -19,6 +19,19 @@ import run
 class SqlFluffRunnerTests(unittest.TestCase):
     """Cover version lookup, file selection, setup failures, and linting."""
 
+    def test_super_linter_allowlist_excludes_sqlfluff(self) -> None:
+        """Keep SQLFluff out of the Super-Linter allowlist."""
+        action_file = (
+            Path(__file__).resolve().parents[3]
+            / ".github/actions/super-linter/action.yml"
+        )
+        action = action_file.read_text(encoding="utf-8")
+
+        self.assertIn('VALIDATE_ALL_CODEBASE: "false"', action)
+        self.assertIn('VALIDATE_PYTHON: "true"', action)
+        self.assertNotIn("VALIDATE_SQLFLUFF:", action)
+        self.assertIn("SQLFluff is handled by the standalone action", action)
+
     def setUp(self) -> None:
         self.repository = Path(tempfile.mkdtemp(prefix="sqlfluff-test-"))
         self.addCleanup(shutil.rmtree, self.repository)
