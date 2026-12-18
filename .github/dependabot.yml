@@ -7,6 +7,9 @@ updates:
       interval: daily
       time: "03:00"
       timezone: "Europe/London"
+    # zizmor's dependabot-cooldown audit requires at least 7 days before a new release is proposed.
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 99
     assignees:
       - credfeto
