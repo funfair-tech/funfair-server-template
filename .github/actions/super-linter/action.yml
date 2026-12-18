@@ -1,7 +1,7 @@
---- # Runs standalone SQLFluff and Super-Linter for pull request validation
+--- # Runs Super-Linter for pull request validation
 # Maintain in repo: funfair-server-template
 name: "Run Super-Linter"
-description: "Runs SQLFluff and super-linter/super-linter for pull request validation"
+description: "Runs super-linter/super-linter for pull request validation"
 inputs:
   mode:
     description: "Which validation matrix to apply: 'pr' (full PR lint pass)"
@@ -19,17 +19,6 @@ runs:
       run: |
         echo "::error::❌ Unsupported mode (expected 'pr')"
         exit 1
-
-    - name: "Test SQLFluff runner"
-      shell: bash
-      run: |
-        python3 -m unittest discover -s "$GITHUB_WORKSPACE/.github/actions/sqlfluff" -p "test_run.py"
-
-    - name: "Run SQLFluff (PR)"
-      uses: ./.github/actions/sqlfluff
-      with:
-        mode: "pr"
-        base-ref: "${{github.base_ref}}"
 
     - name: "Run Linter (PR)"
       if: inputs.mode == 'pr'
@@ -56,7 +45,6 @@ runs:
         VALIDATE_POWERSHELL: "true"
         VALIDATE_PYTHON: "true"
         VALIDATE_PYTHON_PYLINT: "true"
-        # SQLFluff is handled by the standalone action above, not this allowlist.
         VALIDATE_TYPESCRIPT_ES: "true"
         VALIDATE_XML: "true"
         VALIDATE_YAML: "true"

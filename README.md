@@ -176,20 +176,57 @@ independent of the runner's operating system and the copy bundled in Super-Linte
 failure fails the check rather than falling back to an older system version. PR lint checks changed SQL files, while
 SQL builds check non-ignored workspace SQL files and exclude generated `bin` and `obj` directories.
 
+PR lint also runs `actionlint`, Pylint, and `yamllint` as separate required jobs.
+Each job resolves its tool version from Arch Linux Extra and checks changed files
+with the repository's actionlint or yamllint configuration. These jobs run
+alongside Super-Linter for comparison; Super-Linter remains enabled for its
+other checks until their standalone replacements are validated.
+
 Run the same workspace check locally with Python 3 and Git installed:
 
 ```bash
-python3 .github/actions/sqlfluff/run.py --mode workspace
+PYTHONPATH=.github/actions python3 \
+  .github/actions/sqlfluff/run.py --mode workspace
 ```
 
 To check only SQL files changed from a local base branch, pass a base ref that exists in the checkout:
 
 ```bash
-python3 .github/actions/sqlfluff/run.py --mode pr --base-ref origin/main
+PYTHONPATH=.github/actions python3 \
+  .github/actions/sqlfluff/run.py --mode pr --base-ref origin/main
 ```
 
 This runner does not update the machine-wide hooks maintained in `credfeto-global-pre-commit`; those hooks still use
 the SQLFluff installed on the developer's host and need a separate change to follow this version source.
+
+Run the Arch-aligned PR lint tools locally with Python 3, Git, and Go installed.
+Go is needed to build `actionlint`.
+
+```bash
+PYTHONPATH=.github/actions python3 \
+  .github/actions/arch-linter/arch_linter.py --tool actionlint \
+  --mode pr --base-ref origin/main
+PYTHONPATH=.github/actions python3 \
+  .github/actions/arch-linter/arch_linter.py --tool pylint \
+  --mode pr --base-ref origin/main
+PYTHONPATH=.github/actions python3 \
+  .github/actions/arch-linter/arch_linter.py --tool yamllint \
+  --mode pr --base-ref origin/main
+```
+
+The machine-wide hooks maintained in `credfeto-global-pre-commit` have not
+changed and may use different versions; this migration changes only the checks
+in this repository.
+
+## Linter configuration
+
+Linter configuration is kept in `.github/linters` where tools support an
+explicit config path. Root-level config paths required for automatic tool
+discovery are symlinks to those canonical files; `.github/actionlint.yaml` and
+`.github/zizmor.yml` are also discovery symlinks. Keep both yamllint configs:
+`.github/linters/.yamllint.yml` is used by the standalone yamllint job, while
+`.github/linters/.yaml-lint.yml` preserves Super-Linter's separate rules.
+The legacy `.gitleaks` and current `.gitleaks.toml` configs are also distinct.
 
 ## Dotnet tool versions
 

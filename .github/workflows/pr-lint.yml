@@ -410,7 +410,7 @@ jobs:
             core.info('✅ Changelog [Unreleased] section contains no placeholder content');
 
   # @@required: merge
-  does-not-contain-secrets:
+  lint-code-trufflehog:
     if: github.event.pull_request.draft == false
     runs-on: *check-runner
     steps:
@@ -929,7 +929,153 @@ jobs:
           github-token: "${{env.IS_FORK_PR == 'true' && github.token || secrets.SOURCE_PUSH_TOKEN}}"
 
   # @@required: merge
-  poutine:
+  lint-code-sqlfluff:
+    if: |-
+      github.event.pull_request.draft == false &&
+      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    runs-on: *check-runner
+    steps:
+      - name: "Initialise Workspace"
+        if: runner.environment == 'self-hosted'
+        shell: bash
+        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+
+      - name: "Set Active Environment"
+        shell: bash
+        run: |
+          {
+            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
+            echo "ACTIVE_HOSTNAME=$HOSTNAME"
+            echo "ACTIVE_USER=$USER"
+          } >> "$GITHUB_ENV"
+
+      - name: "Checkout Source"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: true
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: "Test SQLFluff runner"
+        shell: bash
+        run: |
+          PYTHONPATH="$GITHUB_WORKSPACE/.github/actions" python3 -m unittest discover -s "$GITHUB_WORKSPACE/.github/actions/sqlfluff" -p "test_run.py"
+
+      - name: "Test Arch linter runner"
+        shell: bash
+        run: |
+          PYTHONPATH="$GITHUB_WORKSPACE/.github/actions" python3 -m unittest discover -s "$GITHUB_WORKSPACE/.github/actions/arch-linter" -p "test_run.py"
+
+      - name: "Run SQLFluff"
+        uses: ./.github/actions/sqlfluff
+        with:
+          mode: "pr"
+          base-ref: "${{github.base_ref}}"
+
+  # @@required: merge
+  lint-code-actionlint:
+    if: |-
+      github.event.pull_request.draft == false &&
+      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    runs-on: *check-runner
+    steps:
+      - name: "Initialise Workspace"
+        if: runner.environment == 'self-hosted'
+        shell: bash
+        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+
+      - name: "Set Active Environment"
+        shell: bash
+        run: |
+          {
+            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
+            echo "ACTIVE_HOSTNAME=$HOSTNAME"
+            echo "ACTIVE_USER=$USER"
+          } >> "$GITHUB_ENV"
+
+      - name: "Checkout Source"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: true
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: "Run actionlint"
+        uses: ./.github/actions/arch-linter
+        with:
+          tool: "actionlint"
+          base-ref: "${{github.base_ref}}"
+
+  # @@required: merge
+  lint-code-pylint:
+    if: |-
+      github.event.pull_request.draft == false &&
+      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    runs-on: *check-runner
+    steps:
+      - name: "Initialise Workspace"
+        if: runner.environment == 'self-hosted'
+        shell: bash
+        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+
+      - name: "Set Active Environment"
+        shell: bash
+        run: |
+          {
+            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
+            echo "ACTIVE_HOSTNAME=$HOSTNAME"
+            echo "ACTIVE_USER=$USER"
+          } >> "$GITHUB_ENV"
+
+      - name: "Checkout Source"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: true
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: "Run Pylint"
+        uses: ./.github/actions/arch-linter
+        with:
+          tool: "pylint"
+          base-ref: "${{github.base_ref}}"
+
+  # @@required: merge
+  lint-code-yamllint:
+    if: |-
+      github.event.pull_request.draft == false &&
+      ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
+    runs-on: *check-runner
+    steps:
+      - name: "Initialise Workspace"
+        if: runner.environment == 'self-hosted'
+        shell: bash
+        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+
+      - name: "Set Active Environment"
+        shell: bash
+        run: |
+          {
+            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
+            echo "ACTIVE_HOSTNAME=$HOSTNAME"
+            echo "ACTIVE_USER=$USER"
+          } >> "$GITHUB_ENV"
+
+      - name: "Checkout Source"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: true
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: "Run yamllint"
+        uses: ./.github/actions/arch-linter
+        with:
+          tool: "yamllint"
+          base-ref: "${{github.base_ref}}"
+
+  # @@required: merge
+  lint-code-poutine:
     runs-on: *check-runner
     permissions:
       security-events: write
@@ -982,7 +1128,7 @@ jobs:
           repo-fork: "${{steps.visibility.outputs.is-fork == 'true' || env.IS_FORK_PR == 'true'}}"
 
   # @@required: merge
-  zizmor:
+  lint-code-zizmor:
     # Scan the workflows and composite actions for security problems (template injection, dangerous triggers,
     # spoofable bot checks, over-broad permissions, persisted credentials, unpinned actions); any finding fails.
     # It runs on draft pull requests too, so a workflow change sees its findings before it is marked ready.

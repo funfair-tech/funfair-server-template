@@ -19,18 +19,22 @@ import run
 class SqlFluffRunnerTests(unittest.TestCase):
     """Cover version lookup, file selection, setup failures, and linting."""
 
-    def test_super_linter_allowlist_excludes_sqlfluff(self) -> None:
-        """Keep SQLFluff out of the Super-Linter allowlist."""
-        action_file = (
-            Path(__file__).resolve().parents[3]
-            / ".github/actions/super-linter/action.yml"
+    def test_sqlfluff_has_its_own_required_pr_lint_job(self) -> None:
+        """Run SQLFluff separately from the remaining Super-Linter checks."""
+        repository = Path(__file__).resolve().parents[3]
+        super_linter_action = (
+            repository / ".github/actions/super-linter/action.yml"
+        ).read_text(encoding="utf-8")
+        workflow = (repository / ".github/workflows/pr-lint.yml").read_text(
+            encoding="utf-8"
         )
-        action = action_file.read_text(encoding="utf-8")
 
-        self.assertIn('VALIDATE_ALL_CODEBASE: "false"', action)
-        self.assertIn('VALIDATE_PYTHON: "true"', action)
-        self.assertNotIn("VALIDATE_SQLFLUFF:", action)
-        self.assertIn("SQLFluff is handled by the standalone action", action)
+        self.assertNotIn("sqlfluff", super_linter_action.casefold())
+        self.assertRegex(
+            workflow,
+            r"(?m)^  # @@required: merge\n  lint-code-sqlfluff:",
+        )
+        self.assertIn("uses: ./.github/actions/sqlfluff", workflow)
 
     def setUp(self) -> None:
         self.repository = Path(tempfile.mkdtemp(prefix="sqlfluff-test-"))
@@ -88,7 +92,9 @@ class SqlFluffRunnerTests(unittest.TestCase):
         response = io.BytesIO(json.dumps(package_data).encode("utf-8"))
 
         with patch.object(
-            run.urllib.request, "urlopen", return_value=response
+            run.linter_common.urllib.request,
+            "urlopen",
+            return_value=response,
         ) as urlopen:
             self.assertEqual(run.get_arch_sqlfluff_version(), "4.6.0")
 
@@ -116,7 +122,9 @@ class SqlFluffRunnerTests(unittest.TestCase):
             with self.subTest(package_data=package_data):
                 response = io.BytesIO(json.dumps(package_data).encode("utf-8"))
                 with patch.object(
-                    run.urllib.request, "urlopen", return_value=response
+                    run.linter_common.urllib.request,
+                    "urlopen",
+                    return_value=response,
                 ):
                     with self.assertRaises(ValueError):
                         run.get_arch_sqlfluff_version()
@@ -196,7 +204,7 @@ class SqlFluffRunnerTests(unittest.TestCase):
         )
 
         with patch.object(
-            run.subprocess,
+            run.linter_common.subprocess,
             "run",
             side_effect=[completed, completed, installed_version],
         ) as run_command:
@@ -215,7 +223,9 @@ class SqlFluffRunnerTests(unittest.TestCase):
         failure = subprocess.CalledProcessError(1, ["pip", "install"])
 
         with patch.object(
-            run.subprocess, "run", side_effect=[completed, failure]
+            run.linter_common.subprocess,
+            "run",
+            side_effect=[completed, failure],
         ):
             with self.assertRaisesRegex(
                 RuntimeError, "Could not install SQLFluff 4.6.0"
@@ -226,7 +236,7 @@ class SqlFluffRunnerTests(unittest.TestCase):
         """Return a nonzero SQLFluff lint status to the caller."""
         failure = subprocess.CompletedProcess(args=[], returncode=1)
         with patch.object(
-            run.subprocess,
+            run.linter_common.subprocess,
             "run",
             return_value=failure,
         ) as run_command:

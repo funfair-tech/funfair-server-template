@@ -1,4 +1,5 @@
 ---
+# Maintain in repo: funfair-server-template
 # Include custom Rego rules from specified directories
 # Each path should contain *.rego files with package names following: package rules.<rule_name>
 # For more details, see: https://github.com/boost-rnd/poutine-rules
