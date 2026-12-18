@@ -1,0 +1,59 @@
+--- # Lint changed Python files with Pylint
+# Maintain in repo: funfair-server-template
+name: "Lint: Pylint"
+description: "Installs a pinned Pylint from PyPI into a virtual environment and lints the *.py files changed against base-ref"
+
+inputs:
+  base-ref:
+    description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
+    required: true
+  version:
+    description: "Pylint version to install from PyPI"
+    required: false
+    default: "4.2.0"
+
+runs:
+  using: composite
+  # Sort order: execution order
+  steps:
+    - name: "Select changed Python files"
+      id: files
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/lint-pylint"
+        git diff -z --name-only --diff-filter=d --merge-base "origin/$BASE_REF" HEAD -- \
+          ':(glob,icase)**/*.py' > "$RUNNER_TEMP/lint-pylint/files"
+        echo "count=$(tr -cd '\0' < "$RUNNER_TEMP/lint-pylint/files" | wc -c)" >> "$GITHUB_OUTPUT"
+      env:
+        BASE_REF: "${{inputs.base-ref}}"
+
+    - name: "Report no Python files"
+      if: steps.files.outputs.count == '0'
+      shell: bash
+      run: echo "ℹ️ No changed Python files; skipping Pylint"
+
+    - name: "Setup Python"
+      if: steps.files.outputs.count != '0'
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.13"
+
+    - name: "Install Pylint"
+      if: steps.files.outputs.count != '0'
+      shell: bash
+      run: |
+        python -m venv "$RUNNER_TEMP/lint-pylint/venv"
+        "$RUNNER_TEMP/lint-pylint/venv/bin/pip" install --quiet --disable-pip-version-check "pylint==$VERSION"
+        echo "ℹ️ Installed $("$RUNNER_TEMP/lint-pylint/venv/bin/pylint" --version | head -n 1)"
+      env:
+        VERSION: "${{inputs.version}}"
+
+    - name: "Run Pylint"
+      if: steps.files.outputs.count != '0'
+      shell: bash
+      run: xargs -0 -r -a "$RUNNER_TEMP/lint-pylint/files" -- "$RUNNER_TEMP/lint-pylint/venv/bin/pylint" --
+
+    - name: "Remove Pylint"
+      if: always()
+      shell: bash
+      run: rm -rf "$RUNNER_TEMP/lint-pylint"

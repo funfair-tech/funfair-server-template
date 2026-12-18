@@ -32,6 +32,6 @@ runs:
         working-directory: "${{github.workspace}}"
 
     - name: "SQL: Lint SQL Files (SQLFluff)"
-      uses: ./.github/actions/sqlfluff
+      uses: ./.github/actions/lint-sqlfluff
       with:
         mode: "workspace"

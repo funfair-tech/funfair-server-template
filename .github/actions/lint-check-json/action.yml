@@ -1,0 +1,59 @@
+--- # Check the syntax of changed JSON files with check-json
+# Maintain in repo: funfair-server-template
+name: "Lint: check-json"
+description: "Installs pinned pre-commit-hooks from PyPI into a virtual environment and checks the syntax of the *.json files changed against base-ref"
+
+inputs:
+  base-ref:
+    description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
+    required: true
+  version:
+    description: "pre-commit-hooks version to install from PyPI"
+    required: false
+    default: "6.0.0"
+
+runs:
+  using: composite
+  # Sort order: execution order
+  steps:
+    - name: "Select changed JSON files"
+      id: files
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/lint-check-json"
+        git diff -z --name-only --diff-filter=d --merge-base "origin/$BASE_REF" HEAD -- \
+          ':(glob,icase)**/*.json' > "$RUNNER_TEMP/lint-check-json/files"
+        echo "count=$(tr -cd '\0' < "$RUNNER_TEMP/lint-check-json/files" | wc -c)" >> "$GITHUB_OUTPUT"
+      env:
+        BASE_REF: "${{inputs.base-ref}}"
+
+    - name: "Report no JSON files"
+      if: steps.files.outputs.count == '0'
+      shell: bash
+      run: echo "ℹ️ No changed JSON files; skipping check-json"
+
+    - name: "Setup Python"
+      if: steps.files.outputs.count != '0'
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.13"
+
+    - name: "Install pre-commit-hooks"
+      if: steps.files.outputs.count != '0'
+      shell: bash
+      run: |
+        python -m venv "$RUNNER_TEMP/lint-check-json/venv"
+        "$RUNNER_TEMP/lint-check-json/venv/bin/pip" install --quiet --disable-pip-version-check "pre-commit-hooks==$VERSION"
+        echo "ℹ️ Installed pre-commit-hooks $VERSION"
+      env:
+        VERSION: "${{inputs.version}}"
+
+    - name: "Run check-json"
+      if: steps.files.outputs.count != '0'
+      shell: bash
+      run: xargs -0 -r -a "$RUNNER_TEMP/lint-check-json/files" -- "$RUNNER_TEMP/lint-check-json/venv/bin/check-json" --
+
+    - name: "Remove check-json"
+      if: always()
+      shell: bash
+      run: rm -rf "$RUNNER_TEMP/lint-check-json"

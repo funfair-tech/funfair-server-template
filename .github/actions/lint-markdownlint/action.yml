@@ -1,0 +1,61 @@
+--- # Lint changed Markdown files with markdownlint
+# Maintain in repo: funfair-server-template
+name: "Lint: markdownlint"
+description: "Installs a pinned markdownlint-cli from npm into a temporary folder and lints the *.md files changed against base-ref, except CHANGELOG.md"
+
+inputs:
+  base-ref:
+    description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
+    required: true
+  version:
+    description: "markdownlint-cli version to install from npm"
+    required: false
+    default: "0.50.1"
+
+runs:
+  using: composite
+  # Sort order: execution order
+  steps:
+    # CHANGELOG.md is written by the changelog tool in its own compact style, so it is not linted.
+    - name: "Select changed Markdown files"
+      id: files
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/lint-markdownlint"
+        git diff -z --name-only --diff-filter=d --merge-base "origin/$BASE_REF" HEAD -- \
+          ':(glob,icase)**/*.md' ':(exclude)CHANGELOG.md' > "$RUNNER_TEMP/lint-markdownlint/files"
+        echo "count=$(tr -cd '\0' < "$RUNNER_TEMP/lint-markdownlint/files" | wc -c)" >> "$GITHUB_OUTPUT"
+      env:
+        BASE_REF: "${{inputs.base-ref}}"
+
+    - name: "Report no Markdown files"
+      if: steps.files.outputs.count == '0'
+      shell: bash
+      run: echo "ℹ️ No changed Markdown files; skipping markdownlint"
+
+    - name: "Setup Node"
+      if: steps.files.outputs.count != '0'
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "24"
+
+    - name: "Install markdownlint-cli"
+      if: steps.files.outputs.count != '0'
+      shell: bash
+      run: | # zizmor: ignore[adhoc-packages] only action.yml is distributed, so no lockfile ships; the version input pins it
+        npm install --prefix "$RUNNER_TEMP/lint-markdownlint/npm" --ignore-scripts --no-audit --no-fund --no-save \
+          "markdownlint-cli@$VERSION"
+        echo "ℹ️ Installed markdownlint-cli $("$RUNNER_TEMP/lint-markdownlint/npm/node_modules/.bin/markdownlint" --version)"
+      env:
+        VERSION: "${{inputs.version}}"
+
+    # The repository's .markdownlint.yml and .markdownlintignore are found in the working folder.
+    - name: "Run markdownlint"
+      if: steps.files.outputs.count != '0'
+      shell: bash
+      run: xargs -0 -r -a "$RUNNER_TEMP/lint-markdownlint/files" -- "$RUNNER_TEMP/lint-markdownlint/npm/node_modules/.bin/markdownlint" --
+
+    - name: "Remove markdownlint-cli"
+      if: always()
+      shell: bash
+      run: rm -rf "$RUNNER_TEMP/lint-markdownlint"

@@ -1,0 +1,110 @@
+--- # Lint changed JavaScript and TypeScript files with ESLint
+# Maintain in repo: funfair-server-template
+name: "Lint: ESLint"
+description: "Installs a pinned ESLint from npm and lints the *.js, *.jsx, *.ts and *.tsx files changed against base-ref when there is an ESLint flat config"
+
+inputs:
+  base-ref:
+    description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
+    required: true
+  version:
+    description: "ESLint version to install from npm"
+    required: false
+    default: "10.17.0"
+
+runs:
+  using: composite
+  # Sort order: execution order
+  steps:
+    # As in the global pre-commit hook, ESLint is skipped when the repository has no package.json or no ESLint config.
+    # ESLint 10 reads only flat config files, so a repository with only a legacy .eslintrc* file is skipped with a warning.
+    - name: "Select changed JavaScript and TypeScript files"
+      id: files
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        BASE_REF: "${{inputs.base-ref}}"
+      with:
+        script: |
+          const { execFileSync } = require('node:child_process');
+          const fs = require('node:fs');
+          const path = require('node:path');
+
+          const baseRef = process.env.BASE_REF;
+          const folder = path.join(process.env.RUNNER_TEMP, 'lint-eslint');
+          const isFile = file => fs.lstatSync(file, { throwIfNoEntry: false })?.isFile() === true;
+          const skip = message => {
+            core.info(message);
+            core.setOutput('count', '0');
+          };
+
+          // Sort order: alphabetical, ascending, case-insensitive
+          const flatConfigs = ['eslint.config.cjs', 'eslint.config.cts', 'eslint.config.js', 'eslint.config.mjs', 'eslint.config.mts', 'eslint.config.ts'];
+          // Sort order: alphabetical, ascending, case-insensitive
+          const legacyConfigs = ['.eslintrc', '.eslintrc.cjs', '.eslintrc.js', '.eslintrc.json', '.eslintrc.yaml', '.eslintrc.yml'];
+          if (!isFile('package.json')) {
+            skip('ℹ️ No package.json; skipping ESLint');
+            return;
+          }
+
+          if (!flatConfigs.some(isFile)) {
+            if (legacyConfigs.some(isFile)) {
+              core.warning('⚠️ Only a legacy .eslintrc* config was found, which ESLint 10 cannot read; add an eslint.config.* file to lint with ESLint');
+            }
+
+            skip('ℹ️ No ESLint flat config; skipping ESLint');
+            return;
+          }
+
+          let output;
+          try {
+            const args = ['diff', '-z', '--name-only', '--diff-filter=d', '--merge-base', `origin/${baseRef}`, 'HEAD'];
+            output = execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+          } catch {
+            core.setFailed(`❌ Failed to list the files changed against origin/${baseRef.replace(/[\r\n]/g, ' ')}`);
+            return;
+          }
+
+          // Sort order: alphabetical, ascending, case-insensitive
+          const extensions = new Set(['.js', '.jsx', '.ts', '.tsx']);
+          const sources = output.split('\0').filter(file => extensions.has(path.extname(file).toLowerCase()) && isFile(file));
+          if (sources.length === 0) {
+            skip('ℹ️ No changed JavaScript or TypeScript files; skipping ESLint');
+            return;
+          }
+
+          fs.mkdirSync(folder, { recursive: true });
+          fs.writeFileSync(path.join(folder, 'files'), sources.map(file => `${file}\0`).join(''));
+          core.setOutput('count', `${sources.length}`);
+          core.setOutput('has-lock-file', `${isFile('package-lock.json')}`);
+
+    - name: "Setup Node"
+      if: steps.files.outputs.count != '0'
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "24"
+
+    # The flat config imports its plugins and shared configs from the repository's own node_modules.
+    - name: "Install repository packages"
+      if: steps.files.outputs.count != '0' && steps.files.outputs.has-lock-file == 'true'
+      shell: bash
+      run: npm ci --ignore-scripts --no-audit --no-fund
+
+    - name: "Install ESLint"
+      if: steps.files.outputs.count != '0'
+      shell: bash
+      run: | # zizmor: ignore[adhoc-packages] only action.yml is distributed, so no lockfile ships; the version input pins it
+        npm install --prefix "$RUNNER_TEMP/lint-eslint/npm" --ignore-scripts --no-audit --no-fund --no-save \
+          "eslint@$VERSION"
+        echo "ℹ️ Installed ESLint $("$RUNNER_TEMP/lint-eslint/npm/node_modules/.bin/eslint" --version)"
+      env:
+        VERSION: "${{inputs.version}}"
+
+    - name: "Run ESLint"
+      if: steps.files.outputs.count != '0'
+      shell: bash
+      run: xargs -0 -r -a "$RUNNER_TEMP/lint-eslint/files" -- "$RUNNER_TEMP/lint-eslint/npm/node_modules/.bin/eslint"
+
+    - name: "Remove ESLint"
+      if: always()
+      shell: bash
+      run: rm -rf "$RUNNER_TEMP/lint-eslint"

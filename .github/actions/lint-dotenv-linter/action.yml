@@ -1,0 +1,56 @@
+--- # Lint changed .env files with dotenv-linter
+# Maintain in repo: funfair-server-template
+name: "Lint: dotenv-linter"
+description: "Builds a pinned dotenv-linter from crates.io with cargo install --locked and lints the .env and .env.* files changed against base-ref"
+
+inputs:
+  base-ref:
+    description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
+    required: true
+  version:
+    description: "dotenv-linter version to install from crates.io"
+    required: false
+    default: "4.0.0"
+
+runs:
+  using: composite
+  # Sort order: execution order
+  steps:
+    - name: "Select changed .env files"
+      id: files
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/lint-dotenv-linter"
+        git diff -z --name-only --diff-filter=d --merge-base "origin/$BASE_REF" HEAD -- \
+          ':(glob)**/.env' ':(glob)**/.env.*' > "$RUNNER_TEMP/lint-dotenv-linter/files"
+        echo "count=$(tr -cd '\0' < "$RUNNER_TEMP/lint-dotenv-linter/files" | wc -c)" >> "$GITHUB_OUTPUT"
+      env:
+        BASE_REF: "${{inputs.base-ref}}"
+
+    - name: "Report no .env files"
+      if: steps.files.outputs.count == '0'
+      shell: bash
+      run: echo "ℹ️ No changed .env files; skipping dotenv-linter"
+
+    # dotenv-linter's GitHub releases publish no checksums, so it is built from crates.io, which checks every crate's
+    # checksum; --locked uses the dependency versions in the crate's own Cargo.lock. The runner must provide cargo.
+    - name: "Install dotenv-linter"
+      if: steps.files.outputs.count != '0'
+      shell: bash
+      run: |
+        cargo --version
+        cargo install --locked --quiet --version "$VERSION" --root "$RUNNER_TEMP/lint-dotenv-linter" dotenv-linter
+        "$RUNNER_TEMP/lint-dotenv-linter/bin/dotenv-linter" --version
+      env:
+        VERSION: "${{inputs.version}}"
+        CARGO_TARGET_DIR: "${{runner.temp}}/lint-dotenv-linter/target"
+
+    - name: "Run dotenv-linter"
+      if: steps.files.outputs.count != '0'
+      shell: bash
+      run: xargs -0 -r -a "$RUNNER_TEMP/lint-dotenv-linter/files" -- "$RUNNER_TEMP/lint-dotenv-linter/bin/dotenv-linter" check --
+
+    - name: "Remove dotenv-linter"
+      if: always()
+      shell: bash
+      run: rm -rf "$RUNNER_TEMP/lint-dotenv-linter"
