@@ -15,6 +15,7 @@ inputs:
 
 runs:
   using: "composite"
+  # Sort order: execution order
   steps:
     - name: "SQL: Install TSQLLint"
       uses: ./.github/actions/dotnet-tool
