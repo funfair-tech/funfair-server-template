@@ -26,6 +26,50 @@ class ArchLinterRunnerTests(unittest.TestCase):
         self.git("config", "core.hooksPath", "/dev/null")
         self.git("config", "commit.gpgsign", "false")
 
+    def test_composite_actions_setup_python_before_python_linters(
+        self,
+    ) -> None:
+        """Provision Python with venv support before running Python linters."""
+        repository = Path(__file__).resolve().parents[3]
+        arch_linter_action = (
+            repository / ".github/actions/arch-linter/action.yml"
+        ).read_text(encoding="utf-8")
+        sqlfluff_action = (
+            repository / ".github/actions/sqlfluff/action.yml"
+        ).read_text(encoding="utf-8")
+
+        setup_python = (
+            '    - name: "Setup Python"\n'
+            "      uses: actions/setup-python@"
+            "42375524e23c412d93fb67b49958b491fce71c38 # v5.6.0\n"
+            "      with:\n"
+            '        python-version: "3.13"\n'
+        )
+        arch_linter_python_setup = (
+            '    - name: "Setup Python"\n'
+            "      if: inputs.tool != 'actionlint'\n"
+            "      uses: actions/setup-python@"
+            "42375524e23c412d93fb67b49958b491fce71c38 # v5.6.0\n"
+            "      with:\n"
+            '        python-version: "3.13"\n'
+        )
+
+        self.assertIn(arch_linter_python_setup, arch_linter_action)
+        self.assertLess(
+            arch_linter_action.index(arch_linter_python_setup),
+            arch_linter_action.index(
+                '    - name: "Run linter at Arch version"'
+            ),
+        )
+        self.assertIn("if: inputs.tool == 'actionlint'", arch_linter_action)
+        self.assertIn(setup_python, sqlfluff_action)
+        self.assertLess(
+            sqlfluff_action.index(setup_python),
+            sqlfluff_action.index(
+                '    - name: "Run SQLFluff at Arch version"'
+            ),
+        )
+
     def test_linter_configs_are_centralized_with_discovery_symlinks(
         self,
     ) -> None:
