@@ -11,13 +11,14 @@ inputs:
     description: "PEM certificate of the npm registry the runner is configured to use, when that certificate is not publicly trusted"
     required: false
     default: ""
-  # version-source: npm:stylelint
+  # Stylelint must stay inside stylelint-config-standard's Stylelint peer range, which the newest Stylelint release can be
+  # outside.
+  # version-source: npm-peer:stylelint:fits:config-standard-version
   version:
     description: "Stylelint version to install from npm"
     required: false
     default: "18.2.0"
-  # stylelint-config-standard must declare a Stylelint peer range that accepts the pinned Stylelint version.
-  # version-source: npm-peer:stylelint-config-standard:accepts:version
+  # version-source: npm:stylelint-config-standard
   config-standard-version:
     description: "stylelint-config-standard version to install from npm"
     required: false
