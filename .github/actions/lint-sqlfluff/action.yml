@@ -11,6 +11,7 @@ inputs:
     description: "Base branch the pull request targets; origin/<base-ref> must be fetched. Required when mode is 'pr'"
     required: false
     default: ""
+  # version-source: pypi:sqlfluff
   version:
     description: "SQLFluff version to install from PyPI"
     required: false

@@ -1,0 +1,328 @@
+--- # Create a new branch bumping the pinned linter versions in the lint-* composite actions to their latest stable releases
+# Maintain in repo: funfair-server-template
+#
+# Every composite action input that pins a tool version carries a comment on the line directly above it, in the form
+#   # version-source: <kind>:<identifier>
+# where <kind> is one of:
+#   crates:<crate>                              crates.io max_stable_version
+#   github-release:<owner>/<repo>               latest GitHub release tag, without a leading v
+#   github-tag:<owner>/<repo>[:<tag-prefix>]    highest stable X.Y.Z tag after removing the prefix (for example go)
+#   go-module:<module path>                     Go module proxy @latest, without the leading v
+#   npm:<package>                               npm dist-tags latest
+#   pypi:<package>                              highest PyPI release that is X.Y[.Z[.W]] with at least one file not yanked
+# The input's default must be a quoted version on its own "default:" line. This workflow reads every annotated input in
+# .github/actions/*/action.yml, so a new tool or input needs only the comment, not a change here. Inputs without the
+# comment (such as checksums) are never touched.
+name: "Repo: Update linter versions to latest released versions"
+on:
+  push:
+    branches:
+      - "main"
+    # Sort order: this workflow first, then actions alphabetical, ascending, case-insensitive
+    paths:
+      - ".github/workflows/linter-versions.yml"
+      - ".github/actions/commit/**"
+      - ".github/actions/lint-*/**"
+  schedule:
+    - cron: "45 2 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: "${{github.workflow}}-${{github.ref}}"
+  cancel-in-progress: false
+
+jobs:
+  repo-info:
+    runs-on: &maintenance-runner >-
+      ${{startsWith(vars.MAINTENANCE_ENVIRONMENT, '[')
+      && fromJSON(vars.MAINTENANCE_ENVIRONMENT)
+      || vars.MAINTENANCE_ENVIRONMENT
+      || 'ubuntu-latest'}}
+
+    permissions:
+      contents: read
+
+    outputs:
+      is_template: "${{steps.visibility.outputs.is-template}}"
+
+    steps:
+      - name: "Initialise Workspace"
+        if: runner.environment == 'self-hosted'
+        shell: bash
+        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+
+      - name: "Set Active Environment"
+        shell: bash
+        run: |
+          {
+            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
+            echo "ACTIVE_HOSTNAME=$HOSTNAME"
+            echo "ACTIVE_USER=$USER"
+          } >> "$GITHUB_ENV"
+
+      - name: "Checkout Source"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: true
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: "Check repo visibility"
+        id: visibility
+        uses: ./.github/actions/check-repo-visibility
+
+  bump-linter-versions:
+    needs: [repo-info]
+    if: needs.repo-info.outputs.is_template == 'true'
+    runs-on: *maintenance-runner
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: "Check Required Secrets"
+        shell: bash
+        run: |
+          if [ -z "${SOURCE_PUSH_TOKEN}" ]; then
+            echo "::error::❌ SOURCE_PUSH_TOKEN is required but not set"
+            exit 1
+          fi
+        env:
+          SOURCE_PUSH_TOKEN: "${{secrets.SOURCE_PUSH_TOKEN}}"
+
+      - name: "Initialise Workspace"
+        if: runner.environment == 'self-hosted'
+        shell: bash
+        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+
+      - name: "Set Active Environment"
+        shell: bash
+        run: |
+          {
+            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
+            echo "ACTIVE_HOSTNAME=$HOSTNAME"
+            echo "ACTIVE_USER=$USER"
+          } >> "$GITHUB_ENV"
+
+      - name: "Checkout Source"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: true
+          fetch-depth: 0
+          token: "${{secrets.SOURCE_PUSH_TOKEN}}"
+          persist-credentials: true
+
+      - name: "Bump linter versions"
+        id: bump
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const crypto = require('node:crypto');
+            const fs = require('node:fs');
+            const path = require('node:path');
+
+            const actionsFolder = path.join(process.env.GITHUB_WORKSPACE, '.github', 'actions');
+            // A stable version: two to four dot-separated numbers, with no pre-release or build suffix.
+            const versionPattern = /^[0-9]+(\.[0-9]+){1,3}$/;
+            const annotationPattern = /^ {2}# version-source: ([a-z-]+):(\S+)$/;
+            const inputPattern = /^ {2}([A-Za-z0-9_-]+):$/;
+            const defaultPattern = /^( {4}default: )"([^"]*)"$/;
+            // One attempt plus four retries, each capped at 60 seconds, all within 300 seconds per lookup.
+            const attempts = 5;
+            const requestTimeout = 60000;
+            const lookupDeadline = 300000;
+
+            const retry = async (description, operation) => {
+              const deadline = Date.now() + lookupDeadline;
+              let lastError = new Error('no attempt was made');
+              for (let attempt = 1; attempt <= attempts && Date.now() < deadline; attempt++) {
+                try {
+                  return await operation();
+                } catch (error) {
+                  lastError = error;
+                  core.info(`⚠️ Attempt ${attempt} to read ${description} failed: ${error.message}`);
+                }
+              }
+
+              throw lastError;
+            };
+
+            const fetchJson = url =>
+              retry(url, async () => {
+                const headers = { Accept: 'application/json', 'User-Agent': 'linter-version-bump (GitHub Actions)' };
+                const response = await fetch(url, { headers, signal: AbortSignal.timeout(requestTimeout) });
+                if (!response.ok) {
+                  throw new Error(`HTTP ${response.status}`);
+                }
+
+                return await response.json();
+              });
+
+            // Numeric comparison, segment by segment; with equal leading segments the longer version is higher.
+            const compareVersions = (a, b) => {
+              const left = a.split('.').map(BigInt);
+              const right = b.split('.').map(BigInt);
+              for (let i = 0; i < Math.min(left.length, right.length); i++) {
+                if (left[i] !== right[i]) {
+                  return left[i] > right[i] ? 1 : -1;
+                }
+              }
+
+              return left.length - right.length;
+            };
+
+            const highestStable = versions => versions.filter(version => versionPattern.test(version)).sort(compareVersions).at(-1);
+            const withoutPrefix = (value, prefix) => (String(value).startsWith(prefix) ? String(value).slice(prefix.length) : String(value));
+            const splitRepository = repository => {
+              const [owner, repo] = repository.split('/');
+              return { owner, repo };
+            };
+
+            // Sort order: alphabetical by source kind, ascending, case-insensitive
+            const resolvers = {
+              crates: async name => {
+                const data = await fetchJson(`https://crates.io/api/v1/crates/${encodeURIComponent(name)}`);
+                return data?.crate?.max_stable_version;
+              },
+              'github-release': async repository => {
+                const { data } = await retry(`${repository} latest release`, () => github.rest.repos.getLatestRelease(splitRepository(repository)));
+                return withoutPrefix(data.tag_name, 'v');
+              },
+              'github-tag': async spec => {
+                const [repository, prefix = ''] = spec.split(':');
+                const parameters = { ...splitRepository(repository), ref: `tags/${prefix}`, per_page: 100 };
+                const refs = await retry(`${repository} tags`, () => github.paginate(github.rest.git.listMatchingRefs, parameters));
+                return highestStable(refs.map(ref => withoutPrefix(ref.ref, `refs/tags/${prefix}`)));
+              },
+              'go-module': async module => {
+                // The module proxy needs each upper-case letter escaped as ! and the lower-case letter.
+                const escaped = module.replace(/[A-Z]/g, letter => `!${letter.toLowerCase()}`);
+                const data = await fetchJson(`https://proxy.golang.org/${escaped}/@latest`);
+                return withoutPrefix(data?.Version, 'v');
+              },
+              npm: async name => {
+                const data = await fetchJson(`https://registry.npmjs.org/-/package/${name.replace('/', '%2f')}/dist-tags`);
+                return data?.latest;
+              },
+              pypi: async name => {
+                const data = await fetchJson(`https://pypi.org/pypi/${encodeURIComponent(name)}/json`);
+                const released = Object.entries(data?.releases ?? {}).filter(([, files]) => files.some(file => !file.yanked));
+                return highestStable(released.map(([version]) => version));
+              },
+            };
+
+            const bumps = [];
+            const failures = [];
+            const actionFiles = fs.readdirSync(actionsFolder, { withFileTypes: true })
+              .filter(entry => entry.isDirectory())
+              .map(entry => path.join(actionsFolder, entry.name, 'action.yml'))
+              .filter(file => fs.existsSync(file))
+              .sort();
+
+            for (const file of actionFiles) {
+              const relative = path.relative(process.env.GITHUB_WORKSPACE, file);
+              const lines = fs.readFileSync(file, 'utf8').split('\n');
+              let changed = false;
+              for (let i = 0; i < lines.length; i++) {
+                const annotation = annotationPattern.exec(lines[i]);
+                if (annotation === null) {
+                  continue;
+                }
+
+                const [, kind, identifier] = annotation;
+                const input = inputPattern.exec(lines[i + 1] ?? '');
+                let defaultIndex = -1;
+                for (let j = i + 2; input !== null && j < lines.length && !/^ {0,2}\S/.test(lines[j]); j++) {
+                  if (defaultPattern.test(lines[j])) {
+                    defaultIndex = j;
+                    break;
+                  }
+                }
+
+                const current = defaultIndex === -1 ? undefined : defaultPattern.exec(lines[defaultIndex])[2];
+                if (input === null || current === undefined || !versionPattern.test(current) || resolvers[kind] === undefined) {
+                  failures.push(`${relative}:${i + 1}: the annotation must be followed by an input with a quoted stable version default`);
+                  continue;
+                }
+
+                let latest;
+                try {
+                  latest = await resolvers[kind](identifier);
+                } catch (error) {
+                  failures.push(`${relative}: ${input[1]}: looking up ${kind}:${identifier} failed: ${error.message}`);
+                  continue;
+                }
+
+                // Validate before logging, so a malformed value from a download is never written to the log or a file.
+                if (typeof latest !== 'string' || !versionPattern.test(latest)) {
+                  failures.push(`${relative}: ${input[1]}: ${kind}:${identifier} returned no stable version`);
+                  continue;
+                }
+
+                if (compareVersions(latest, current) <= 0) {
+                  core.info(`✅ ${relative} ${input[1]} (${kind}:${identifier}) is current at ${current}`);
+                  continue;
+                }
+
+                lines[defaultIndex] = `${defaultPattern.exec(lines[defaultIndex])[1]}"${latest}"`;
+                changed = true;
+                const bump = `${kind}:${identifier} ${current} -> ${latest} (${relative} ${input[1]})`;
+                bumps.push(bump);
+                core.info(`ℹ️ Bumping \u001b[38;5;6m${bump}`);
+                core.notice(`Bumping ${bump}`);
+              }
+
+              if (changed) {
+                fs.writeFileSync(file, lines.join('\n'));
+              }
+            }
+
+            core.setOutput('failures', failures.join('\n'));
+            if (bumps.length === 0) {
+              core.info('✅ Every annotated linter version is already the latest stable release');
+              core.setOutput('changed', 'false');
+              return;
+            }
+
+            // The branch name comes from the bumps, so the same bumps on a later night reuse the open branch.
+            const hash = crypto.createHash('sha256').update(bumps.join('\n')).digest('hex').slice(0, 12);
+            const branch = `depends/linters/${hash}`;
+            try {
+              await github.rest.repos.getBranch({ owner: context.repo.owner, repo: context.repo.repo, branch });
+              core.info(`✅ Branch ${branch} already exists with these bumps; nothing to commit`);
+              core.setOutput('changed', 'false');
+              return;
+            } catch (error) {
+              if (error.status !== 404) {
+                core.setFailed(`❌ Failed to check whether branch ${branch} exists: ${error.message}`);
+                return;
+              }
+            }
+
+            core.info(`Branch: \u001b[38;5;6m${branch}`);
+            core.notice(`Branch: ${branch}`);
+            core.setOutput('changed', 'true');
+            core.setOutput('branch', branch);
+            core.setOutput('commit-message', `chore(deps): bump linter versions\n\n${bumps.map(bump => `- ${bump}`).join('\n')}`);
+
+      - name: "Commit changes to new branch"
+        if: steps.bump.outputs.changed == 'true'
+        uses: ./.github/actions/commit
+        with:
+          commit-message: "${{steps.bump.outputs.commit-message}}"
+          branch: "${{steps.bump.outputs.branch}}"
+          file-pattern: ".github/actions"
+          user-name: "fun-version[bot]"
+          user-email: "credfeto@users.noreply.github.com"
+          skip-dirty-check: "false"
+          create-branch: "true"
+
+      # Lookup failures are reported after any bumps that did resolve have been committed.
+      - name: "Report version lookup failures"
+        if: steps.bump.outputs.failures != ''
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FAILURES: "${{steps.bump.outputs.failures}}"
+        with:
+          script: |
+            core.setFailed(`❌ Some linter versions could not be checked:\n${process.env.FAILURES}`);

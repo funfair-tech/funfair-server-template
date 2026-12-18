@@ -206,6 +206,25 @@ PyPI tools are installed into a Python 3.13 virtual environment and npm tools wi
 `lint-code-trufflehog`, `lint-code-poutine` and `lint-code-zizmor` jobs keep their own actions. These versions can
 differ from the tools installed on a developer's host by `credfeto-global-pre-commit`.
 
+### Linter version updates
+
+`.github/workflows/linter-versions.yml` runs nightly in the template repository (and on demand). It reads every
+composite action input annotated with a comment on the line directly above it, in the form
+`# version-source: <kind>:<identifier>`, looks up the latest stable release from that source, and, when any is newer
+than the input's `default`, commits the new defaults to a `depends/linters/<hash>` branch. The supported kinds are:
+
+<!-- Sort order: alphabetical by kind, ascending, case-insensitive -->
+
+- `crates:<crate>`: the crate's `max_stable_version` on crates.io.
+- `github-release:<owner>/<repo>`: the latest GitHub release tag, without a leading `v`.
+- `github-tag:<owner>/<repo>[:<tag-prefix>]`: the highest stable `X.Y.Z` tag once the prefix is removed (for
+  example `github-tag:golang/go:go`).
+- `go-module:<module path>`: the Go module proxy's `@latest` version, without the leading `v`.
+- `npm:<package>`: the package's `latest` dist-tag.
+- `pypi:<package>`: the highest PyPI release made only of numbers, with at least one file not yanked.
+
+Adding a tool or a version input needs only the comment; inputs without one, such as checksums, are never changed.
+
 ## SQLFluff
 
 The `lint-sqlfluff` action runs in two modes. PR lint uses `mode: "pr"` to check the `*.sql` files changed against the

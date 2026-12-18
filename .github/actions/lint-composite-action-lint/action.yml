@@ -7,10 +7,12 @@ inputs:
   base-ref:
     description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
     required: true
+  # version-source: go-module:github.com/bettermarks/composite-action-lint
   version:
     description: "composite-action-lint release version to install, without the leading v"
     required: false
     default: "0.1.0"
+  # version-source: github-tag:golang/go:go
   go-version:
     description: "Go toolchain version used to build composite-action-lint"
     required: false

@@ -7,6 +7,7 @@ inputs:
   base-ref:
     description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
     required: true
+  # version-source: github-release:rhysd/actionlint
   version:
     description: "actionlint release version to install, without the leading v"
     required: false
