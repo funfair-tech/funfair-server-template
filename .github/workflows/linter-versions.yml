@@ -15,10 +15,10 @@
 # The input's default must be a quoted version on its own "default:" line. This workflow reads every annotated input in
 # .github/actions/*/action.yml, so a new tool or input needs only the comment, not a change here. Inputs without the
 # comment are never touched. npm-peer inputs are resolved after the other inputs of the same action, against the version
-# their <input> was just bumped to; when the npm-peer input fails, both it and its <input> are reported and left at
-# their current versions, so a constrained pair is never written out of step. Peer ranges may use ^, ~, >=, >, <=, <, =
-# or bare versions, x and * wildcards, spaces (and) and || (or). A range that cannot be parsed (other syntax or an empty
-# || branch) fails that input: it is reported and not bumped.
+# their <input> was just bumped to; when an npm-peer input fails, its <input> and every npm-peer input on that <input>
+# are reported and left at their current versions, so a constrained group is never written out of step. Peer ranges
+# may use ^, ~, >=, >, <=, <, = or bare versions, x and * wildcards, spaces (and) and || (or). A range that cannot be
+# parsed (other syntax or an empty || branch) fails that input: it is reported and not bumped.
 #
 # A SHA-256 input for a github-release asset is linked to its version input with a comment on the line directly above it:
 #   # version-checksum: <version input name> asset=<asset file name, where {version} is replaced by the new version>
@@ -499,22 +499,21 @@ jobs:
               return versions;
             };
 
-            // Puts back the pre-run default of a sibling whose npm-peer input failed, and the checksums linked to it, so
-            // the pair is not written out of step.
-            const holdBackSibling = ({ relative, lines, original, links, bumped, siblings }, peerName, siblingName) => {
-              const sibling = siblings.get(siblingName);
-              if (sibling === undefined || !bumped.has(siblingName)) {
-                return;
-              }
+            // Puts back the pre-run defaults, and their linked checksums, of a sibling whose npm-peer input failed and of
+            // every other npm-peer input on that sibling, so none of them is written out of step with the others.
+            const holdBackSibling = ({ relative, lines, original, links, bumped, inputs }, siblingName, peerName) => {
+              const followers = [...inputs].filter(([, input]) => input.kind === 'npm-peer' && input.identifier.split(':')[2] === siblingName);
+              for (const name of [siblingName, ...followers.map(([follower]) => follower)].filter(input => bumped.has(input))) {
+                const { defaultIndex } = inputs.get(name);
+                const linked = links.checksums.filter(checksum => checksum.versionInput === name).map(checksum => checksum.defaultIndex);
+                for (const index of [defaultIndex, ...linked]) {
+                  lines[index] = original[index];
+                }
 
-              const linked = links.checksums.filter(checksum => checksum.versionInput === siblingName).map(checksum => checksum.defaultIndex);
-              for (const index of [sibling.defaultIndex, ...linked]) {
-                lines[index] = original[index];
+                bumped.delete(name);
+                const kept = defaultPattern.exec(original[defaultIndex])[2];
+                failures.push(`${relative}: ${name}: held back at ${kept} because the npm-peer input ${peerName} on ${siblingName} failed`);
               }
-
-              bumped.delete(siblingName);
-              const kept = defaultPattern.exec(original[sibling.defaultIndex])[2];
-              failures.push(`${relative}: ${siblingName}: held back at ${kept} because its npm-peer input ${peerName} failed, so the pair stays in step`);
             };
 
             const bumpActionFile = async file => {
@@ -524,8 +523,10 @@ jobs:
               const links = readChecksumLinks(lines, relative);
               const versionInputs = new Set();
               const bumped = new Map();
+              const failedSiblings = new Map();
               // npm-peer sources are resolved after the rest, against the versions their sibling inputs were just bumped
-              // to; when one fails, its sibling is held back too, so a constrained pair is never written out of step.
+              // to; when one fails, its sibling and every other npm-peer input on that sibling are held back, so a
+              // constrained group is never written out of step.
               for (const peerPass of [false, true]) {
                 const siblings = peerPass ? annotatedVersions(lines) : new Map();
                 for (let i = 0; i < lines.length; i++) {
@@ -545,9 +546,15 @@ jobs:
                   if (bump !== undefined) {
                     bumped.set(name, bump);
                   } else if (peerPass && failures.length > failureCount) {
-                    holdBackSibling({ relative, lines, original, links, bumped, siblings }, name, annotation[2].split(':')[2]);
+                    const siblingName = annotation[2].split(':')[2];
+                    failedSiblings.set(siblingName, failedSiblings.get(siblingName) ?? name);
                   }
                 }
+              }
+
+              const inputs = annotatedVersions(original);
+              for (const [siblingName, peerName] of failedSiblings) {
+                holdBackSibling({ relative, lines, original, links, bumped, inputs }, siblingName, peerName);
               }
 
               bumps.push(...bumped.values());

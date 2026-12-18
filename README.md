@@ -247,6 +247,8 @@ An npm package that must fit another input of the same action uses `npm-peer:<pa
 stable `<package>` inside the peer range that the npm package pinned by `<input>` declares for it. It is resolved after
 that action's other inputs, against the version `<input>` was just bumped to, so the pair is bumped together:
 
+- The ESLint action's `version` uses `npm-peer:eslint:fits:parser-version`, because ESLint must stay inside
+  `@typescript-eslint/parser`'s peer range, which the newest ESLint release can be outside.
 - The ESLint action's `typescript-version` uses `npm-peer:typescript:fits:parser-version`, because TypeScript must stay
   inside `@typescript-eslint/parser`'s peer range, which the newest TypeScript release can be outside.
 - The Stylelint action's `version` uses `npm-peer:stylelint:fits:config-standard-version`, because Stylelint must stay
@@ -254,8 +256,9 @@ that action's other inputs, against the version `<input>` was just bumped to, so
 
 Peer ranges may use `^`, `~`, `>=`, `>`, `<=`, `<`, `=` or bare versions, `x` and `*` wildcards, spaces (and) and `||`
 (or). A range that cannot be parsed (other syntax or an empty `||` branch) fails that input: it is reported as a
-failure and the input is not bumped. When the `npm-peer` input fails, its `<input>` is held back at its current version
-and reported too, so a constrained pair is never written out of step.
+failure and the input is not bumped. When an `npm-peer` input fails, its `<input>` and every other `npm-peer` input on
+that `<input>` are held back at their current versions and reported too, so a constrained group is never written out
+of step.
 
 ## SQLFluff
 

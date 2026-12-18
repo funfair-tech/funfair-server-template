@@ -11,7 +11,8 @@ inputs:
     description: "PEM certificate of the npm registry the runner is configured to use, when that certificate is not publicly trusted"
     required: false
     default: ""
-  # version-source: npm:eslint
+  # ESLint must stay inside @typescript-eslint/parser's ESLint peer range, which the newest ESLint release can be outside.
+  # version-source: npm-peer:eslint:fits:parser-version
   version:
     description: "ESLint version to install from npm"
     required: false
