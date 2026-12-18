@@ -92,20 +92,9 @@ runs:
         node-version: "24"
 
     # A self-hosted runner's npm configuration can point at a registry whose certificate is not publicly trusted, so
-    # both npm steps point npm at that certificate when one is given.
-    # The flat config imports its plugins and shared configs from the repository's own node_modules.
-    - name: "Install repository packages"
-      if: steps.files.outputs.count != '0' && steps.files.outputs.has-lock-file == 'true'
-      shell: bash
-      run: |
-        if [ -n "$NPM_CACHE_CERT" ]; then
-          printf '%s\n' "$NPM_CACHE_CERT" > "$RUNNER_TEMP/lint-eslint/npm-ca.crt"
-          export NPM_CONFIG_CAFILE="$RUNNER_TEMP/lint-eslint/npm-ca.crt"
-        fi
-        npm ci --ignore-scripts --no-audit --no-fund
-      env:
-        NPM_CACHE_CERT: "${{inputs.npm-cache-cert}}"
-
+    # npm is pointed at that certificate when one is given.
+    # The flat config imports its plugins and shared configs from the repository's own node_modules, so those are
+    # installed first when the repository has a lock file.
     - name: "Install ESLint"
       if: steps.files.outputs.count != '0'
       shell: bash
@@ -113,6 +102,9 @@ runs:
         if [ -n "$NPM_CACHE_CERT" ]; then
           printf '%s\n' "$NPM_CACHE_CERT" > "$RUNNER_TEMP/lint-eslint/npm-ca.crt"
           export NPM_CONFIG_CAFILE="$RUNNER_TEMP/lint-eslint/npm-ca.crt"
+        fi
+        if [ "$HAS_LOCK_FILE" = "true" ]; then
+          npm ci --ignore-scripts --no-audit --no-fund
         fi
         npm install --prefix "$RUNNER_TEMP/lint-eslint/npm" --ignore-scripts --no-audit --no-fund --no-save \
           "eslint@$VERSION" "@typescript-eslint/parser@$PARSER_VERSION" "typescript@$TYPESCRIPT_VERSION"
@@ -122,6 +114,7 @@ runs:
         PARSER_VERSION: "${{inputs.parser-version}}"
         TYPESCRIPT_VERSION: "${{inputs.typescript-version}}"
         NPM_CACHE_CERT: "${{inputs.npm-cache-cert}}"
+        HAS_LOCK_FILE: "${{steps.files.outputs.has-lock-file}}"
 
     # NODE_PATH lets a CommonJS config require @typescript-eslint/parser from the temporary install when the repository
     # does not provide it; packages in the repository's own node_modules are found first.
