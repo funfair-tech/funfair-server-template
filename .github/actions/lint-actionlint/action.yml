@@ -1,7 +1,7 @@
 --- # Lint changed workflow files with actionlint
 # Maintain in repo: funfair-server-template
 name: "Lint: actionlint"
-description: "Installs a pinned actionlint release binary, verified against the release's checksums, and lints the workflow files changed against base-ref"
+description: "Installs a pinned actionlint release binary, verified against SHA-256 inputs, and lints the workflow files changed against base-ref"
 
 inputs:
   base-ref:
@@ -12,6 +12,16 @@ inputs:
     description: "actionlint release version to install, without the leading v"
     required: false
     default: "1.7.12"
+  # version-checksum: version asset=actionlint_{version}_linux_arm64.tar.gz
+  sha256-aarch64:
+    description: "SHA-256 of the actionlint_<version>_linux_arm64.tar.gz release asset for version"
+    required: false
+    default: "325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6"
+  # version-checksum: version asset=actionlint_{version}_linux_amd64.tar.gz
+  sha256-x86_64:
+    description: "SHA-256 of the actionlint_<version>_linux_amd64.tar.gz release asset for version"
+    required: false
+    default: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
 
 runs:
   using: composite
@@ -33,26 +43,31 @@ runs:
       shell: bash
       run: echo "ℹ️ No changed workflow files; skipping actionlint"
 
+    # Each asset's SHA-256 is pinned as an input, which linter-versions.yml refreshes whenever it bumps the version, so a
+    # release whose assets were replaced after pinning fails here.
     - name: "Install actionlint"
       if: steps.files.outputs.count != '0'
       shell: bash
       run: |
         cd "$RUNNER_TEMP/lint-actionlint"
         case "$RUNNER_ARCH" in
-          X64) arch=amd64 ;;
-          ARM64) arch=arm64 ;;
+          X64) asset="actionlint_${VERSION}_linux_amd64.tar.gz"; sha256="$SHA256_X86_64" ;;
+          ARM64) asset="actionlint_${VERSION}_linux_arm64.tar.gz"; sha256="$SHA256_AARCH64" ;;
           *) echo "::error::❌ actionlint has no release binary for runner architecture $RUNNER_ARCH"; exit 1 ;;
         esac
-        asset="actionlint_${VERSION}_linux_${arch}.tar.gz"
-        base="https://github.com/rhysd/actionlint/releases/download/v${VERSION}"
-        curl --fail --silent --show-error --location --retry 3 --output "$asset" "$base/$asset"
-        curl --fail --silent --show-error --location --retry 3 --output checksums.txt "$base/actionlint_${VERSION}_checksums.txt"
-        grep -F "  $asset" checksums.txt | sha256sum --check --strict -
+        curl --fail --silent --show-error --location --retry 3 --output "$asset" \
+          "https://github.com/rhysd/actionlint/releases/download/v${VERSION}/$asset"
+        if ! echo "$sha256  $asset" | sha256sum --check --strict -; then
+          echo "::error::❌ $asset does not match the pinned SHA-256 for actionlint $VERSION"
+          exit 1
+        fi
         mkdir bin
-        tar -xzf "$asset" -C bin actionlint
+        tar -xzf "$asset" -C bin --no-same-owner actionlint
         bin/actionlint -version
       env:
         VERSION: "${{inputs.version}}"
+        SHA256_AARCH64: "${{inputs.sha256-aarch64}}"
+        SHA256_X86_64: "${{inputs.sha256-x86_64}}"
 
     # actionlint uses the repository's .github/linters/actionlint.yaml when there is one, and otherwise its own discovery
     # of .github/actionlint.yaml; it checks run: scripts with the runner's shellcheck.
