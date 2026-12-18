@@ -168,6 +168,29 @@ No workflow uses the `pull_request_target` trigger, because GitHub's default Act
 repositories. The `no-privileged-pull-request-trigger` job in `pr-lint.yml` fails a pull request that adds it to any
 file under `.github/workflows/`.
 
+## SQLFluff
+
+When there are SQL files to lint, PR lint and SQL builds read the current `sqlfluff` package version from Arch Linux
+Extra, then install that exact PyPI version into a temporary Python virtual environment. This keeps the version
+independent of the runner's operating system and the copy bundled in Super-Linter; an Arch metadata or installation
+failure fails the check rather than falling back to an older system version. PR lint checks changed SQL files, while
+SQL builds check non-ignored workspace SQL files and exclude generated `bin` and `obj` directories.
+
+Run the same workspace check locally with Python 3 and Git installed:
+
+```bash
+python3 .github/actions/sqlfluff/run.py --mode workspace
+```
+
+To check only SQL files changed from a local base branch, pass a base ref that exists in the checkout:
+
+```bash
+python3 .github/actions/sqlfluff/run.py --mode pr --base-ref origin/main
+```
+
+This runner does not update the machine-wide hooks maintained in `credfeto-global-pre-commit`; those hooks still use
+the SQLFluff installed on the developer's host and need a separate change to follow this version source.
+
 ## Dotnet tool versions
 
 The actions and workflows install each dotnet tool at the version set in a repository (or organisation) variable.
