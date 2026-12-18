@@ -926,6 +926,7 @@ jobs:
       github.event.pull_request.draft == false &&
       ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -957,6 +958,7 @@ jobs:
       github.event.pull_request.draft == false &&
       ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -990,6 +992,7 @@ jobs:
       github.event.pull_request.draft == false &&
       ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -1023,6 +1026,7 @@ jobs:
       github.event.pull_request.draft == false &&
       ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -1056,6 +1060,7 @@ jobs:
       github.event.pull_request.draft == false &&
       ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -1089,6 +1094,7 @@ jobs:
       github.event.pull_request.draft == false &&
       ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -1122,6 +1128,7 @@ jobs:
       github.event.pull_request.draft == false &&
       ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -1155,6 +1162,7 @@ jobs:
       github.event.pull_request.draft == false &&
       ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -1188,6 +1196,7 @@ jobs:
       github.event.pull_request.draft == false &&
       ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -1221,6 +1230,7 @@ jobs:
       github.event.pull_request.draft == false &&
       ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -1254,6 +1264,7 @@ jobs:
       github.event.pull_request.draft == false &&
       ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -1287,6 +1298,7 @@ jobs:
       github.event.pull_request.draft == false &&
       ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -1320,6 +1332,7 @@ jobs:
       github.event.pull_request.draft == false &&
       ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -1353,6 +1366,7 @@ jobs:
       github.event.pull_request.draft == false &&
       ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -1387,6 +1401,7 @@ jobs:
       github.event.pull_request.draft == false &&
       ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -1420,6 +1435,7 @@ jobs:
       github.event.pull_request.draft == false &&
       ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -1453,6 +1469,7 @@ jobs:
       github.event.pull_request.draft == false &&
       ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'

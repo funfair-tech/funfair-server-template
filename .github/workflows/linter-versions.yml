@@ -22,6 +22,7 @@
 name: "Repo: Update linter versions to latest released versions"
 on:
   push:
+    # Sort order: alphabetical, ascending, case-insensitive
     branches:
       - "main"
     # Sort order: this workflow first, then actions alphabetical, ascending, case-insensitive
@@ -30,6 +31,7 @@ on:
       - ".github/actions/cfn-lint/**"
       - ".github/actions/commit/**"
       - ".github/actions/lint-*/**"
+  # Sort order: alphabetical, ascending, case-insensitive
   schedule:
     - cron: "45 2 * * *"
   workflow_dispatch:
@@ -55,6 +57,7 @@ jobs:
     outputs:
       is_template: "${{steps.visibility.outputs.is-template}}"
 
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -89,6 +92,7 @@ jobs:
     permissions:
       contents: write
 
+    # Sort order: execution order
     steps:
       - name: "Check Required Secrets"
         shell: bash
