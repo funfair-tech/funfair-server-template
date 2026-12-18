@@ -232,7 +232,7 @@ jobs:
             const resolvers = {
               crates: async name => {
                 const data = await fetchJson(`https://crates.io/api/v1/crates/${encodeURIComponent(name)}`);
-                return data?.crate?.max_stable_version;
+                return { version: data?.crate?.max_stable_version };
               },
               'github-release': async repository => {
                 const { data } = await retry(`${repository} latest release`, () => github.rest.repos.getLatestRelease(splitRepository(repository)));
@@ -242,22 +242,22 @@ jobs:
                 const [repository, prefix = ''] = spec.split(':');
                 const parameters = { ...splitRepository(repository), ref: `tags/${prefix}`, per_page: 100 };
                 const refs = await retry(`${repository} tags`, () => github.paginate(github.rest.git.listMatchingRefs, parameters));
-                return highestStable(refs.map(ref => withoutPrefix(ref.ref, `refs/tags/${prefix}`)));
+                return { version: highestStable(refs.map(ref => withoutPrefix(ref.ref, `refs/tags/${prefix}`))) };
               },
               'go-module': async module => {
                 // The module proxy needs each upper-case letter escaped as ! and the lower-case letter.
                 const escaped = module.replace(/[A-Z]/g, letter => `!${letter.toLowerCase()}`);
                 const data = await fetchJson(`https://proxy.golang.org/${escaped}/@latest`);
-                return withoutPrefix(data?.Version, 'v');
+                return { version: withoutPrefix(data?.Version, 'v') };
               },
               npm: async name => {
                 const data = await fetchJson(`https://registry.npmjs.org/-/package/${name.replace('/', '%2f')}/dist-tags`);
-                return data?.latest;
+                return { version: data?.latest };
               },
               pypi: async name => {
                 const data = await fetchJson(`https://pypi.org/pypi/${encodeURIComponent(name)}/json`);
                 const released = Object.entries(data?.releases ?? {}).filter(([, files]) => files.some(file => !file.yanked));
-                return highestStable(released.map(([version]) => version));
+                return { version: highestStable(released.map(([version]) => version)) };
               },
             };
 
@@ -306,7 +306,7 @@ jobs:
                 return undefined;
               }
 
-              const { version: latest, release } = typeof resolved === 'object' && resolved !== null ? resolved : { version: resolved };
+              const { version: latest, release } = resolved;
               // Validate before logging, so a malformed value from a download is never written to the log or a file.
               if (typeof latest !== 'string' || !versionPattern.test(latest)) {
                 failures.push(`${relative}: ${name}: ${kind}:${identifier} returned no stable version`);
