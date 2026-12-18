@@ -20,21 +20,18 @@ class SqlFluffRunnerTests(unittest.TestCase):
     """Cover version lookup, file selection, setup failures, and linting."""
 
     def test_sqlfluff_has_its_own_required_pr_lint_job(self) -> None:
-        """Run SQLFluff separately from the remaining Super-Linter checks."""
+        """Keep SQLFluff separate from the other required lint jobs."""
         repository = Path(__file__).resolve().parents[3]
-        super_linter_action = (
-            repository / ".github/actions/super-linter/action.yml"
-        ).read_text(encoding="utf-8")
         workflow = (repository / ".github/workflows/pr-lint.yml").read_text(
             encoding="utf-8"
         )
 
-        self.assertNotIn("sqlfluff", super_linter_action.casefold())
         self.assertRegex(
             workflow,
             r"(?m)^  # @@required: merge\n  lint-code-sqlfluff:",
         )
         self.assertIn("uses: ./.github/actions/sqlfluff", workflow)
+        self.assertNotIn("super-linter", workflow.casefold())
 
     def setUp(self) -> None:
         self.repository = Path(tempfile.mkdtemp(prefix="sqlfluff-test-"))

@@ -168,19 +168,43 @@ No workflow uses the `pull_request_target` trigger, because GitHub's default Act
 repositories. The `no-privileged-pull-request-trigger` job in `pr-lint.yml` fails a pull request that adds it to any
 file under `.github/workflows/`.
 
+## PR lint jobs
+
+Each PR linter runs in its own required `lint-code-<tool>` job; Super-Linter is
+not used. Jobs check only changed files and skip installation when none match.
+Ansible and CloudFormation checks select files by their conventional paths or
+template names rather than treating every YAML file as a playbook or template.
+Dockerfiles retain both checks: `dockerfilelint` and Hadolint.
+
+Tools available in Arch Linux Core or Extra run in an isolated Arch container
+at the current package version, which the runner checks against Arch package
+metadata. Other tools use their latest upstream release or registry version in
+a temporary container. Those upstream versions can change lint results without
+a repository change; each runner reports the version it installs. Local runs of
+these containers require Python 3, Git, and Docker:
+
+```bash
+PYTHONPATH=.github/actions python3 \
+  .github/actions/standalone-linter/run.py --tool shellcheck \
+  --base-ref origin/main
+```
+
+The machine-wide hooks maintained in `credfeto-global-pre-commit` have not
+changed and may use different local versions; this PR migration changes only
+the checks in this repository.
+
 ## SQLFluff
 
 When there are SQL files to lint, PR lint and SQL builds read the current `sqlfluff` package version from Arch Linux
 Extra, then install that exact PyPI version into a temporary Python virtual environment. This keeps the version
-independent of the runner's operating system and the copy bundled in Super-Linter; an Arch metadata or installation
-failure fails the check rather than falling back to an older system version. PR lint checks changed SQL files, while
-SQL builds check non-ignored workspace SQL files and exclude generated `bin` and `obj` directories.
+independent of the runner's operating system; an Arch metadata or installation
+failure fails the check rather than falling back to an older system version.
+PR lint checks changed SQL files, while SQL builds check non-ignored workspace
+SQL files and exclude generated `bin` and `obj` directories.
 
-PR lint also runs `actionlint`, Pylint, and `yamllint` as separate required jobs.
-Each job resolves its tool version from Arch Linux Extra and checks changed files
-with the repository's actionlint or yamllint configuration. These jobs run
-alongside Super-Linter for comparison; Super-Linter remains enabled for its
-other checks until their standalone replacements are validated.
+PR lint also runs `actionlint`, Pylint, and `yamllint` as separate required
+jobs. Each resolves its tool version from Arch Linux Extra and checks changed
+files with the repository's actionlint or yamllint configuration.
 
 Both CI actions provision Python 3.13 with `venv` support. Local runs need
 Python 3 with `venv` and `pip` support, as well as Git:
@@ -215,19 +239,13 @@ PYTHONPATH=.github/actions python3 \
   --mode pr --base-ref origin/main
 ```
 
-The machine-wide hooks maintained in `credfeto-global-pre-commit` have not
-changed and may use different versions; this migration changes only the checks
-in this repository.
-
 ## Linter configuration
 
 Linter configuration is kept in `.github/linters` where tools support an
 explicit config path. Root-level config paths required for automatic tool
 discovery are symlinks to those canonical files; `.github/actionlint.yaml` and
-`.github/zizmor.yml` are also discovery symlinks. Keep both yamllint configs:
-`.github/linters/.yamllint.yml` is used by the standalone yamllint job, while
-`.github/linters/.yaml-lint.yml` preserves Super-Linter's separate rules.
-The legacy `.gitleaks` and current `.gitleaks.toml` configs are also distinct.
+`.github/zizmor.yml` are also discovery symlinks. The legacy `.gitleaks` and
+current `.gitleaks.toml` configs are distinct.
 
 ## Dotnet tool versions
 

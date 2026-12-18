@@ -87,6 +87,7 @@ class ArchLinterRunnerTests(unittest.TestCase):
             ".poutine.yml": ".github/linters/.poutine.yml",
             ".pylintrc": ".github/linters/.python-lint",
             ".sqlfluff": ".github/linters/.sqlfluff",
+            ".stylelintrc.yml": ".github/linters/.stylelintrc.yml",
             ".tsqllintrc": ".github/linters/.tsqllintrc",
             ".yamllint.yml": ".github/linters/.yamllint.yml",
             ".github/actionlint.yaml": "linters/actionlint.yaml",
@@ -100,14 +101,6 @@ class ArchLinterRunnerTests(unittest.TestCase):
                 self.assertTrue(link.is_symlink())
                 self.assertEqual(link.readlink().as_posix(), target_name)
                 self.assertTrue(link.resolve().is_file())
-
-        yamllint_config = (repository / ".yamllint.yml").read_text(
-            encoding="utf-8"
-        )
-        super_linter_yaml_config = (
-            repository / ".github/linters/.yaml-lint.yml"
-        ).read_text(encoding="utf-8")
-        self.assertNotEqual(yamllint_config, super_linter_yaml_config)
 
         legacy_gitleaks_config = (
             repository / ".github/linters/.gitleaks"
@@ -132,6 +125,19 @@ class ArchLinterRunnerTests(unittest.TestCase):
             "trufflehog",
             "poutine",
             "zizmor",
+            "ansible-lint",
+            "shellcheck",
+            "cfn-lint",
+            "stylelint",
+            "hadolint",
+            "dockerfilelint",
+            "dotenv-linter",
+            "eslint",
+            "jsonlint",
+            "markdownlint",
+            "psscriptanalyzer",
+            "flake8",
+            "xmllint",
         ):
             with self.subTest(tool=tool):
                 self.assertRegex(

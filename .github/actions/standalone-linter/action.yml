@@ -1,0 +1,29 @@
+--- # Run a single standalone linter against changed pull request files
+# Maintain in repo: funfair-server-template
+name: "Run Standalone Linter"
+description: "Runs one linter in an isolated container on changed pull request files"
+inputs:
+  tool:
+    description: "Standalone linter to run"
+    required: true
+  base-ref:
+    description: "Pull request base branch"
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: "Setup Python"
+      uses: actions/setup-python@42375524e23c412d93fb67b49958b491fce71c38 # v5.6.0
+      with:
+        python-version: "3.13"
+
+    - name: "Run standalone linter"
+      shell: bash
+      env:
+        STANDALONE_LINTER_TOOL: "${{inputs.tool}}"
+        STANDALONE_LINTER_BASE_REF: "${{inputs.base-ref}}"
+      run: |
+        PYTHONPATH="$GITHUB_ACTION_PATH/.." python3 "$GITHUB_ACTION_PATH/run.py" \
+          --tool "$STANDALONE_LINTER_TOOL" \
+          --base-ref "$STANDALONE_LINTER_BASE_REF"
