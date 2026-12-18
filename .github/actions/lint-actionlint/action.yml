@@ -69,8 +69,8 @@ runs:
         SHA256_AARCH64: "${{inputs.sha256-aarch64}}"
         SHA256_X86_64: "${{inputs.sha256-x86_64}}"
 
-    # actionlint uses the repository's .github/linters/actionlint.yaml when there is one, and otherwise its own discovery
-    # of .github/actionlint.yaml; it checks run: scripts with the runner's shellcheck.
+    # actionlint is given the repository's .github/linters/actionlint.yaml when there is one, and otherwise falls back to
+    # its own config discovery; it checks run: scripts with the runner's shellcheck.
     - name: "Run actionlint"
       if: steps.files.outputs.count != '0'
       shell: bash
