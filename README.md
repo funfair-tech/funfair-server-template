@@ -193,7 +193,7 @@ under the runner's temporary folder and removed when the job ends:
 | `lint-code-dotenv-linter` | dotenv-linter release binary, verified against the SHA-256 inputs pinned in the action | `.env` / `.env.*` |
 | `lint-code-eslint` | `eslint`, `@typescript-eslint/parser` and `typescript` from npm | `*.js/jsx/ts/tsx`; skipped without an `eslint.config.*` flat config |
 | `lint-code-flake8` | `flake8` from PyPI | Python files, as pre-commit's `identify` tags them (see below) |
-| `lint-code-hadolint` | Hadolint release binary, verified against the SHA-256 inputs pinned in the action | `Dockerfile*` |
+| `lint-code-hadolint` | Hadolint release binary, verified against the SHA-256 inputs pinned in the action | `Dockerfile*`, except `*.dockerignore` and `*.md` |
 | `lint-code-markdownlint` | `markdownlint-cli` from npm | `*.md`, except `CHANGELOG.md` |
 | `lint-code-pylint` | `pylint` from PyPI | Python files, as pre-commit's `identify` tags them (see below) |
 | `lint-code-shellcheck` | ShellCheck from the `shellcheck-py` PyPI package | Shell scripts by extension or shebang, and extensionless files whose first line is a `# shellcheck shell=...` directive |

@@ -27,13 +27,16 @@ runs:
   using: composite
   # Sort order: execution order
   steps:
+    # Dockerfile* also matches files that are not Dockerfiles and that Hadolint cannot parse: BuildKit's per-Dockerfile
+    # ignore files, such as Dockerfile.dockerignore, and notes, such as Dockerfile.md.
     - name: "Select changed Dockerfiles"
       id: files
       shell: bash
       run: |
         mkdir -p "$RUNNER_TEMP/lint-hadolint"
         git diff -z --name-only --diff-filter=d --merge-base "origin/$BASE_REF" HEAD -- \
-          ':(glob)**/Dockerfile*' > "$RUNNER_TEMP/lint-hadolint/files"
+          ':(glob)**/Dockerfile*' ':(exclude,glob,icase)**/*.dockerignore' ':(exclude,glob,icase)**/*.md' \
+          > "$RUNNER_TEMP/lint-hadolint/files"
         echo "count=$(tr -cd '\0' < "$RUNNER_TEMP/lint-hadolint/files" | wc -c)" >> "$GITHUB_OUTPUT"
       env:
         BASE_REF: "${{inputs.base-ref}}"
