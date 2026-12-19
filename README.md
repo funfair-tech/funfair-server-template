@@ -215,8 +215,9 @@ differ from the tools installed on a developer's host by `credfeto-global-pre-co
 On a self-hosted runner, the `lint-code-eslint`, `lint-code-markdownlint` and `lint-code-stylelint` jobs choose their
 npm registry only from the npm cache: `NPM_CACHE` when `USE_NUGET_CACHE` is `true` (both repository variables), with
 `NPM_CACHE_CERT` as that cache's certificate. When both the registry and the certificate are set, npm trusts only that
-certificate, because every request then goes to that registry. Otherwise, and always on a GitHub-hosted runner or for a
-fork pull request, they use the registry and the trust store in the runner's own npm configuration.
+certificate, because every request then goes to that registry; with the registry alone, npm keeps its default trust
+store. Without the registry, and always on a GitHub-hosted runner or for a fork pull request, they use the public
+registry `https://registry.npmjs.org/` with npm's default trust store, as the `npm-install` section below describes.
 
 The XML and Python jobs select files as that repository's pre-commit hooks do (`types: [xml]` and
 `types: [python]`), using the tags from pre-commit's `identify`. The exact XML extensions are in the `changed-files`
@@ -279,7 +280,16 @@ NuGet. A job calls it as a step before the action that runs npm, passing `npm-re
 - When `npm-cache-cert` is set as well, it writes the certificate to a file under the runner's temporary folder and
   sets `NPM_CONFIG_CAFILE` to it. That file replaces npm's whole trust store, so it is set only with the registry.
   `NODE_EXTRA_CA_CERTS` is not used, because npm ignored it on the self-hosted runners.
-- Otherwise it sets nothing, and npm keeps its defaults.
+- Otherwise (no `npm-registry`, or not a self-hosted runner) the npm cache is off: it sets `NPM_CONFIG_REGISTRY` to
+  `https://registry.npmjs.org/`, so a registry in the runner's own npm configuration is not used.
+- Whenever the certificate is not used (the cache is off, or `npm-registry` is set without `npm-cache-cert`), it removes
+  any certificate left from earlier, so npm keeps its default trust store: it sets `NPM_CONFIG_CAFILE` and
+  `NPM_CONFIG_CA` (and their lower-case spellings) to empty values, which npm ignores, in place of any an earlier step
+  in the job exported; deletes the certificate file it writes; and deletes any `cafile` or `ca` setting from the
+  runner's user npmrc with `npm config delete --location=user`, which an older version of the npm build action wrote
+  there. That last step is best-effort: if `npm config delete` fails it logs a warning and the build carries on. The
+  global npmrc, the repository's `.npmrc` and the rest of the runner's npm configuration (authentication, proxy and
+  scoped registries) are left alone.
 
 The `lint-code-eslint`, `lint-code-markdownlint` and `lint-code-stylelint` jobs use it; the `lint-eslint`,
 `lint-markdownlint` and `lint-stylelint` actions no longer set up Node or npm themselves. In `lint-code-markdownlint`
