@@ -174,12 +174,10 @@ Each PR linter runs in its own required `lint-code-<tool>` job; Super-Linter is 
 triggers follow the "Super-linter equivalent" table of `credfeto-global-pre-commit`. Each job calls a composite action
 at `.github/actions/lint-<tool>/action.yml` that holds its logic inline (the npm jobs take their Node and npm
 setup from the `npm-install` action, and the Python jobs their Python from the `python-install` action, both described
-below). Most jobs list the files changed against the merge base with the pull request's base branch with the
-`changed-files` action (described below), skip with an `ℹ️` message when none match, and otherwise install the tool and
-lint only those files with the repository's configuration. The `lint-code-cfn-lint`, `lint-code-eslint`,
-`lint-code-flake8`, `lint-code-pylint` and `lint-code-shellcheck` jobs still select their files inside their lint
-action, because they choose files by content or by pre-commit's `identify` rather than by path alone, and
-`lint-code-ansible-lint` runs on every pull request. Nothing runs in a container.
+below). Every job except `lint-code-ansible-lint`, which runs on every pull request, lists the files changed against the
+merge base with the pull request's base branch with the `changed-files` action (described below), skips with an `ℹ️`
+message when none match, and otherwise installs the tool and lints only those files with the repository's
+configuration. Nothing runs in a container.
 
 Each action pins its tool to an exact version in its `version` input default; callers pass none. Tools are installed
 under the runner's temporary folder and removed when the job ends:
@@ -222,8 +220,8 @@ registry `https://registry.npmjs.org/` with npm's default trust store, as the `n
 The XML and Python jobs select files as that repository's pre-commit hooks do (`types: [xml]` and
 `types: [python]`), using the tags from pre-commit's `identify`. The exact XML extensions are in the `changed-files`
 pathspecs of the `lint-code-check-xml` job in `.github/workflows/pr-lint.yml`, which `lint-code-xmllint` reuses, and
-the Python extensions, file names and shebang rules are in the file selection steps of `.github/actions/lint-flake8` and
-`.github/actions/lint-pylint`.
+the Python extensions, file names and shebang pattern are in the `changed-files` step of the `lint-code-flake8` job,
+which `lint-code-pylint` reuses.
 
 ### changed-files
 
@@ -236,8 +234,28 @@ every changed file.
 
 It runs `git diff -z --name-only --diff-filter=d --merge-base "origin/<base-ref>" HEAD -- <pathspecs>`, so deleted
 files are left out, and writes the NUL-separated list to a new scratch file under the runner's temporary folder, a
-different one on every call. It has two outputs: `count`, the number of matching files, and `files`, the path of that
+different one on every call. It has two outputs: `count`, the number of selected files, and `files`, the path of that
 scratch file. The list is never put in an output itself, so a pull request of any size works.
+
+Three optional inputs select by file type and content, for linters that do not choose their files by path alone. When
+none is given, the list is exactly the `git diff` output above. When any is given, an `actions/github-script` step
+rewrites the scratch file in place, keeping git's order, and a file is selected when it matches the pathspecs and passes
+`regular-files` and `content-patterns`, or when it is a regular file whose first line matches a `first-line-patterns`
+entry:
+
+<!-- Sort order: input order in the action -->
+
+- `regular-files`: `true` keeps only the pathspec matches that are regular files, leaving out symlinks and submodules
+  (`false` by default).
+- `content-patterns`: JavaScript regular expressions, one per line, matched with the `m` flag against each file's whole
+  content. When given, a pathspec match is kept only when it is a regular file whose content matches one of them.
+- `first-line-patterns`: JavaScript regular expressions, one per line, matched against the first line (of the first
+  512 bytes, without a trailing CR) of every changed regular file, whether or not it matches the pathspecs; a file whose
+  first line matches is listed too, so this is how files are found by shebang. A line may start with the magic
+  `:(executable)` to test only executable files, or `:(extensionless)` to test only files whose name has no dot.
+
+They are JavaScript regular expressions rather than `grep` patterns so that `\t`, `\s` and a match across lines (a JSON
+key and its colon on different lines) work as they did in the lint actions that used to select these files.
 
 Each job that uses it gives the step the id `changed-files`, reports when nothing matched, and otherwise installs what
 its tool needs and passes `files` to its lint action, which lints exactly the files listed there and takes no
@@ -245,12 +263,26 @@ its tool needs and passes `files` to its lint action, which lints exactly the fi
 
 <!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
 
-The `lint-code-actionlint`, `lint-code-check-json`, `lint-code-check-xml`, `lint-code-check-yaml`,
-`lint-code-composite-action-lint`, `lint-code-dotenv-linter`, `lint-code-hadolint`, `lint-code-markdownlint`,
-`lint-code-package-lock`, `lint-code-sqlfluff`, `lint-code-stylelint`, `lint-code-xmllint` and `lint-code-yamllint`
-jobs use it, each with the pathspecs in the table above. The `lint-code-cfn-lint`, `lint-code-eslint`,
-`lint-code-flake8`, `lint-code-pylint` and `lint-code-shellcheck` jobs still select their files inside their lint
-action.
+The `lint-code-actionlint`, `lint-code-cfn-lint`, `lint-code-check-json`, `lint-code-check-xml`,
+`lint-code-check-yaml`, `lint-code-composite-action-lint`, `lint-code-dotenv-linter`, `lint-code-eslint`,
+`lint-code-flake8`, `lint-code-hadolint`, `lint-code-markdownlint`, `lint-code-package-lock`, `lint-code-pylint`,
+`lint-code-shellcheck`, `lint-code-sqlfluff`, `lint-code-stylelint`, `lint-code-xmllint` and `lint-code-yamllint` jobs
+use it, each with the files in the table above:
+
+<!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
+
+- `lint-code-cfn-lint` keeps regular files whose content has the template key (`content-patterns`).
+- `lint-code-eslint` keeps regular files only. Its lint action then skips when neither the root nor `src` has an
+  ESLint flat config, and keeps only the files under `src` when the root has none, because that depends on the
+  repository rather than on the changed files.
+- `lint-code-flake8` and `lint-code-pylint` keep regular files, and add executable files whose shebang names a
+  python interpreter (an `:(executable)` first-line pattern).
+- `lint-code-shellcheck` keeps regular files, and adds files whose shebang names a shell, and extensionless files
+  whose first line is a `# shellcheck shell=...` directive (an `:(extensionless)` first-line pattern).
+
+In those five jobs the extension pathspecs are written `**/?*.<extension>`, so a file named only by the extension (such
+as `.sh`) does not match: Node's `path.extname` gives it no extension, and the lint actions that used to select these
+files went by that. Such a file is still found by its first line where the job has a first-line pattern.
 
 ### lint-package-lock
 
@@ -292,10 +324,9 @@ NuGet. A job calls it as a step before the action that runs npm, passing `npm-re
   scoped registries) are left alone.
 
 The `lint-code-eslint`, `lint-code-markdownlint` and `lint-code-stylelint` jobs use it; the `lint-eslint`,
-`lint-markdownlint` and `lint-stylelint` actions no longer set up Node or npm themselves. In `lint-code-markdownlint`
-and `lint-code-stylelint` the step runs only when `changed-files` found a matching file. In `lint-code-eslint` it runs
-even when no matching file changed, because only the lint action lists the changed files. When the repository has a
-lock file, `lint-eslint` runs `npm ci` with it as committed; npm redirects its registry.npmjs.org URLs to the configured
+`lint-markdownlint` and `lint-stylelint` actions no longer set up Node or npm themselves. In all three jobs the step
+runs only when `changed-files` found a matching file. When the repository has a lock file, `lint-eslint` runs `npm ci`
+with it as committed; npm redirects its registry.npmjs.org URLs to the configured
 registry by default.
 
 ### python-install
@@ -306,9 +337,8 @@ job. There is no pip registry or cache to configure. A job calls it as a step be
 The `lint-code-actionlint`, `lint-code-ansible-lint`, `lint-code-cfn-lint`, `lint-code-check-json`,
 `lint-code-check-xml`, `lint-code-check-yaml`, `lint-code-flake8`, `lint-code-pylint`, `lint-code-shellcheck`,
 `lint-code-sqlfluff` and `lint-code-yamllint` jobs use it; their `lint-*` actions no longer set up Python themselves.
-In the jobs that use `changed-files` the step runs only when it found a matching file. In `lint-code-ansible-lint`,
-`lint-code-cfn-lint`, `lint-code-flake8`, `lint-code-pylint` and `lint-code-shellcheck` it always runs, because
-ansible-lint checks every pull request and the other lint actions list their own files.
+In the jobs that use `changed-files` the step runs only when it found a matching file. In `lint-code-ansible-lint` it
+always runs, because ansible-lint checks every pull request.
 
 The deployment's `cfn-lint` action no longer sets up Python either: `deploy.yml` calls `python-install` before it. The
 `sql` action, which runs `lint-sqlfluff` in SQL builds, calls `python-install` itself before that step.

@@ -1,14 +1,16 @@
---- # Lint changed JavaScript and TypeScript files with ESLint
+--- # Lint the given JavaScript and TypeScript files with ESLint
 # Maintain in repo: funfair-server-template
 name: "Lint: ESLint"
 description: >-
-  Installs pinned ESLint, @typescript-eslint/parser and jiti from npm and lints the JavaScript and TypeScript files
-  changed against base-ref. Needs Node and npm from an earlier npm-install step (or a runner that has them), and uses the
-  npm configuration that step sets
+  Installs pinned ESLint, @typescript-eslint/parser and jiti from npm and lints the given JavaScript and TypeScript files
+  that the repository's ESLint flat config covers. Needs Node and npm from an earlier npm-install step (or a runner that
+  has them), and uses the npm configuration that step sets
 
 inputs:
-  base-ref:
-    description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
+  files:
+    description: >-
+      Path of a file that holds the JavaScript and TypeScript files to lint, each followed by a NUL, as changed-files
+      writes it
     required: true
   # ESLint must stay inside @typescript-eslint/parser's ESLint peer range, which the newest ESLint release can be outside.
   # version-source: npm-peer:eslint:fits:parser-version
@@ -39,20 +41,19 @@ runs:
   using: composite
   # Sort order: execution order
   steps:
-    # ESLint is skipped only when neither the root nor src has an ESLint flat config; no package.json is needed, because
-    # the action installs ESLint and the parser itself.
-    - name: "Select changed JavaScript and TypeScript files"
+    # The files come from changed-files; this step only applies the repository's ESLint configuration to them. ESLint is
+    # skipped only when neither the root nor src has an ESLint flat config; no package.json is needed, because the action
+    # installs ESLint and the parser itself.
+    - name: "Find ESLint configuration"
       id: files
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
-        BASE_REF: "${{inputs.base-ref}}"
+        FILES: "${{inputs.files}}"
       with:
         script: |
-          const { execFileSync } = require('node:child_process');
           const fs = require('node:fs');
           const path = require('node:path');
 
-          const baseRef = process.env.BASE_REF;
           const folder = path.join(process.env.RUNNER_TEMP, 'lint-eslint');
           const isFile = file => fs.lstatSync(file, { throwIfNoEntry: false })?.isFile() === true;
           const skip = message => {
@@ -72,24 +73,13 @@ runs:
             return;
           }
 
-          let output;
-          try {
-            const args = ['diff', '-z', '--name-only', '--diff-filter=d', '--merge-base', `origin/${baseRef}`, 'HEAD'];
-            output = execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-          } catch {
-            core.setFailed(`❌ Failed to list the files changed against origin/${baseRef.replace(/[\r\n]/g, ' ')}`);
-            return;
-          }
-
-          // Sort order: alphabetical, ascending, case-insensitive
-          const extensions = new Set(['.js', '.jsx', '.ts', '.tsx']);
           // ESLint uses the config nearest each file and fails on a file that has none, so without a root config only src is
           // linted.
           const lintedPrefix = hasFlatConfig('.') ? '' : 'src/';
-          const sources = output.split('\0').filter(file =>
-            file.startsWith(lintedPrefix) && extensions.has(path.extname(file).toLowerCase()) && isFile(file));
+          const sources = fs.readFileSync(process.env.FILES, 'utf8').split('\0').filter(file =>
+            file.length > 0 && file.startsWith(lintedPrefix));
           if (sources.length === 0) {
-            skip('ℹ️ No changed JavaScript or TypeScript files; skipping ESLint');
+            skip('ℹ️ No changed JavaScript or TypeScript files in src, which has the only ESLint flat config; skipping ESLint');
             return;
           }
 
