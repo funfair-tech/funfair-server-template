@@ -24,14 +24,10 @@ inputs:
     default: ""
   npm-registry:
     description: >-
-      http(s) URL of the npm registry to install from (only on a self-hosted runner unless registry-self-hosted-only is
-      false); empty uses the registry in the runner's own npm configuration
+      http(s) URL of the npm registry to install from (only on a self-hosted runner); empty uses the registry in the
+      runner's own npm configuration
     required: false
     default: ""
-  registry-self-hosted-only:
-    description: "Whether npm-registry is applied only on a self-hosted runner; false applies it on any runner"
-    required: false
-    default: "true"
 
 runs:
   using: "composite"
@@ -47,10 +43,9 @@ runs:
         check-latest: "${{inputs.check-latest}}"
         package-manager-cache: false
 
-    # Only a self-hosted runner can reach the internal npm registry, so by default nothing is configured elsewhere and npm
-    # keeps its defaults; a caller whose registry every runner can reach sets registry-self-hosted-only to false. npm
-    # reads its NPM_CONFIG_* environment variables in every later step of the job, and they also override an .npmrc in
-    # the repository.
+    # Only a self-hosted runner can reach the internal npm registry, so nothing is configured elsewhere and npm keeps its
+    # defaults. npm reads its NPM_CONFIG_* environment variables in every later step of the job, and they also override
+    # an .npmrc in the repository.
     # NPM_CONFIG_CAFILE replaces every certificate npm trusts, and overrides any ca or cafile in the runner's npm
     # configuration, so it is set to the given certificate only when a registry is given as well, because every request
     # then goes to that registry. Without both, no certificate is set and npm keeps its default trust store, so a request
@@ -61,7 +56,6 @@ runs:
       env:
         NPM_CACHE_CERT: "${{inputs.npm-cache-cert}}"
         NPM_REGISTRY: "${{inputs.npm-registry}}"
-        REGISTRY_SELF_HOSTED_ONLY: "${{inputs.registry-self-hosted-only}}"
         RUNNER_ENVIRONMENT: "${{runner.environment}}"
       with:
         script: |
@@ -71,8 +65,7 @@ runs:
           const registry = process.env.NPM_REGISTRY;
           const certificate = process.env.NPM_CACHE_CERT;
 
-          const runnerExcluded = process.env.REGISTRY_SELF_HOSTED_ONLY !== 'false'
-            && process.env.RUNNER_ENVIRONMENT !== 'self-hosted';
+          const runnerExcluded = process.env.RUNNER_ENVIRONMENT !== 'self-hosted';
           if (runnerExcluded || registry === '') {
             core.info('ℹ️ No npm registry to configure; npm keeps its defaults');
             return;
