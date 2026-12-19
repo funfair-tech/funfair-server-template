@@ -1,13 +1,13 @@
---- # Check the syntax of changed YAML files with check-yaml
+--- # Check the syntax of the given YAML files with check-yaml
 # Maintain in repo: funfair-server-template
 name: "Lint: check-yaml"
 description: >-
-  Installs pinned pre-commit-hooks from PyPI into a virtual environment and checks the syntax of the YAML files changed
-  against base-ref. Needs Python from an earlier python-install step (or a runner that has it)
+  Installs pinned pre-commit-hooks from PyPI into a virtual environment and checks the syntax of the given YAML files.
+  Needs Python from an earlier python-install step (or a runner that has it)
 
 inputs:
-  base-ref:
-    description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
+  files:
+    description: "Path of a file that holds the YAML files to lint, each followed by a NUL, as changed-files writes it"
     required: true
   # version-source: pypi:pre-commit-hooks
   version:
@@ -19,24 +19,7 @@ runs:
   using: composite
   # Sort order: execution order
   steps:
-    - name: "Select changed YAML files"
-      id: files
-      shell: bash
-      run: |
-        mkdir -p "$RUNNER_TEMP/lint-check-yaml"
-        git diff -z --name-only --diff-filter=d --merge-base "origin/$BASE_REF" HEAD -- \
-          ':(glob,icase)**/*.yml' ':(glob,icase)**/*.yaml' > "$RUNNER_TEMP/lint-check-yaml/files"
-        echo "count=$(tr -cd '\0' < "$RUNNER_TEMP/lint-check-yaml/files" | wc -c)" >> "$GITHUB_OUTPUT"
-      env:
-        BASE_REF: "${{inputs.base-ref}}"
-
-    - name: "Report no YAML files"
-      if: steps.files.outputs.count == '0'
-      shell: bash
-      run: echo "ℹ️ No changed YAML files; skipping check-yaml"
-
     - name: "Install pre-commit-hooks"
-      if: steps.files.outputs.count != '0'
       shell: bash
       run: |
         python -m venv "$RUNNER_TEMP/lint-check-yaml/venv"
@@ -49,9 +32,10 @@ runs:
     # Ansible's !vault are accepted; it also allows multiple documents. lint-yamllint reports the duplicate keys and
     # undefined aliases it no longer finds.
     - name: "Run check-yaml"
-      if: steps.files.outputs.count != '0'
       shell: bash
-      run: xargs -0 -r -a "$RUNNER_TEMP/lint-check-yaml/files" -- "$RUNNER_TEMP/lint-check-yaml/venv/bin/check-yaml" --unsafe --
+      run: xargs -0 -r -a "$FILES" -- "$RUNNER_TEMP/lint-check-yaml/venv/bin/check-yaml" --unsafe --
+      env:
+        FILES: "${{inputs.files}}"
 
     - name: "Remove check-yaml"
       if: always()

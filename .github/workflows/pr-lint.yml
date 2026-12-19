@@ -937,16 +937,30 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Runs even when the lint action will find nothing to lint, because only the lint action knows which files it
-      # will lint.
-      - &install-python
+      - name: "Select changed workflow files"
+        id: changed-files
+        uses: ./.github/actions/changed-files
+        with:
+          base-ref: "${{github.base_ref}}"
+          pathspecs: |
+            :(glob).github/workflows/*.yml
+            :(glob).github/workflows/*.yaml
+
+      - name: "Report no workflow files"
+        if: steps.changed-files.outputs.count == '0'
+        shell: bash
+        run: echo "ℹ️ No changed workflow files; skipping actionlint"
+
+      - &install-python-for-changed-files
         name: "Install Python"
+        if: steps.changed-files.outputs.count != '0'
         uses: ./.github/actions/python-install
 
       - name: "Run actionlint"
+        if: steps.changed-files.outputs.count != '0'
         uses: ./.github/actions/lint-actionlint
         with:
-          base-ref: "${{github.base_ref}}"
+          files: "${{steps.changed-files.outputs.files}}"
 
   # @@required: merge
   lint-code-ansible-lint:
@@ -965,7 +979,11 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      - *install-python
+      # Runs on every pull request: ansible-lint scans the whole repository, and the other lint actions that reuse this
+      # step choose their own files, so only they know whether there is anything to lint.
+      - &install-python
+        name: "Install Python"
+        uses: ./.github/actions/python-install
 
       - name: "Run ansible-lint"
         uses: ./.github/actions/lint-ansible-lint
@@ -1001,12 +1019,26 @@ jobs:
 
       - *checkout-full-history
 
-      - *install-python
-
-      - name: "Run check-json"
-        uses: ./.github/actions/lint-check-json
+      - name: "Select changed JSON files"
+        id: changed-files
+        uses: ./.github/actions/changed-files
         with:
           base-ref: "${{github.base_ref}}"
+          pathspecs: |
+            :(glob,icase)**/*.json
+
+      - name: "Report no JSON files"
+        if: steps.changed-files.outputs.count == '0'
+        shell: bash
+        run: echo "ℹ️ No changed JSON files; skipping check-json"
+
+      - *install-python-for-changed-files
+
+      - name: "Run check-json"
+        if: steps.changed-files.outputs.count != '0'
+        uses: ./.github/actions/lint-check-json
+        with:
+          files: "${{steps.changed-files.outputs.files}}"
 
   # @@required: merge
   lint-code-check-xml:
@@ -1020,12 +1052,64 @@ jobs:
 
       - *checkout-full-history
 
-      - *install-python
-
-      - name: "Run check-xml"
-        uses: ./.github/actions/lint-check-xml
+      # As in the global pre-commit hooks (types: [xml]), XML files are the extensions pre-commit's identify 2.6.20 tags as xml.
+      # Sort order: alphabetical, ascending, case-insensitive
+      - &select-changed-xml-files
+        name: "Select changed XML files"
+        id: changed-files
+        uses: ./.github/actions/changed-files
         with:
           base-ref: "${{github.base_ref}}"
+          pathspecs: |
+            :(glob,icase)**/*.csproj
+            :(glob,icase)**/*.fsproj
+            :(glob,icase)**/*.gpx
+            :(glob,icase)**/*.inx
+            :(glob,icase)**/*.kml
+            :(glob,icase)**/*.lpi
+            :(glob,icase)**/*.mscx
+            :(glob,icase)**/*.pom
+            :(glob,icase)**/*.props
+            :(glob,icase)**/*.pyproj
+            :(glob,icase)**/*.resx
+            :(glob,icase)**/*.rng
+            :(glob,icase)**/*.slnx
+            :(glob,icase)**/*.svg
+            :(glob,icase)**/*.targets
+            :(glob,icase)**/*.urdf
+            :(glob,icase)**/*.vbproj
+            :(glob,icase)**/*.vcxproj
+            :(glob,icase)**/*.wixproj
+            :(glob,icase)**/*.wsdl
+            :(glob,icase)**/*.wxi
+            :(glob,icase)**/*.wxl
+            :(glob,icase)**/*.wxs
+            :(glob,icase)**/*.xacro
+            :(glob,icase)**/*.xaml
+            :(glob,icase)**/*.xcscheme
+            :(glob,icase)**/*.xcworkspacedata
+            :(glob,icase)**/*.xhtml
+            :(glob,icase)**/*.xlf
+            :(glob,icase)**/*.xliff
+            :(glob,icase)**/*.xml
+            :(glob,icase)**/*.xsd
+            :(glob,icase)**/*.xsl
+            :(glob,icase)**/*.xslt
+            :(glob,icase)**/*.yin
+            :(glob,icase)**/*.zcml
+
+      - name: "Report no XML files"
+        if: steps.changed-files.outputs.count == '0'
+        shell: bash
+        run: echo "ℹ️ No changed XML files; skipping check-xml"
+
+      - *install-python-for-changed-files
+
+      - name: "Run check-xml"
+        if: steps.changed-files.outputs.count != '0'
+        uses: ./.github/actions/lint-check-xml
+        with:
+          files: "${{steps.changed-files.outputs.files}}"
 
   # @@required: merge
   lint-code-check-yaml:
@@ -1039,12 +1123,28 @@ jobs:
 
       - *checkout-full-history
 
-      - *install-python
-
-      - name: "Run check-yaml"
-        uses: ./.github/actions/lint-check-yaml
+      - &select-changed-yaml-files
+        name: "Select changed YAML files"
+        id: changed-files
+        uses: ./.github/actions/changed-files
         with:
           base-ref: "${{github.base_ref}}"
+          pathspecs: |
+            :(glob,icase)**/*.yml
+            :(glob,icase)**/*.yaml
+
+      - name: "Report no YAML files"
+        if: steps.changed-files.outputs.count == '0'
+        shell: bash
+        run: echo "ℹ️ No changed YAML files; skipping check-yaml"
+
+      - *install-python-for-changed-files
+
+      - name: "Run check-yaml"
+        if: steps.changed-files.outputs.count != '0'
+        uses: ./.github/actions/lint-check-yaml
+        with:
+          files: "${{steps.changed-files.outputs.files}}"
 
   # @@required: merge
   lint-code-composite-action-lint:
@@ -1058,10 +1158,25 @@ jobs:
 
       - *checkout-full-history
 
-      - name: "Run composite-action-lint"
-        uses: ./.github/actions/lint-composite-action-lint
+      - name: "Select changed composite actions"
+        id: changed-files
+        uses: ./.github/actions/changed-files
         with:
           base-ref: "${{github.base_ref}}"
+          pathspecs: |
+            :(glob).github/actions/**/action.yml
+            :(glob).github/actions/**/action.yaml
+
+      - name: "Report no composite actions"
+        if: steps.changed-files.outputs.count == '0'
+        shell: bash
+        run: echo "ℹ️ No changed composite actions; skipping composite-action-lint"
+
+      - name: "Run composite-action-lint"
+        if: steps.changed-files.outputs.count != '0'
+        uses: ./.github/actions/lint-composite-action-lint
+        with:
+          files: "${{steps.changed-files.outputs.files}}"
 
   # @@required: merge
   lint-code-dotenv-linter:
@@ -1075,10 +1190,25 @@ jobs:
 
       - *checkout-full-history
 
-      - name: "Run dotenv-linter"
-        uses: ./.github/actions/lint-dotenv-linter
+      - name: "Select changed .env files"
+        id: changed-files
+        uses: ./.github/actions/changed-files
         with:
           base-ref: "${{github.base_ref}}"
+          pathspecs: |
+            :(glob)**/.env
+            :(glob)**/.env.*
+
+      - name: "Report no .env files"
+        if: steps.changed-files.outputs.count == '0'
+        shell: bash
+        run: echo "ℹ️ No changed .env files; skipping dotenv-linter"
+
+      - name: "Run dotenv-linter"
+        if: steps.changed-files.outputs.count != '0'
+        uses: ./.github/actions/lint-dotenv-linter
+        with:
+          files: "${{steps.changed-files.outputs.files}}"
 
   # @@required: merge
   lint-code-eslint:
@@ -1151,10 +1281,28 @@ jobs:
 
       - *checkout-full-history
 
-      - name: "Run Hadolint"
-        uses: ./.github/actions/lint-hadolint
+      # Dockerfile* also matches files that are not Dockerfiles and that Hadolint cannot parse: BuildKit's per-Dockerfile
+      # ignore files, such as Dockerfile.dockerignore, and notes, such as Dockerfile.md.
+      - name: "Select changed Dockerfiles"
+        id: changed-files
+        uses: ./.github/actions/changed-files
         with:
           base-ref: "${{github.base_ref}}"
+          pathspecs: |
+            :(glob)**/Dockerfile*
+            :(exclude,glob,icase)**/*.dockerignore
+            :(exclude,glob,icase)**/*.md
+
+      - name: "Report no Dockerfiles"
+        if: steps.changed-files.outputs.count == '0'
+        shell: bash
+        run: echo "ℹ️ No changed Dockerfiles; skipping Hadolint"
+
+      - name: "Run Hadolint"
+        if: steps.changed-files.outputs.count != '0'
+        uses: ./.github/actions/lint-hadolint
+        with:
+          files: "${{steps.changed-files.outputs.files}}"
 
   # @@required: merge
   lint-code-markdownlint:
@@ -1170,7 +1318,7 @@ jobs:
 
       # CHANGELOG.md is written by the changelog tool in its own compact style, so it is not linted.
       - name: "Select changed Markdown files"
-        id: markdown-files
+        id: changed-files
         uses: ./.github/actions/changed-files
         with:
           base-ref: "${{github.base_ref}}"
@@ -1179,24 +1327,25 @@ jobs:
             :(exclude)CHANGELOG.md
 
       - name: "Report no Markdown files"
-        if: steps.markdown-files.outputs.count == '0'
+        if: steps.changed-files.outputs.count == '0'
         shell: bash
         run: echo "ℹ️ No changed Markdown files; skipping markdownlint"
 
       - *setup-npm-cache
 
-      - name: "Install npm"
-        if: steps.markdown-files.outputs.count != '0'
+      - &install-npm-for-changed-files
+        name: "Install npm"
+        if: steps.changed-files.outputs.count != '0'
         uses: ./.github/actions/npm-install
         with:
           npm-cache-cert: *npm-cache-cert
           npm-registry: *npm-registry
 
       - name: "Run markdownlint"
-        if: steps.markdown-files.outputs.count != '0'
+        if: steps.changed-files.outputs.count != '0'
         uses: ./.github/actions/lint-markdownlint
         with:
-          files: "${{steps.markdown-files.outputs.files}}"
+          files: "${{steps.changed-files.outputs.files}}"
 
   # @@required: merge
   lint-code-pylint:
@@ -1248,13 +1397,26 @@ jobs:
 
       - *checkout-full-history
 
-      - *install-python
+      - name: "Select changed SQL files"
+        id: changed-files
+        uses: ./.github/actions/changed-files
+        with:
+          base-ref: "${{github.base_ref}}"
+          pathspecs: |
+            :(glob,icase)**/*.sql
+
+      - name: "Report no SQL files"
+        if: steps.changed-files.outputs.count == '0'
+        shell: bash
+        run: echo "ℹ️ No changed SQL files; skipping SQLFluff"
+
+      - *install-python-for-changed-files
 
       - name: "Run SQLFluff"
+        if: steps.changed-files.outputs.count != '0'
         uses: ./.github/actions/lint-sqlfluff
         with:
-          mode: "pr"
-          base-ref: "${{github.base_ref}}"
+          files: "${{steps.changed-files.outputs.files}}"
 
   # @@required: merge
   lint-code-stylelint:
@@ -1268,19 +1430,28 @@ jobs:
 
       - *checkout-full-history
 
-      - *setup-npm-cache
-
-      # Runs even when no CSS file changed, because only the lint action knows which files it will lint.
-      - name: "Install npm"
-        uses: ./.github/actions/npm-install
-        with:
-          npm-cache-cert: *npm-cache-cert
-          npm-registry: *npm-registry
-
-      - name: "Run Stylelint"
-        uses: ./.github/actions/lint-stylelint
+      - name: "Select changed CSS files"
+        id: changed-files
+        uses: ./.github/actions/changed-files
         with:
           base-ref: "${{github.base_ref}}"
+          pathspecs: |
+            :(glob,icase)**/*.css
+
+      - name: "Report no CSS files"
+        if: steps.changed-files.outputs.count == '0'
+        shell: bash
+        run: echo "ℹ️ No changed CSS files; skipping Stylelint"
+
+      - *setup-npm-cache
+
+      - *install-npm-for-changed-files
+
+      - name: "Run Stylelint"
+        if: steps.changed-files.outputs.count != '0'
+        uses: ./.github/actions/lint-stylelint
+        with:
+          files: "${{steps.changed-files.outputs.files}}"
 
   # @@required: merge
   lint-code-xmllint:
@@ -1294,10 +1465,18 @@ jobs:
 
       - *checkout-full-history
 
+      - *select-changed-xml-files
+
+      - name: "Report no XML files"
+        if: steps.changed-files.outputs.count == '0'
+        shell: bash
+        run: echo "ℹ️ No changed XML files; skipping xmllint"
+
       - name: "Run xmllint"
+        if: steps.changed-files.outputs.count != '0'
         uses: ./.github/actions/lint-xmllint
         with:
-          base-ref: "${{github.base_ref}}"
+          files: "${{steps.changed-files.outputs.files}}"
 
   # @@required: merge
   lint-code-yamllint:
@@ -1311,12 +1490,20 @@ jobs:
 
       - *checkout-full-history
 
-      - *install-python
+      - *select-changed-yaml-files
+
+      - name: "Report no YAML files"
+        if: steps.changed-files.outputs.count == '0'
+        shell: bash
+        run: echo "ℹ️ No changed YAML files; skipping yamllint"
+
+      - *install-python-for-changed-files
 
       - name: "Run yamllint"
+        if: steps.changed-files.outputs.count != '0'
         uses: ./.github/actions/lint-yamllint
         with:
-          base-ref: "${{github.base_ref}}"
+          files: "${{steps.changed-files.outputs.files}}"
 
   # @@required: merge
   lint-code-poutine:

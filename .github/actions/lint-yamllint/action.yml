@@ -1,13 +1,13 @@
---- # Lint changed YAML files with yamllint
+--- # Lint the given YAML files with yamllint
 # Maintain in repo: funfair-server-template
 name: "Lint: yamllint"
 description: >-
-  Installs a pinned yamllint from PyPI into a virtual environment and lints the *.yml and *.yaml files changed against
-  base-ref. Needs Python from an earlier python-install step (or a runner that has it)
+  Installs a pinned yamllint from PyPI into a virtual environment and lints the given YAML files. Needs Python from an
+  earlier python-install step (or a runner that has it)
 
 inputs:
-  base-ref:
-    description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
+  files:
+    description: "Path of a file that holds the YAML files to lint, each followed by a NUL, as changed-files writes it"
     required: true
   # version-source: pypi:yamllint
   version:
@@ -19,24 +19,7 @@ runs:
   using: composite
   # Sort order: execution order
   steps:
-    - name: "Select changed YAML files"
-      id: files
-      shell: bash
-      run: |
-        mkdir -p "$RUNNER_TEMP/lint-yamllint"
-        git diff -z --name-only --diff-filter=d --merge-base "origin/$BASE_REF" HEAD -- \
-          ':(glob,icase)**/*.yml' ':(glob,icase)**/*.yaml' > "$RUNNER_TEMP/lint-yamllint/files"
-        echo "count=$(tr -cd '\0' < "$RUNNER_TEMP/lint-yamllint/files" | wc -c)" >> "$GITHUB_OUTPUT"
-      env:
-        BASE_REF: "${{inputs.base-ref}}"
-
-    - name: "Report no YAML files"
-      if: steps.files.outputs.count == '0'
-      shell: bash
-      run: echo "ℹ️ No changed YAML files; skipping yamllint"
-
     - name: "Install yamllint"
-      if: steps.files.outputs.count != '0'
       shell: bash
       run: |
         python -m venv "$RUNNER_TEMP/lint-yamllint/venv"
@@ -46,9 +29,10 @@ runs:
         VERSION: "${{inputs.version}}"
 
     - name: "Run yamllint"
-      if: steps.files.outputs.count != '0'
       shell: bash
-      run: xargs -0 -r -a "$RUNNER_TEMP/lint-yamllint/files" -- "$RUNNER_TEMP/lint-yamllint/venv/bin/yamllint" --
+      run: xargs -0 -r -a "$FILES" -- "$RUNNER_TEMP/lint-yamllint/venv/bin/yamllint" --
+      env:
+        FILES: "${{inputs.files}}"
 
     - name: "Remove yamllint"
       if: always()

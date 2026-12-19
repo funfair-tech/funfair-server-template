@@ -1,11 +1,11 @@
---- # Lint changed Dockerfiles with Hadolint
+--- # Lint the given Dockerfiles with Hadolint
 # Maintain in repo: funfair-server-template
 name: "Lint: Hadolint"
-description: "Installs a pinned Hadolint release binary, verified against SHA-256 inputs, and lints the Dockerfile* files changed against base-ref"
+description: "Installs a pinned Hadolint release binary, verified against SHA-256 inputs, and lints the given Dockerfiles"
 
 inputs:
-  base-ref:
-    description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
+  files:
+    description: "Path of a file that holds the Dockerfiles to lint, each followed by a NUL, as changed-files writes it"
     required: true
   # version-source: github-release:hadolint/hadolint
   version:
@@ -27,31 +27,12 @@ runs:
   using: composite
   # Sort order: execution order
   steps:
-    # Dockerfile* also matches files that are not Dockerfiles and that Hadolint cannot parse: BuildKit's per-Dockerfile
-    # ignore files, such as Dockerfile.dockerignore, and notes, such as Dockerfile.md.
-    - name: "Select changed Dockerfiles"
-      id: files
-      shell: bash
-      run: |
-        mkdir -p "$RUNNER_TEMP/lint-hadolint"
-        git diff -z --name-only --diff-filter=d --merge-base "origin/$BASE_REF" HEAD -- \
-          ':(glob)**/Dockerfile*' ':(exclude,glob,icase)**/*.dockerignore' ':(exclude,glob,icase)**/*.md' \
-          > "$RUNNER_TEMP/lint-hadolint/files"
-        echo "count=$(tr -cd '\0' < "$RUNNER_TEMP/lint-hadolint/files" | wc -c)" >> "$GITHUB_OUTPUT"
-      env:
-        BASE_REF: "${{inputs.base-ref}}"
-
-    - name: "Report no Dockerfiles"
-      if: steps.files.outputs.count == '0'
-      shell: bash
-      run: echo "ℹ️ No changed Dockerfiles; skipping Hadolint"
-
     # Each asset's SHA-256 is pinned as an input, which linter-versions.yml refreshes whenever it bumps the version, so a
     # release whose assets were replaced after pinning fails here.
     - name: "Install Hadolint"
-      if: steps.files.outputs.count != '0'
       shell: bash
       run: |
+        mkdir -p "$RUNNER_TEMP/lint-hadolint"
         cd "$RUNNER_TEMP/lint-hadolint" || exit 1
         case "$RUNNER_ARCH" in
           X64) asset=hadolint-linux-x86_64; sha256="$SHA256_X86_64" ;;
@@ -74,9 +55,10 @@ runs:
 
     # Hadolint reads the repository's .hadolint.yaml from the working folder.
     - name: "Run Hadolint"
-      if: steps.files.outputs.count != '0'
       shell: bash
-      run: xargs -0 -r -a "$RUNNER_TEMP/lint-hadolint/files" -- "$RUNNER_TEMP/lint-hadolint/bin/hadolint" --
+      run: xargs -0 -r -a "$FILES" -- "$RUNNER_TEMP/lint-hadolint/bin/hadolint" --
+      env:
+        FILES: "${{inputs.files}}"
 
     - name: "Remove Hadolint"
       if: always()

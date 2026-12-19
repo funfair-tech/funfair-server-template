@@ -1,13 +1,13 @@
---- # Check the syntax of changed XML files with check-xml
+--- # Check the syntax of the given XML files with check-xml
 # Maintain in repo: funfair-server-template
 name: "Lint: check-xml"
 description: >-
-  Installs pinned pre-commit-hooks from PyPI into a virtual environment and checks the syntax of the XML files changed
-  against base-ref. Needs Python from an earlier python-install step (or a runner that has it)
+  Installs pinned pre-commit-hooks from PyPI into a virtual environment and checks the syntax of the given XML files.
+  Needs Python from an earlier python-install step (or a runner that has it)
 
 inputs:
-  base-ref:
-    description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
+  files:
+    description: "Path of a file that holds the XML files to lint, each followed by a NUL, as changed-files writes it"
     required: true
   # version-source: pypi:pre-commit-hooks
   version:
@@ -19,35 +19,7 @@ runs:
   using: composite
   # Sort order: execution order
   steps:
-    # As in the global pre-commit hooks (types: [xml]), XML files are the extensions pre-commit's identify 2.6.20 tags as xml.
-    - name: "Select changed XML files"
-      id: files
-      shell: bash
-      run: |
-        mkdir -p "$RUNNER_TEMP/lint-check-xml"
-        # Sort order: alphabetical, ascending, case-insensitive
-        git diff -z --name-only --diff-filter=d --merge-base "origin/$BASE_REF" HEAD -- \
-          ':(glob,icase)**/*.csproj' ':(glob,icase)**/*.fsproj' ':(glob,icase)**/*.gpx' ':(glob,icase)**/*.inx' \
-          ':(glob,icase)**/*.kml' ':(glob,icase)**/*.lpi' ':(glob,icase)**/*.mscx' ':(glob,icase)**/*.pom' \
-          ':(glob,icase)**/*.props' ':(glob,icase)**/*.pyproj' ':(glob,icase)**/*.resx' ':(glob,icase)**/*.rng' \
-          ':(glob,icase)**/*.slnx' ':(glob,icase)**/*.svg' ':(glob,icase)**/*.targets' ':(glob,icase)**/*.urdf' \
-          ':(glob,icase)**/*.vbproj' ':(glob,icase)**/*.vcxproj' ':(glob,icase)**/*.wixproj' ':(glob,icase)**/*.wsdl' \
-          ':(glob,icase)**/*.wxi' ':(glob,icase)**/*.wxl' ':(glob,icase)**/*.wxs' ':(glob,icase)**/*.xacro' \
-          ':(glob,icase)**/*.xaml' ':(glob,icase)**/*.xcscheme' ':(glob,icase)**/*.xcworkspacedata' ':(glob,icase)**/*.xhtml' \
-          ':(glob,icase)**/*.xlf' ':(glob,icase)**/*.xliff' ':(glob,icase)**/*.xml' ':(glob,icase)**/*.xsd' \
-          ':(glob,icase)**/*.xsl' ':(glob,icase)**/*.xslt' ':(glob,icase)**/*.yin' ':(glob,icase)**/*.zcml' \
-          > "$RUNNER_TEMP/lint-check-xml/files"
-        echo "count=$(tr -cd '\0' < "$RUNNER_TEMP/lint-check-xml/files" | wc -c)" >> "$GITHUB_OUTPUT"
-      env:
-        BASE_REF: "${{inputs.base-ref}}"
-
-    - name: "Report no XML files"
-      if: steps.files.outputs.count == '0'
-      shell: bash
-      run: echo "ℹ️ No changed XML files; skipping check-xml"
-
     - name: "Install pre-commit-hooks"
-      if: steps.files.outputs.count != '0'
       shell: bash
       run: |
         python -m venv "$RUNNER_TEMP/lint-check-xml/venv"
@@ -57,9 +29,10 @@ runs:
         VERSION: "${{inputs.version}}"
 
     - name: "Run check-xml"
-      if: steps.files.outputs.count != '0'
       shell: bash
-      run: xargs -0 -r -a "$RUNNER_TEMP/lint-check-xml/files" -- "$RUNNER_TEMP/lint-check-xml/venv/bin/check-xml" --
+      run: xargs -0 -r -a "$FILES" -- "$RUNNER_TEMP/lint-check-xml/venv/bin/check-xml" --
+      env:
+        FILES: "${{inputs.files}}"
 
     - name: "Remove check-xml"
       if: always()

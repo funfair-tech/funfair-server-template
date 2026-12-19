@@ -1,11 +1,11 @@
---- # Lint changed composite actions with composite-action-lint
+--- # Lint the given composite actions with composite-action-lint
 # Maintain in repo: funfair-server-template
 name: "Lint: composite-action-lint"
-description: "Builds a pinned composite-action-lint with go install and lints the composite action files changed against base-ref"
+description: "Builds a pinned composite-action-lint with go install and lints the given composite action files"
 
 inputs:
-  base-ref:
-    description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
+  files:
+    description: "Path of a file that holds the composite action files to lint, each followed by a NUL, as changed-files writes it"
     required: true
   # version-source: go-module:github.com/bettermarks/composite-action-lint
   version:
@@ -22,25 +22,8 @@ runs:
   using: composite
   # Sort order: execution order
   steps:
-    - name: "Select changed composite actions"
-      id: files
-      shell: bash
-      run: |
-        mkdir -p "$RUNNER_TEMP/lint-composite-action-lint"
-        git diff -z --name-only --diff-filter=d --merge-base "origin/$BASE_REF" HEAD -- \
-          ':(glob).github/actions/**/action.yml' ':(glob).github/actions/**/action.yaml' > "$RUNNER_TEMP/lint-composite-action-lint/files"
-        echo "count=$(tr -cd '\0' < "$RUNNER_TEMP/lint-composite-action-lint/files" | wc -c)" >> "$GITHUB_OUTPUT"
-      env:
-        BASE_REF: "${{inputs.base-ref}}"
-
-    - name: "Report no composite actions"
-      if: steps.files.outputs.count == '0'
-      shell: bash
-      run: echo "ℹ️ No changed composite actions; skipping composite-action-lint"
-
     # The repository has no go.sum to key a cache on, so caching is off.
     - name: "Setup Go"
-      if: steps.files.outputs.count != '0'
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
         go-version: "${{inputs.go-version}}"
@@ -48,7 +31,6 @@ runs:
 
     # go install checks every downloaded module against the Go checksum database.
     - name: "Install composite-action-lint"
-      if: steps.files.outputs.count != '0'
       shell: bash
       run: |
         go install "github.com/bettermarks/composite-action-lint/cmd/composite-action-lint@v${VERSION}"
@@ -60,9 +42,10 @@ runs:
         GOCACHE: "${{runner.temp}}/lint-composite-action-lint/go-build"
 
     - name: "Run composite-action-lint"
-      if: steps.files.outputs.count != '0'
       shell: bash
-      run: xargs -0 -r -a "$RUNNER_TEMP/lint-composite-action-lint/files" -- "$RUNNER_TEMP/lint-composite-action-lint/bin/composite-action-lint"
+      run: xargs -0 -r -a "$FILES" -- "$RUNNER_TEMP/lint-composite-action-lint/bin/composite-action-lint"
+      env:
+        FILES: "${{inputs.files}}"
 
     # The Go module cache is written read-only, so it is made writable before it is removed.
     - name: "Remove composite-action-lint"
