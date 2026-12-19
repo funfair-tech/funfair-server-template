@@ -59,8 +59,8 @@ runs:
 
           core.setOutput('NVMRC_EXIST', exists ? 'true' : 'false');
 
-    # The registry is applied on any runner, because the build workflows pass vars.NPM_REGISTRY to GitHub-hosted builds
-    # too. A certificate is used only with a registry, so it never replaces npm's trust store for the public registry.
+    # The registry comes only from the npm cache and is applied only on a self-hosted runner. A certificate is used only
+    # with a registry, so it never replaces npm's trust store for the public registry.
     - name: "NPM: Install Node and configure npm"
       uses: ./.github/actions/npm-install
       with:
@@ -69,7 +69,6 @@ runs:
         node-version-file: "${{steps.node_files.outputs.NVMRC_EXIST == 'true' && '.nvmrc' || ''}}"
         npm-cache-cert: "${{inputs.npm-cache-cert}}"
         npm-registry: "${{inputs.npm-registry}}"
-        registry-self-hosted-only: "false"
 
     ####################################################################################################################
     # DO NOT USE NPM CACHE...  As it is SLOWER than pulling the packages down npm!
