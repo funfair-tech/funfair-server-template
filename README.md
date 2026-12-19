@@ -237,6 +237,14 @@ matching file changed, because only the lint action lists the changed files. Whe
 `lint-eslint` still points its internal registry URLs (and, when `npm-install` set a registry, its public registry
 URLs) at the configured registry before `npm ci`, and puts the lock file back afterwards.
 
+### python-install
+
+`.github/actions/python-install` installs Python (its `python-version` input, `3.13` by default) for the rest of the
+job. There is no pip registry or cache to configure. A job calls it as a step before the action that runs Python.
+
+The `lint-code-yamllint` job uses it; the `lint-yamllint` action no longer sets up Python itself. The step runs even
+when no matching file changed, because only the lint action lists the changed files.
+
 ### Linter version updates
 
 `.github/workflows/linter-versions.yml` runs nightly in the template repository (and on demand). It reads every

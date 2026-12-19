@@ -1,7 +1,9 @@
 --- # Lint changed YAML files with yamllint
 # Maintain in repo: funfair-server-template
 name: "Lint: yamllint"
-description: "Installs a pinned yamllint from PyPI into a virtual environment and lints the *.yml and *.yaml files changed against base-ref"
+description: >-
+  Installs a pinned yamllint from PyPI into a virtual environment and lints the *.yml and *.yaml files changed against
+  base-ref. Needs Python from an earlier python-install step (or a runner that has it)
 
 inputs:
   base-ref:
@@ -32,12 +34,6 @@ runs:
       if: steps.files.outputs.count == '0'
       shell: bash
       run: echo "ℹ️ No changed YAML files; skipping yamllint"
-
-    - name: "Setup Python"
-      if: steps.files.outputs.count != '0'
-      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-      with:
-        python-version: "3.13"
 
     - name: "Install yamllint"
       if: steps.files.outputs.count != '0'
