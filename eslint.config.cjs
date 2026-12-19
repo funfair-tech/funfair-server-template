@@ -1,0 +1,1 @@
+.github/linters/eslint.config.cjs

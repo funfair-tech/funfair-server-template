@@ -17,9 +17,9 @@ concurrency:
 
 # Pull requests from forks are never passed a secret, even where the repository sends secrets to fork
 # pull request workflows, and should not run on self-hosted runners, so they run every check on
-# GitHub-hosted runners with the read-only github.token (lint-code is the only job that uses SOURCE_PUSH_TOKEN).
+# GitHub-hosted runners. The lint-code-<tool> jobs do not need SOURCE_PUSH_TOKEN.
 # The env context is not available to runs-on, so the fork test there is the check-runner anchor on the first job,
-# which every other job reuses as *check-runner.
+# which other jobs reuse as *check-runner.
 # The runs-on guard is best effort, not an enforced boundary: a pull_request run uses the workflow
 # files from the pull request's merge ref, so a fork can edit it. The enforced controls are the
 # repository or organisation settings that require approval for fork pull request workflows and
@@ -44,6 +44,7 @@ jobs:
       || 'ubuntu-latest')}}
     outputs:
       is_template: "${{steps.visibility.outputs.is-template}}"
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -74,6 +75,7 @@ jobs:
     needs: [repo-info]
     if: needs.repo-info.outputs.is_template == 'true'
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -114,6 +116,7 @@ jobs:
       github.event.pull_request.draft == false &&
       !contains(github.event.pull_request.labels.*.name, 'Changelog Not Required')
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -188,6 +191,7 @@ jobs:
       github.actor != 'dependabot[bot]' &&
       !startsWith(github.head_ref, 'dependabot/')
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -250,6 +254,7 @@ jobs:
   changelog-template-unreleased-is-empty:
     if: github.event.pull_request.draft == false
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -331,6 +336,7 @@ jobs:
   changelog-has-no-placeholders:
     if: github.event.pull_request.draft == false
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -410,9 +416,10 @@ jobs:
             core.info('✅ Changelog [Unreleased] section contains no placeholder content');
 
   # @@required: merge
-  does-not-contain-secrets:
+  lint-code-trufflehog:
     if: github.event.pull_request.draft == false
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -437,7 +444,7 @@ jobs:
 
       - name: "Check for leaks"
         id: trufflehog
-        uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71 # v3.100.1
+        uses: trufflesecurity/trufflehog@1b6c76a75e7c73c7b84fab503cc15fe4d3b1a821 # v3.100.2
         with:
           path: "${{github.workspace}}"
           base: "${{github.event.repository.default_branch}}"
@@ -448,6 +455,7 @@ jobs:
   has-no-merge-conflicts:
     if: github.event.pull_request.draft == false
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -477,6 +485,7 @@ jobs:
   has-no-file-or-folder-case-sensitivity-issues:
     if: github.event.pull_request.draft == false
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -506,6 +515,7 @@ jobs:
   no-ignored-files:
     if: github.event.pull_request.draft == false
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -537,6 +547,7 @@ jobs:
   no-prohibited-files:
     if: github.event.pull_request.draft == false
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -567,6 +578,7 @@ jobs:
     # Check that no workflow expression is used inside a run: or script: body
     if: github.event.pull_request.draft == false
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -597,6 +609,7 @@ jobs:
     # Check that every actions/checkout step states persist-credentials, so none keeps the token in the git config by default
     if: github.event.pull_request.draft == false
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -660,6 +673,7 @@ jobs:
     # policy blocks on public repositories; the pattern's [_] keeps this file from matching itself.
     if: github.event.pull_request.draft == false
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -739,6 +753,7 @@ jobs:
     # Check that there are no dependencies with security problems in the PR
     if: github.event.pull_request.draft == false
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -777,6 +792,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -806,6 +822,7 @@ jobs:
   no-changelog-only-change:
     # Check that the PR changes more than just the changelog; runs on every PR, including drafts and bots
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -837,6 +854,7 @@ jobs:
   valid-changelog:
     if: github.event.pull_request.draft == false
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
       - name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
@@ -888,18 +906,21 @@ jobs:
           untrusted-output: "true"
 
   # @@required: merge
-  lint-code:
-    if: |-
+  lint-code-actionlint:
+    if: &lint-code-if |-
       github.event.pull_request.draft == false &&
       ( !startsWith(github.head_ref, 'release/') && !startsWith(github.head_ref, 'hotfix/') )
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
-      - name: "Initialise Workspace"
+      - &initialise-workspace
+        name: "Initialise Workspace"
         if: runner.environment == 'self-hosted'
         shell: bash
         run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
 
-      - name: "Set Active Environment"
+      - &set-active-environment
+        name: "Set Active Environment"
         shell: bash
         run: |
           {
@@ -908,38 +929,405 @@ jobs:
             echo "ACTIVE_USER=$USER"
           } >> "$GITHUB_ENV"
 
-      - name: "Checkout Source"
+      - &checkout-full-history
+        name: "Checkout Source"
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: true
           fetch-depth: 0
           persist-credentials: false
 
-      - name: "Check Required Secrets"
-        if: env.IS_FORK_PR != 'true'
-        uses: ./.github/actions/check-required-secret
-        with:
-          secret-name: "SOURCE_PUSH_TOKEN"
-          secret-value: "${{secrets.SOURCE_PUSH_TOKEN}}"
+      # Runs even when the lint action will find nothing to lint, because only the lint action knows which files it
+      # will lint.
+      - &install-python
+        name: "Install Python"
+        uses: ./.github/actions/python-install
 
-      - name: "Run Linter"
-        uses: ./.github/actions/super-linter
+      - name: "Run actionlint"
+        uses: ./.github/actions/lint-actionlint
         with:
-          mode: "pr"
-          github-token: "${{env.IS_FORK_PR == 'true' && github.token || secrets.SOURCE_PUSH_TOKEN}}"
+          base-ref: "${{github.base_ref}}"
 
   # @@required: merge
-  poutine:
+  lint-code-ansible-lint:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - name: "Checkout Source"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: true
+          fetch-depth: 1
+          persist-credentials: false
+
+      - *install-python
+
+      - name: "Run ansible-lint"
+        uses: ./.github/actions/lint-ansible-lint
+
+  # @@required: merge
+  lint-code-cfn-lint:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-full-history
+
+      - *install-python
+
+      - name: "Run cfn-lint"
+        uses: ./.github/actions/lint-cfn-lint
+        with:
+          base-ref: "${{github.base_ref}}"
+
+  # @@required: merge
+  lint-code-check-json:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-full-history
+
+      - *install-python
+
+      - name: "Run check-json"
+        uses: ./.github/actions/lint-check-json
+        with:
+          base-ref: "${{github.base_ref}}"
+
+  # @@required: merge
+  lint-code-check-xml:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-full-history
+
+      - *install-python
+
+      - name: "Run check-xml"
+        uses: ./.github/actions/lint-check-xml
+        with:
+          base-ref: "${{github.base_ref}}"
+
+  # @@required: merge
+  lint-code-check-yaml:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-full-history
+
+      - *install-python
+
+      - name: "Run check-yaml"
+        uses: ./.github/actions/lint-check-yaml
+        with:
+          base-ref: "${{github.base_ref}}"
+
+  # @@required: merge
+  lint-code-composite-action-lint:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-full-history
+
+      - name: "Run composite-action-lint"
+        uses: ./.github/actions/lint-composite-action-lint
+        with:
+          base-ref: "${{github.base_ref}}"
+
+  # @@required: merge
+  lint-code-dotenv-linter:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-full-history
+
+      - name: "Run dotenv-linter"
+        uses: ./.github/actions/lint-dotenv-linter
+        with:
+          base-ref: "${{github.base_ref}}"
+
+  # @@required: merge
+  lint-code-eslint:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-full-history
+
+      - &setup-npm-cache
+        name: "Setup npm Cache"
+        if: env.IS_FORK_PR != 'true'
+        uses: ./.github/actions/setup-build-cache
+        with:
+          use-nuget-cache: "${{vars.USE_NUGET_CACHE}}"
+          npm-cache: "${{vars.NPM_CACHE}}"
+
+      # Runs even when no JavaScript or TypeScript file changed, because only the lint action knows which files it will
+      # lint.
+      - name: "Install npm"
+        uses: ./.github/actions/npm-install
+        with:
+          # Fork code must not get the internal npm registry or its certificate, and a GitHub-hosted runner cannot reach
+          # that registry. The internal registry comes only from the npm cache, which setup-build-cache puts in
+          # env.NPM_REGISTRY when the cache is in use, and NPM_CACHE_CERT is that cache's certificate.
+          npm-cache-cert: &npm-cache-cert "${{env.IS_FORK_PR != 'true' && vars.NPM_CACHE_CERT || ''}}"
+          npm-registry: &npm-registry >-
+            ${{env.IS_FORK_PR != 'true'
+            && runner.environment == 'self-hosted'
+            && env.NPM_REGISTRY
+            || ''}}
+
+      - name: "Run ESLint"
+        uses: ./.github/actions/lint-eslint
+        with:
+          base-ref: "${{github.base_ref}}"
+
+  # @@required: merge
+  lint-code-flake8:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-full-history
+
+      - *install-python
+
+      - name: "Run flake8"
+        uses: ./.github/actions/lint-flake8
+        with:
+          base-ref: "${{github.base_ref}}"
+
+  # @@required: merge
+  lint-code-hadolint:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-full-history
+
+      - name: "Run Hadolint"
+        uses: ./.github/actions/lint-hadolint
+        with:
+          base-ref: "${{github.base_ref}}"
+
+  # @@required: merge
+  lint-code-markdownlint:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-full-history
+
+      # CHANGELOG.md is written by the changelog tool in its own compact style, so it is not linted.
+      - name: "Select changed Markdown files"
+        id: markdown-files
+        uses: ./.github/actions/changed-files
+        with:
+          base-ref: "${{github.base_ref}}"
+          pathspecs: |
+            :(glob,icase)**/*.md
+            :(exclude)CHANGELOG.md
+
+      - name: "Report no Markdown files"
+        if: steps.markdown-files.outputs.count == '0'
+        shell: bash
+        run: echo "ℹ️ No changed Markdown files; skipping markdownlint"
+
+      - *setup-npm-cache
+
+      - name: "Install npm"
+        if: steps.markdown-files.outputs.count != '0'
+        uses: ./.github/actions/npm-install
+        with:
+          npm-cache-cert: *npm-cache-cert
+          npm-registry: *npm-registry
+
+      - name: "Run markdownlint"
+        if: steps.markdown-files.outputs.count != '0'
+        uses: ./.github/actions/lint-markdownlint
+        with:
+          files: "${{steps.markdown-files.outputs.files}}"
+
+  # @@required: merge
+  lint-code-pylint:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-full-history
+
+      - *install-python
+
+      - name: "Run Pylint"
+        uses: ./.github/actions/lint-pylint
+        with:
+          base-ref: "${{github.base_ref}}"
+
+  # @@required: merge
+  lint-code-shellcheck:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-full-history
+
+      - *install-python
+
+      - name: "Run ShellCheck"
+        uses: ./.github/actions/lint-shellcheck
+        with:
+          base-ref: "${{github.base_ref}}"
+
+  # @@required: merge
+  lint-code-sqlfluff:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-full-history
+
+      - *install-python
+
+      - name: "Run SQLFluff"
+        uses: ./.github/actions/lint-sqlfluff
+        with:
+          mode: "pr"
+          base-ref: "${{github.base_ref}}"
+
+  # @@required: merge
+  lint-code-stylelint:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-full-history
+
+      - *setup-npm-cache
+
+      # Runs even when no CSS file changed, because only the lint action knows which files it will lint.
+      - name: "Install npm"
+        uses: ./.github/actions/npm-install
+        with:
+          npm-cache-cert: *npm-cache-cert
+          npm-registry: *npm-registry
+
+      - name: "Run Stylelint"
+        uses: ./.github/actions/lint-stylelint
+        with:
+          base-ref: "${{github.base_ref}}"
+
+  # @@required: merge
+  lint-code-xmllint:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-full-history
+
+      - name: "Run xmllint"
+        uses: ./.github/actions/lint-xmllint
+        with:
+          base-ref: "${{github.base_ref}}"
+
+  # @@required: merge
+  lint-code-yamllint:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-full-history
+
+      - *install-python
+
+      - name: "Run yamllint"
+        uses: ./.github/actions/lint-yamllint
+        with:
+          base-ref: "${{github.base_ref}}"
+
+  # @@required: merge
+  lint-code-poutine:
     runs-on: *check-runner
     permissions:
       security-events: write
       contents: read
       pull-requests: write
+    # Sort order: execution order
     steps:
-      - name: "Initialise Workspace"
-        if: runner.environment == 'self-hosted'
-        shell: bash
-        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+      - *initialise-workspace
 
       # This job's token has write scopes, so a fork pull request's checkout does not keep it in the
       # git config; nothing later in the job uses git credentials.
@@ -982,26 +1370,17 @@ jobs:
           repo-fork: "${{steps.visibility.outputs.is-fork == 'true' || env.IS_FORK_PR == 'true'}}"
 
   # @@required: merge
-  zizmor:
+  lint-code-zizmor:
     # Scan the workflows and composite actions for security problems (template injection, dangerous triggers,
     # spoofable bot checks, over-broad permissions, persisted credentials, unpinned actions); any finding fails.
     # It runs on draft pull requests too, so a workflow change sees its findings before it is marked ready.
     # A finding that cannot be fixed is ignored on its own line with "# zizmor: ignore[<rule>] <reason>".
     runs-on: *check-runner
+    # Sort order: execution order
     steps:
-      - name: "Initialise Workspace"
-        if: runner.environment == 'self-hosted'
-        shell: bash
-        run: sudo chown -R "$USER:$USER" "$GITHUB_WORKSPACE"
+      - *initialise-workspace
 
-      - name: "Set Active Environment"
-        shell: bash
-        run: |
-          {
-            echo "ACTIVE_RUNNER_NAME=$RUNNER_NAME"
-            echo "ACTIVE_HOSTNAME=$HOSTNAME"
-            echo "ACTIVE_USER=$USER"
-          } >> "$GITHUB_ENV"
+      - *set-active-environment
 
       - name: "Checkout Source"
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

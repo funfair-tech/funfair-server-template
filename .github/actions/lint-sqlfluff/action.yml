@@ -1,0 +1,75 @@
+--- # Lint SQL files with SQLFluff
+# Maintain in repo: funfair-server-template
+name: "Lint: SQLFluff"
+description: >-
+  Installs a pinned SQLFluff from PyPI into a virtual environment and lints changed or workspace *.sql files. Needs
+  Python from an earlier python-install step (or a runner that has it)
+
+inputs:
+  mode:
+    description: "Files to lint: 'pr' for *.sql files changed against base-ref, or 'workspace' for every non-ignored *.sql file outside bin and obj folders"
+    required: true
+  base-ref:
+    description: "Base branch the pull request targets; origin/<base-ref> must be fetched. Required when mode is 'pr'"
+    required: false
+    default: ""
+  # version-source: pypi:sqlfluff
+  version:
+    description: "SQLFluff version to install from PyPI"
+    required: false
+    default: "4.6.1"
+
+runs:
+  using: composite
+  # Sort order: execution order
+  steps:
+    - name: "Check mode"
+      if: inputs.mode != 'pr' && inputs.mode != 'workspace'
+      shell: bash
+      run: |
+        echo "::error::❌ Unsupported SQLFluff mode '$MODE'; expected 'pr' or 'workspace'"
+        exit 1
+      env:
+        MODE: "${{inputs.mode}}"
+
+    - name: "Select SQL files"
+      id: files
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/lint-sqlfluff"
+        if [ "$MODE" = "pr" ]; then
+          git diff -z --name-only --diff-filter=d --merge-base "origin/$BASE_REF" HEAD -- \
+            ':(glob,icase)**/*.sql' > "$RUNNER_TEMP/lint-sqlfluff/files"
+        else
+          git ls-files -z --cached --others --exclude-standard -- \
+            ':(glob,icase)**/*.sql' ':(exclude,glob,icase)**/bin/**' ':(exclude,glob,icase)**/obj/**' > "$RUNNER_TEMP/lint-sqlfluff/files"
+        fi
+        echo "count=$(tr -cd '\0' < "$RUNNER_TEMP/lint-sqlfluff/files" | wc -c)" >> "$GITHUB_OUTPUT"
+      env:
+        MODE: "${{inputs.mode}}"
+        BASE_REF: "${{inputs.base-ref}}"
+
+    - name: "Report no SQL files"
+      if: steps.files.outputs.count == '0'
+      shell: bash
+      run: echo "ℹ️ No SQL files to lint; skipping SQLFluff"
+
+    - name: "Install SQLFluff"
+      if: steps.files.outputs.count != '0'
+      shell: bash
+      run: |
+        python -m venv "$RUNNER_TEMP/lint-sqlfluff/venv"
+        "$RUNNER_TEMP/lint-sqlfluff/venv/bin/pip" install --quiet --disable-pip-version-check "sqlfluff==$VERSION"
+        echo "ℹ️ Installed SQLFluff $("$RUNNER_TEMP/lint-sqlfluff/venv/bin/sqlfluff" --version)"
+      env:
+        VERSION: "${{inputs.version}}"
+
+    - name: "Run SQLFluff"
+      if: steps.files.outputs.count != '0'
+      shell: bash
+      run: xargs -0 -r -a "$RUNNER_TEMP/lint-sqlfluff/files" -- "$RUNNER_TEMP/lint-sqlfluff/venv/bin/sqlfluff" lint --
+
+    - name: "Remove SQLFluff"
+      if: always()
+      shell: bash
+      run: rm -rf "$RUNNER_TEMP/lint-sqlfluff"

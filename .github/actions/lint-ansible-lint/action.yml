@@ -1,0 +1,37 @@
+--- # Lint the repository's Ansible content with ansible-lint
+# Maintain in repo: funfair-server-template
+name: "Lint: ansible-lint"
+description: >-
+  Installs a pinned ansible-lint from PyPI into a virtual environment and scans the repository, excluding .github. Needs
+  Python from an earlier python-install step (or a runner that has it)
+
+inputs:
+  # version-source: pypi:ansible-lint
+  version:
+    description: "ansible-lint version to install from PyPI"
+    required: false
+    default: "26.11.1"
+
+runs:
+  using: composite
+  # Sort order: execution order
+  steps:
+    - name: "Install ansible-lint"
+      shell: bash
+      run: |
+        python -m venv "$RUNNER_TEMP/lint-ansible-lint/venv"
+        "$RUNNER_TEMP/lint-ansible-lint/venv/bin/pip" install --quiet --disable-pip-version-check "ansible-lint==$VERSION"
+        "$RUNNER_TEMP/lint-ansible-lint/venv/bin/ansible-lint" --version
+      env:
+        VERSION: "${{inputs.version}}"
+
+    # ansible-lint finds the Ansible content itself, so it scans the whole repository, as the global pre-commit hook does.
+    - name: "Run ansible-lint"
+      shell: bash
+      run: |
+        PATH="$RUNNER_TEMP/lint-ansible-lint/venv/bin:$PATH" ansible-lint -v --force-color --exclude .github
+
+    - name: "Remove ansible-lint"
+      if: always()
+      shell: bash
+      run: rm -rf "$RUNNER_TEMP/lint-ansible-lint"

@@ -1,0 +1,80 @@
+--- # Lint changed .env files with dotenv-linter
+# Maintain in repo: funfair-server-template
+name: "Lint: dotenv-linter"
+description: "Installs a pinned dotenv-linter release binary, verified against SHA-256 inputs, and lints the .env and .env.* files changed against base-ref"
+
+inputs:
+  base-ref:
+    description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
+    required: true
+  # version-source: github-release:dotenv-linter/dotenv-linter
+  version:
+    description: "dotenv-linter release version to install, without the leading v"
+    required: false
+    default: "4.0.0"
+  # version-checksum: version asset=dotenv-linter-linux-aarch64.tar.gz
+  sha256-aarch64:
+    description: "SHA-256 of the dotenv-linter-linux-aarch64.tar.gz release asset for version"
+    required: false
+    default: "c4113aafd35e5f9095b2f757061d07cc8eb5cc0bcd755249877af08b7ffafb9a"
+  # version-checksum: version asset=dotenv-linter-linux-x86_64.tar.gz
+  sha256-x86_64:
+    description: "SHA-256 of the dotenv-linter-linux-x86_64.tar.gz release asset for version"
+    required: false
+    default: "9e2f1f6eb88a71ac15ef209f78f5a68644db82f132d2677112b4f80ec2bd2127"
+
+runs:
+  using: composite
+  # Sort order: execution order
+  steps:
+    - name: "Select changed .env files"
+      id: files
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/lint-dotenv-linter"
+        git diff -z --name-only --diff-filter=d --merge-base "origin/$BASE_REF" HEAD -- \
+          ':(glob)**/.env' ':(glob)**/.env.*' > "$RUNNER_TEMP/lint-dotenv-linter/files"
+        echo "count=$(tr -cd '\0' < "$RUNNER_TEMP/lint-dotenv-linter/files" | wc -c)" >> "$GITHUB_OUTPUT"
+      env:
+        BASE_REF: "${{inputs.base-ref}}"
+
+    - name: "Report no .env files"
+      if: steps.files.outputs.count == '0'
+      shell: bash
+      run: echo "ℹ️ No changed .env files; skipping dotenv-linter"
+
+    # dotenv-linter's releases publish no checksum file, so each asset's SHA-256 is pinned as an input, which
+    # linter-versions.yml recomputes whenever it bumps the version. The archive holds the dotenv-linter binary at its root.
+    - name: "Install dotenv-linter"
+      if: steps.files.outputs.count != '0'
+      shell: bash
+      run: |
+        cd "$RUNNER_TEMP/lint-dotenv-linter" || exit 1
+        case "$RUNNER_ARCH" in
+          X64) asset=dotenv-linter-linux-x86_64.tar.gz; sha256="$SHA256_X86_64" ;;
+          ARM64) asset=dotenv-linter-linux-aarch64.tar.gz; sha256="$SHA256_AARCH64" ;;
+          *) echo "::error::❌ dotenv-linter has no release binary for runner architecture $RUNNER_ARCH"; exit 1 ;;
+        esac
+        curl --fail --silent --show-error --location --retry 3 --output "$asset" \
+          "https://github.com/dotenv-linter/dotenv-linter/releases/download/v${VERSION}/$asset"
+        if ! echo "$sha256  $asset" | sha256sum --check --strict -; then
+          echo "::error::❌ $asset does not match the pinned SHA-256 for dotenv-linter $VERSION"
+          exit 1
+        fi
+        mkdir bin
+        tar -xzf "$asset" -C bin --no-same-owner dotenv-linter
+        bin/dotenv-linter --version
+      env:
+        VERSION: "${{inputs.version}}"
+        SHA256_AARCH64: "${{inputs.sha256-aarch64}}"
+        SHA256_X86_64: "${{inputs.sha256-x86_64}}"
+
+    - name: "Run dotenv-linter"
+      if: steps.files.outputs.count != '0'
+      shell: bash
+      run: xargs -0 -r -a "$RUNNER_TEMP/lint-dotenv-linter/files" -- "$RUNNER_TEMP/lint-dotenv-linter/bin/dotenv-linter" check --
+
+    - name: "Remove dotenv-linter"
+      if: always()
+      shell: bash
+      run: rm -rf "$RUNNER_TEMP/lint-dotenv-linter"

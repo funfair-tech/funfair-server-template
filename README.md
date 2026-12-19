@@ -132,8 +132,8 @@ for fork pull requests by default:
   pull request's Docker image must build from public base images.
 - `pr-update.yml` and `on-pr-closed.yml` skip fork pull requests, and `pr-update-fork.yml` and
   `pr-update-fork-apply.yml` read no secret.
-- The `build-pre-release` job in `build-and-publish-pre-release.yml` and the `poutine` job in `pr-lint.yml` hold
-  write permissions, so their checkout does not keep `github.token` in the git config for a fork pull request.
+- The `build-pre-release` job in `build-and-publish-pre-release.yml` and the `lint-code-poutine` job in `pr-lint.yml`
+  hold write permissions, so their checkout does not keep `github.token` in the git config for a fork pull request.
 
 Like the runner guards, these are best effort for `pull_request` workflows, because a fork can edit its own copy.
 Workflow permissions cannot be set per event, so a fork pull request run asks for the same scopes as an in-repo run.
@@ -167,6 +167,179 @@ and names the missing Dependabot secret.
 No workflow uses the `pull_request_target` trigger, because GitHub's default Actions event policy blocks it on public
 repositories. The `no-privileged-pull-request-trigger` job in `pr-lint.yml` fails a pull request that adds it to any
 file under `.github/workflows/`.
+
+## PR lint jobs
+
+Each PR linter runs in its own required `lint-code-<tool>` job; Super-Linter is not used. The tool set and file
+triggers follow the "Super-linter equivalent" table of `credfeto-global-pre-commit`. Each job calls a composite action
+at `.github/actions/lint-<tool>/action.yml` that holds its logic inline (the npm jobs take their Node and npm
+setup from the `npm-install` action, described below): it lists the files changed against
+the merge base with the pull request's base branch, skips with an `ℹ️` message when none match, and otherwise
+installs the tool and lints only those files with the repository's configuration. `lint-code-markdownlint` lists its
+files in the job with the `changed-files` action instead (described below) and passes them to its lint action. Nothing
+runs in a container.
+
+Each action pins its tool to an exact version in its `version` input default; callers pass none. Tools are installed
+under the runner's temporary folder and removed when the job ends:
+
+<!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
+
+| Job | Tool and source | Files |
+| --- | --- | --- |
+| `lint-code-actionlint` | actionlint release binary, verified against the SHA-256 inputs pinned in the action, with ShellCheck from the `shellcheck-py` PyPI package for `run:` scripts | `.github/workflows/*.yml/yaml` |
+| `lint-code-ansible-lint` | `ansible-lint` from PyPI | Every pull request; scans the repository, excluding `.github` |
+| `lint-code-cfn-lint` | `cfn-lint` from PyPI | `*.yaml/yml/json/template` with a top-level `AWSTemplateFormatVersion` key |
+| `lint-code-check-json` | `check-json` from the `pre-commit-hooks` PyPI package | `*.json` |
+| `lint-code-check-xml` | `check-xml` from the `pre-commit-hooks` PyPI package | XML files, by the extensions pre-commit's `identify` tags as `xml` (see below) |
+| `lint-code-check-yaml` | `check-yaml` from the `pre-commit-hooks` PyPI package | `*.yml/yaml` |
+| `lint-code-composite-action-lint` | `composite-action-lint` built with a pinned `go install` | `.github/actions/**/action.yml/yaml` |
+| `lint-code-dotenv-linter` | dotenv-linter release binary, verified against the SHA-256 inputs pinned in the action | `.env` / `.env.*` |
+| `lint-code-eslint` | `eslint`, `@typescript-eslint/parser`, `typescript` and `jiti` from npm | `*.js/jsx/ts/tsx`; skipped without an `eslint.config.*` flat config in the root or `src`; only `src` is linted when the root has none |
+| `lint-code-flake8` | `flake8` from PyPI | Python files, as pre-commit's `identify` tags them (see below) |
+| `lint-code-hadolint` | Hadolint release binary, verified against the SHA-256 inputs pinned in the action | `Dockerfile*`, except `*.dockerignore` and `*.md` |
+| `lint-code-markdownlint` | `markdownlint-cli` from npm | `*.md`, except `CHANGELOG.md` |
+| `lint-code-pylint` | `pylint` from PyPI | Python files, as pre-commit's `identify` tags them (see below) |
+| `lint-code-shellcheck` | ShellCheck from the `shellcheck-py` PyPI package | Shell scripts by extension or shebang, and extensionless files whose first line is a `# shellcheck shell=...` directive |
+| `lint-code-sqlfluff` | `sqlfluff` from PyPI | `*.sql` |
+| `lint-code-stylelint` | `stylelint` and `stylelint-config-standard` from npm | `*.css` |
+| `lint-code-xmllint` | `xmllint` provided by the runner, or from the `libxml2-utils` apt package when the runner has none | XML files, by the extensions pre-commit's `identify` tags as `xml` (see below) |
+| `lint-code-yamllint` | `yamllint` from PyPI | `*.yml/yaml` |
+
+PyPI tools are installed into a Python 3.13 virtual environment and npm tools with `--ignore-scripts`. The
+`lint-code-trufflehog`, `lint-code-poutine` and `lint-code-zizmor` jobs keep their own actions. These versions can
+differ from the tools installed on a developer's host by `credfeto-global-pre-commit`.
+
+On a self-hosted runner, the `lint-code-eslint`, `lint-code-markdownlint` and `lint-code-stylelint` jobs choose their
+npm registry only from the npm cache: `NPM_CACHE` when `USE_NUGET_CACHE` is `true` (both repository variables), with
+`NPM_CACHE_CERT` as that cache's certificate. When both the registry and the certificate are set, npm trusts only that
+certificate, because every request then goes to that registry. Otherwise, and always on a GitHub-hosted runner or for a
+fork pull request, they use the registry and the trust store in the runner's own npm configuration.
+
+The XML and Python jobs select files as that repository's pre-commit hooks do (`types: [xml]` and
+`types: [python]`), using the tags from pre-commit's `identify`. The exact extensions, file names and shebang rules
+are in the file selection steps of `.github/actions/lint-check-xml`, `.github/actions/lint-xmllint`,
+`.github/actions/lint-flake8` and `.github/actions/lint-pylint`.
+
+### changed-files
+
+`.github/actions/changed-files` lists the files a pull request changed that match a set of git pathspecs. A job calls
+it after a full-history checkout, passing `base-ref` (the branch the pull request targets; `origin/<base-ref>` must be
+fetched) and `pathspecs`, one git pathspec per line, with any magic such as `:(glob,icase)**/*.md` or
+`:(exclude)CHANGELOG.md`. Blank lines and surrounding whitespace are ignored, and each line is passed to git as its own
+argument, so the shell never splits or expands it. It fails when no pathspec is left, because git would then list
+every changed file.
+
+It runs `git diff -z --name-only --diff-filter=d --merge-base "origin/<base-ref>" HEAD -- <pathspecs>`, so deleted
+files are left out, and writes the NUL-separated list to a new scratch file under the runner's temporary folder, a
+different one on every call. It has two outputs: `count`, the number of matching files, and `files`, the path of that
+scratch file. The list is never put in an output itself, so a pull request of any size works.
+
+The `lint-code-markdownlint` job uses it: it selects `*.md` except `CHANGELOG.md`, reports when nothing matched, and
+otherwise installs npm and passes `files` to `lint-markdownlint`, which lints exactly the files listed there. The
+other `lint-code-<tool>` jobs still select their files inside their lint action.
+
+### npm-install
+
+`.github/actions/npm-install` installs Node (its `node-version` input, `24` by default) and then configures npm for
+the rest of the job through npm's `NPM_CONFIG_*` environment variables, as `.github/actions/dotnet-install` configures
+NuGet. A job calls it as a step before the action that runs npm, passing `npm-registry` and `npm-cache-cert`:
+
+- On a self-hosted runner with an `npm-registry`, it sets that registry and npm's fetch retry settings, after checking
+  that the registry is an http(s) URL without whitespace, double quotes or backslashes.
+- When `npm-cache-cert` is set as well, it writes the certificate to a file under the runner's temporary folder and
+  sets `NPM_CONFIG_CAFILE` to it. That file replaces npm's whole trust store, so it is set only with the registry.
+  `NODE_EXTRA_CA_CERTS` is not used, because npm ignored it on the self-hosted runners.
+- Otherwise it sets nothing, and npm keeps its defaults.
+
+The `lint-code-eslint`, `lint-code-markdownlint` and `lint-code-stylelint` jobs use it; the `lint-eslint`,
+`lint-markdownlint` and `lint-stylelint` actions no longer set up Node or npm themselves. In `lint-code-markdownlint`
+the step runs only when `changed-files` found a matching file. In `lint-code-eslint` and `lint-code-stylelint` it runs
+even when no matching file changed, because only the lint action lists the changed files. When the repository has a
+lock file, `lint-eslint` still points its internal registry URLs (and, when `npm-install` set a registry, its public registry
+URLs) at the configured registry before `npm ci`, and puts the lock file back afterwards.
+
+### python-install
+
+`.github/actions/python-install` installs Python (its `python-version` input, `3.13` by default) for the rest of the
+job. There is no pip registry or cache to configure. A job calls it as a step before the action that runs Python.
+
+The `lint-code-actionlint`, `lint-code-ansible-lint`, `lint-code-cfn-lint`, `lint-code-check-json`,
+`lint-code-check-xml`, `lint-code-check-yaml`, `lint-code-flake8`, `lint-code-pylint`, `lint-code-shellcheck`,
+`lint-code-sqlfluff` and `lint-code-yamllint` jobs use it; their `lint-*` actions no longer set up Python themselves.
+The step runs even when no matching file changed, because only the lint action lists the changed files.
+
+The deployment's `cfn-lint` action no longer sets up Python either: `deploy.yml` calls `python-install` before it. The
+`sql` action, which runs `lint-sqlfluff` in SQL builds, calls `python-install` itself before that step.
+
+### Linter version updates
+
+`.github/workflows/linter-versions.yml` runs nightly in the template repository (and on demand). It reads every
+composite action input annotated with a comment on the line directly above it, in the form
+`# version-source: <kind>:<identifier>`, looks up the latest stable release from that source, and, when any is newer
+than the input's `default`, commits the new defaults to a `depends/linters/<hash>` branch. The supported kinds are:
+
+<!-- Sort order: alphabetical by kind, ascending, case-insensitive -->
+
+- `crates:<crate>`: the crate's `max_stable_version` on crates.io.
+- `github-release:<owner>/<repo>`: the latest GitHub release tag, without a leading `v`.
+- `github-tag:<owner>/<repo>[:<tag-prefix>]`: the highest stable `X.Y.Z` tag once the prefix is removed (for
+  example `github-tag:golang/go:go`).
+- `go-module:<module path>`: the Go module proxy's `@latest` version, without the leading `v`.
+- `npm:<package>`: the package's `latest` dist-tag.
+- `pypi:<package>`: the highest PyPI release made only of numbers, with at least one file not yanked.
+
+Adding a tool or a version input needs only the comment; inputs without one are never changed.
+
+A release binary is verified against SHA-256 values pinned in its action, not against a checksum file downloaded from
+the same release, so replacing a release's assets cannot also replace what they are checked against. Each asset's
+SHA-256 is pinned as an input and linked to the version input with a comment directly above it, in the form `# version-checksum: <version input> asset=<asset name>`, where
+`{version}` in the asset name is replaced by the new version. The default must be the quoted lower-case hex SHA-256.
+When that version is bumped, the workflow takes each linked asset's SHA-256 from the `digest` GitHub records for it in
+the new `github-release` release, downloading and hashing the asset only when that digest is missing or invalid, and
+writes it in the same commit; if an asset is missing or a download or hash fails, the version is not bumped and the
+failure is reported. `lint-actionlint`, `lint-dotenv-linter` and `lint-hadolint` use this for their `sha256-x86_64`
+and `sha256-aarch64` inputs.
+This covers every action under `.github/actions`, not only the `lint-*` ones: the deployment's `cfn-lint` action
+carries the same annotated cfn-lint `version` as `lint-cfn-lint`, so both are bumped together.
+An npm package that must fit another input of the same action uses `npm-peer:<package>:fits:<input>`: the newest
+stable `<package>` inside the peer range that the npm package pinned by `<input>` declares for it. It is resolved after
+that action's other inputs, against the version `<input>` was just bumped to, so the pair is bumped together:
+
+- The ESLint action's `version` uses `npm-peer:eslint:fits:parser-version`, because ESLint must stay inside
+  `@typescript-eslint/parser`'s peer range, which the newest ESLint release can be outside.
+- The ESLint action's `typescript-version` uses `npm-peer:typescript:fits:parser-version`, because TypeScript must stay
+  inside `@typescript-eslint/parser`'s peer range, which the newest TypeScript release can be outside.
+- The Stylelint action's `version` uses `npm-peer:stylelint:fits:config-standard-version`, because Stylelint must stay
+  inside `stylelint-config-standard`'s peer range, which the newest Stylelint release can be outside.
+
+Peer ranges may use `^`, `~`, `>=`, `>`, `<=`, `<`, `=` or bare versions, `x` and `*` wildcards, spaces (and) and `||`
+(or). A range that cannot be parsed (other syntax or an empty `||` branch), or whose newest release is lower than the
+pinned version, fails that input: it is reported as a failure and the input is not bumped, and never downgraded. When an `npm-peer` input fails, its `<input>` and every other `npm-peer` input on
+that `<input>` are held back at their current versions and reported too, so a constrained group is never written out
+of step.
+
+## SQLFluff
+
+The `lint-sqlfluff` action runs in two modes. PR lint uses `mode: "pr"` to check the `*.sql` files changed against the
+base branch; SQL builds (`.github/actions/sql`) use `mode: "workspace"` to check every non-ignored `*.sql` file outside
+generated `bin` and `obj` folders. Both use the version pinned in the action and the repository's `.sqlfluff`
+configuration. Run the same check locally with that SQLFluff version:
+
+```bash
+sqlfluff lint .
+```
+
+## Linter configuration
+
+Each linter's canonical configuration file is kept in `.github/linters`. Where a tool reads its configuration from the
+repository root, the root has a symlink of the same name to the canonical file (for example `.markdownlint.yml` and
+`.pylintrc`); configs used by explicit path, such as `syft.yml`, have no root link. The root `actionlint.yaml` and
+`zizmor.yml` links are kept for consistency with that rule, but the actionlint and zizmor jobs do not read them: they
+pass `.github/linters/actionlint.yaml` and `.github/linters/zizmor.yml` explicitly. Ignore files such as
+`.markdownlintignore` are real files at the repository root, not links. The legacy
+`.gitleaks` and current `.gitleaks.toml` configs are distinct. ESLint uses the flat config
+`.github/linters/eslint.config.cjs` (root `eslint.config.cjs` symlink), which loads `@typescript-eslint/parser` with
+`require`. It is `.cjs` so that it loads as CommonJS even in a repository whose `package.json` sets `"type": "module"`.
 
 ## Dotnet tool versions
 

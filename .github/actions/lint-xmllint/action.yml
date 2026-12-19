@@ -1,0 +1,67 @@
+--- # Validate changed XML files with xmllint
+# Maintain in repo: funfair-server-template
+name: "Lint: xmllint"
+description: "Validates the XML files changed against base-ref with xmllint, installing it with apt when the runner has none"
+
+inputs:
+  base-ref:
+    description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
+    required: true
+
+runs:
+  using: composite
+  # Sort order: execution order
+  steps:
+    # As in the global pre-commit hooks (types: [xml]), XML files are the extensions pre-commit's identify 2.6.20 tags as xml.
+    - name: "Select changed XML files"
+      id: files
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/lint-xmllint"
+        # Sort order: alphabetical, ascending, case-insensitive
+        git diff -z --name-only --diff-filter=d --merge-base "origin/$BASE_REF" HEAD -- \
+          ':(glob,icase)**/*.csproj' ':(glob,icase)**/*.fsproj' ':(glob,icase)**/*.gpx' ':(glob,icase)**/*.inx' \
+          ':(glob,icase)**/*.kml' ':(glob,icase)**/*.lpi' ':(glob,icase)**/*.mscx' ':(glob,icase)**/*.pom' \
+          ':(glob,icase)**/*.props' ':(glob,icase)**/*.pyproj' ':(glob,icase)**/*.resx' ':(glob,icase)**/*.rng' \
+          ':(glob,icase)**/*.slnx' ':(glob,icase)**/*.svg' ':(glob,icase)**/*.targets' ':(glob,icase)**/*.urdf' \
+          ':(glob,icase)**/*.vbproj' ':(glob,icase)**/*.vcxproj' ':(glob,icase)**/*.wixproj' ':(glob,icase)**/*.wsdl' \
+          ':(glob,icase)**/*.wxi' ':(glob,icase)**/*.wxl' ':(glob,icase)**/*.wxs' ':(glob,icase)**/*.xacro' \
+          ':(glob,icase)**/*.xaml' ':(glob,icase)**/*.xcscheme' ':(glob,icase)**/*.xcworkspacedata' ':(glob,icase)**/*.xhtml' \
+          ':(glob,icase)**/*.xlf' ':(glob,icase)**/*.xliff' ':(glob,icase)**/*.xml' ':(glob,icase)**/*.xsd' \
+          ':(glob,icase)**/*.xsl' ':(glob,icase)**/*.xslt' ':(glob,icase)**/*.yin' ':(glob,icase)**/*.zcml' \
+          > "$RUNNER_TEMP/lint-xmllint/files"
+        echo "count=$(tr -cd '\0' < "$RUNNER_TEMP/lint-xmllint/files" | wc -c)" >> "$GITHUB_OUTPUT"
+      env:
+        BASE_REF: "${{inputs.base-ref}}"
+
+    - name: "Report no XML files"
+      if: steps.files.outputs.count == '0'
+      shell: bash
+      run: echo "ℹ️ No changed XML files; skipping xmllint"
+
+    # The runner's own xmllint is used when it has one, so only a runner without it, such as a GitHub-hosted one, needs apt
+    # and sudo. Either way the version comes from the runner's distribution, so it is not pinned.
+    - name: "Install xmllint"
+      if: steps.files.outputs.count != '0'
+      shell: bash
+      run: |
+        if ! command -v xmllint; then
+          echo "ℹ️ xmllint is not on this runner; installing libxml2-utils"
+          if ! { sudo apt-get update && sudo apt-get install --yes --no-install-recommends libxml2-utils && command -v xmllint; }; then
+            echo "::error::❌ xmllint is missing and could not be installed from the libxml2-utils package"
+            exit 1
+          fi
+        fi
+
+    # xmllint does not accept --, so a path starting with - is given as ./- to stop it being read as an option.
+    - name: "Run xmllint"
+      if: steps.files.outputs.count != '0'
+      shell: bash
+      run: |
+        xmllint --version
+        sed -z 's#^-#./-#' "$RUNNER_TEMP/lint-xmllint/files" | xargs -0 -r -- xmllint --noout
+
+    - name: "Remove file list"
+      if: always()
+      shell: bash
+      run: rm -rf "$RUNNER_TEMP/lint-xmllint"

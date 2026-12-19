@@ -1,0 +1,76 @@
+--- # Lint changed CSS files with Stylelint
+# Maintain in repo: funfair-server-template
+name: "Lint: Stylelint"
+description: >-
+  Installs pinned Stylelint and stylelint-config-standard from npm into a temporary folder and lints the *.css files
+  changed against base-ref. Needs Node and npm from an earlier npm-install step (or a runner that has them), and uses the
+  npm configuration that step sets
+
+inputs:
+  base-ref:
+    description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
+    required: true
+  # Stylelint must stay inside stylelint-config-standard's Stylelint peer range, which the newest Stylelint release can be
+  # outside.
+  # version-source: npm-peer:stylelint:fits:config-standard-version
+  version:
+    description: "Stylelint version to install from npm"
+    required: false
+    default: "18.2.0"
+  # version-source: npm:stylelint-config-standard
+  config-standard-version:
+    description: "stylelint-config-standard version to install from npm"
+    required: false
+    default: "41.1.0"
+
+runs:
+  using: composite
+  # Sort order: execution order
+  steps:
+    - name: "Select changed CSS files"
+      id: files
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/lint-stylelint"
+        git diff -z --name-only --diff-filter=d --merge-base "origin/$BASE_REF" HEAD -- \
+          ':(glob,icase)**/*.css' > "$RUNNER_TEMP/lint-stylelint/files"
+        echo "count=$(tr -cd '\0' < "$RUNNER_TEMP/lint-stylelint/files" | wc -c)" >> "$GITHUB_OUTPUT"
+      env:
+        BASE_REF: "${{inputs.base-ref}}"
+
+    - name: "Report no CSS files"
+      if: steps.files.outputs.count == '0'
+      shell: bash
+      run: echo "ℹ️ No changed CSS files; skipping Stylelint"
+
+    # npm's registry, retries and certificate come from the job-wide configuration the npm-install action sets. The tool
+    # install does not prefer npm's offline cache: it has no lock file, so an out-of-date cached package list makes it fail
+    # on a newer version.
+    - name: "Install Stylelint"
+      if: steps.files.outputs.count != '0'
+      shell: bash
+      run: | # zizmor: ignore[adhoc-packages] only action.yml is distributed, so no lockfile ships; the inputs pin them
+        npm install --prefix "$RUNNER_TEMP/lint-stylelint/npm" --ignore-scripts --no-audit --no-fund --no-save \
+          "stylelint@$VERSION" "stylelint-config-standard@$CONFIG_STANDARD_VERSION"
+        echo "ℹ️ Installed Stylelint $("$RUNNER_TEMP/lint-stylelint/npm/node_modules/.bin/stylelint" --version)"
+      env:
+        VERSION: "${{inputs.version}}"
+        CONFIG_STANDARD_VERSION: "${{inputs.config-standard-version}}"
+
+    # The repository's .stylelintrc.yml is found from the working folder; --config-basedir lets its "extends" resolve
+    # stylelint-config-standard from the temporary install rather than the repository's node_modules. Stylelint fails when
+    # .stylelintignore covers every file it is given, unless --allow-empty-input is set.
+    # A path starting with - is given as ./-, so it is never read as an option; -- is not enough, because Stylelint still
+    # rejects a name such as -c=x.css after it.
+    - name: "Run Stylelint"
+      if: steps.files.outputs.count != '0'
+      shell: bash
+      run: |
+        sed -z 's#^-#./-#' "$RUNNER_TEMP/lint-stylelint/files" \
+          | xargs -0 -r -- "$RUNNER_TEMP/lint-stylelint/npm/node_modules/.bin/stylelint" --allow-empty-input \
+            --config-basedir "$RUNNER_TEMP/lint-stylelint/npm"
+
+    - name: "Remove Stylelint"
+      if: always()
+      shell: bash
+      run: rm -rf "$RUNNER_TEMP/lint-stylelint"

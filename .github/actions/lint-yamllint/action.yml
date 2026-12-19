@@ -1,0 +1,56 @@
+--- # Lint changed YAML files with yamllint
+# Maintain in repo: funfair-server-template
+name: "Lint: yamllint"
+description: >-
+  Installs a pinned yamllint from PyPI into a virtual environment and lints the *.yml and *.yaml files changed against
+  base-ref. Needs Python from an earlier python-install step (or a runner that has it)
+
+inputs:
+  base-ref:
+    description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
+    required: true
+  # version-source: pypi:yamllint
+  version:
+    description: "yamllint version to install from PyPI"
+    required: false
+    default: "1.38.0"
+
+runs:
+  using: composite
+  # Sort order: execution order
+  steps:
+    - name: "Select changed YAML files"
+      id: files
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/lint-yamllint"
+        git diff -z --name-only --diff-filter=d --merge-base "origin/$BASE_REF" HEAD -- \
+          ':(glob,icase)**/*.yml' ':(glob,icase)**/*.yaml' > "$RUNNER_TEMP/lint-yamllint/files"
+        echo "count=$(tr -cd '\0' < "$RUNNER_TEMP/lint-yamllint/files" | wc -c)" >> "$GITHUB_OUTPUT"
+      env:
+        BASE_REF: "${{inputs.base-ref}}"
+
+    - name: "Report no YAML files"
+      if: steps.files.outputs.count == '0'
+      shell: bash
+      run: echo "ℹ️ No changed YAML files; skipping yamllint"
+
+    - name: "Install yamllint"
+      if: steps.files.outputs.count != '0'
+      shell: bash
+      run: |
+        python -m venv "$RUNNER_TEMP/lint-yamllint/venv"
+        "$RUNNER_TEMP/lint-yamllint/venv/bin/pip" install --quiet --disable-pip-version-check "yamllint==$VERSION"
+        echo "ℹ️ Installed $("$RUNNER_TEMP/lint-yamllint/venv/bin/yamllint" --version)"
+      env:
+        VERSION: "${{inputs.version}}"
+
+    - name: "Run yamllint"
+      if: steps.files.outputs.count != '0'
+      shell: bash
+      run: xargs -0 -r -a "$RUNNER_TEMP/lint-yamllint/files" -- "$RUNNER_TEMP/lint-yamllint/venv/bin/yamllint" --
+
+    - name: "Remove yamllint"
+      if: always()
+      shell: bash
+      run: rm -rf "$RUNNER_TEMP/lint-yamllint"

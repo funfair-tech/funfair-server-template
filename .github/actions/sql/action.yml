@@ -7,11 +7,6 @@ inputs:
     description: "Folder where SQL Files live"
     required: true
 
-  # GITHUB
-  github-token:
-    description: "Github Token"
-    required: true
-
   # DOTNET TOOLS (empty installs the latest version)
   # Sort order: alphabetical, ascending, case-insensitive
   dotnet-tool-tsqllint-version:
@@ -20,6 +15,7 @@ inputs:
 
 runs:
   using: "composite"
+  # Sort order: execution order
   steps:
     - name: "SQL: Install TSQLLint"
       uses: ./.github/actions/dotnet-tool
@@ -36,8 +32,10 @@ runs:
         single-argument: "true"
         working-directory: "${{github.workspace}}"
 
+    - name: "SQL: Install Python"
+      uses: ./.github/actions/python-install
+
     - name: "SQL: Lint SQL Files (SQLFluff)"
-      uses: ./.github/actions/super-linter
+      uses: ./.github/actions/lint-sqlfluff
       with:
-        mode: "sql"
-        github-token: "${{inputs.github-token}}"
+        mode: "workspace"
