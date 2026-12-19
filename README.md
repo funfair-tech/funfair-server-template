@@ -203,8 +203,8 @@ under the runner's temporary folder and removed when the job ends:
 | `lint-code-yamllint` | `yamllint` from PyPI | `*.yml/yaml` |
 
 PyPI tools are installed into a Python 3.13 virtual environment and npm tools with `--ignore-scripts`. npm tools
-trust the certificate in the `NPM_CACHE_CERT` repository variable, if set, for the runner's npm registry (never for a
-fork pull request), as the NPM build does. The `lint-code-trufflehog`, `lint-code-poutine` and `lint-code-zizmor`
+trust the certificate in the `NPM_CACHE_CERT` repository variable, if set, as well as the publicly trusted ones (never
+for a fork pull request), so they can install from the internal or the public registry. The `lint-code-trufflehog`, `lint-code-poutine` and `lint-code-zizmor`
 jobs keep their own actions. These versions can differ from the tools installed on a developer's host by
 `credfeto-global-pre-commit`.
 

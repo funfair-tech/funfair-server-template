@@ -45,14 +45,15 @@ runs:
         node-version: "24"
 
     # A self-hosted runner's npm configuration can point at a registry whose certificate is not publicly trusted, so
-    # npm is pointed at that certificate when one is given.
+    # npm is told to trust that certificate as well when one is given. NPM_CONFIG_CAFILE is not used, because it would
+    # replace the publicly trusted certificates, and a runner that uses the public registry could not install anything.
     - name: "Install markdownlint-cli"
       if: steps.files.outputs.count != '0'
       shell: bash
       run: | # zizmor: ignore[adhoc-packages] only action.yml is distributed, so no lockfile ships; the version input pins it
         if [ -n "$NPM_CACHE_CERT" ]; then
           printf '%s\n' "$NPM_CACHE_CERT" > "$RUNNER_TEMP/lint-markdownlint/npm-ca.crt"
-          export NPM_CONFIG_CAFILE="$RUNNER_TEMP/lint-markdownlint/npm-ca.crt"
+          export NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/lint-markdownlint/npm-ca.crt"
         fi
         npm install --prefix "$RUNNER_TEMP/lint-markdownlint/npm" --ignore-scripts --no-audit --no-fund --no-save \
           "markdownlint-cli@$VERSION"
