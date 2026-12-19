@@ -946,11 +946,6 @@ jobs:
             :(glob).github/workflows/*.yml
             :(glob).github/workflows/*.yaml
 
-      - name: "Report no workflow files"
-        if: steps.changed-files.outputs.count == '0'
-        shell: bash
-        run: echo "ℹ️ No changed workflow files; skipping actionlint"
-
       - &install-python-for-changed-files
         name: "Install Python"
         if: steps.changed-files.outputs.count != '0'
@@ -1019,11 +1014,6 @@ jobs:
             "AWSTemplate[F]ormatVersion"[ \t\r\n]*:
             ^AWSTemplate[F]ormatVersion[ \t]*:
 
-      - name: "Report no CloudFormation templates"
-        if: steps.changed-files.outputs.count == '0'
-        shell: bash
-        run: echo "ℹ️ No changed CloudFormation templates; skipping cfn-lint"
-
       - *install-python-for-changed-files
 
       - name: "Run cfn-lint"
@@ -1051,11 +1041,6 @@ jobs:
           base-ref: "${{github.base_ref}}"
           pathspecs: |
             :(glob,icase)**/*.json
-
-      - name: "Report no JSON files"
-        if: steps.changed-files.outputs.count == '0'
-        shell: bash
-        run: echo "ℹ️ No changed JSON files; skipping check-json"
 
       - *install-python-for-changed-files
 
@@ -1123,11 +1108,6 @@ jobs:
             :(glob,icase)**/*.yin
             :(glob,icase)**/*.zcml
 
-      - name: "Report no XML files"
-        if: steps.changed-files.outputs.count == '0'
-        shell: bash
-        run: echo "ℹ️ No changed XML files; skipping check-xml"
-
       - *install-python-for-changed-files
 
       - name: "Run check-xml"
@@ -1158,11 +1138,6 @@ jobs:
             :(glob,icase)**/*.yml
             :(glob,icase)**/*.yaml
 
-      - name: "Report no YAML files"
-        if: steps.changed-files.outputs.count == '0'
-        shell: bash
-        run: echo "ℹ️ No changed YAML files; skipping check-yaml"
-
       - *install-python-for-changed-files
 
       - name: "Run check-yaml"
@@ -1192,11 +1167,6 @@ jobs:
             :(glob).github/actions/**/action.yml
             :(glob).github/actions/**/action.yaml
 
-      - name: "Report no composite actions"
-        if: steps.changed-files.outputs.count == '0'
-        shell: bash
-        run: echo "ℹ️ No changed composite actions; skipping composite-action-lint"
-
       - name: "Run composite-action-lint"
         if: steps.changed-files.outputs.count != '0'
         uses: ./.github/actions/lint-composite-action-lint
@@ -1223,11 +1193,6 @@ jobs:
           pathspecs: |
             :(glob)**/.env
             :(glob)**/.env.*
-
-      - name: "Report no .env files"
-        if: steps.changed-files.outputs.count == '0'
-        shell: bash
-        run: echo "ℹ️ No changed .env files; skipping dotenv-linter"
 
       - name: "Run dotenv-linter"
         if: steps.changed-files.outputs.count != '0'
@@ -1262,11 +1227,6 @@ jobs:
             :(glob,icase)**/?*.ts
             :(glob,icase)**/?*.tsx
           regular-files: "true"
-
-      - name: "Report no JavaScript or TypeScript files"
-        if: steps.changed-files.outputs.count == '0'
-        shell: bash
-        run: echo "ℹ️ No changed JavaScript or TypeScript files; skipping ESLint"
 
       - &setup-npm-cache
         name: "Setup npm Cache"
@@ -1341,11 +1301,6 @@ jobs:
           first-line-patterns: |
             :(executable)^#!\s*(?:[^ \t]*/)?(?:env/*(?:[ \t]+-[^ \t]*)*[ \t]+(?:(?:[^ \t-][^ \t]*)?/)?)?python[23]?(?:\.[^ \t/\r\u2028\u2029]*)?/*(?:[ \t]|\s*$)
 
-      - name: "Report no Python files"
-        if: steps.changed-files.outputs.count == '0'
-        shell: bash
-        run: echo "ℹ️ No changed Python files; skipping flake8"
-
       - *install-python-for-changed-files
 
       - name: "Run flake8"
@@ -1378,11 +1333,6 @@ jobs:
             :(exclude,glob,icase)**/*.dockerignore
             :(exclude,glob,icase)**/*.md
 
-      - name: "Report no Dockerfiles"
-        if: steps.changed-files.outputs.count == '0'
-        shell: bash
-        run: echo "ℹ️ No changed Dockerfiles; skipping Hadolint"
-
       - name: "Run Hadolint"
         if: steps.changed-files.outputs.count != '0'
         uses: ./.github/actions/lint-hadolint
@@ -1410,11 +1360,6 @@ jobs:
           pathspecs: |
             :(glob,icase)**/*.md
             :(exclude)CHANGELOG.md
-
-      - name: "Report no Markdown files"
-        if: steps.changed-files.outputs.count == '0'
-        shell: bash
-        run: echo "ℹ️ No changed Markdown files; skipping markdownlint"
 
       - *setup-npm-cache
 
@@ -1446,11 +1391,6 @@ jobs:
           pathspecs: |
             :(glob)**/package-lock.json
 
-      - name: "Report no package-lock.json files"
-        if: steps.changed-files.outputs.count == '0'
-        shell: bash
-        run: echo "ℹ️ No changed package-lock.json files; skipping the registry check"
-
       - name: "Check package-lock.json registry"
         if: steps.changed-files.outputs.count != '0'
         uses: ./.github/actions/lint-package-lock
@@ -1470,11 +1410,6 @@ jobs:
       - *checkout-full-history
 
       - *select-changed-python-files
-
-      - name: "Report no Python files"
-        if: steps.changed-files.outputs.count == '0'
-        shell: bash
-        run: echo "ℹ️ No changed Python files; skipping Pylint"
 
       - *install-python-for-changed-files
 
@@ -1518,11 +1453,6 @@ jobs:
             ^#!\s*(?:[^ \t]*/)?(?:env/*(?:[ \t]+-[^ \t]*)*[ \t]+(?:(?:[^ \t-][^ \t]*)?/)?)?(?:bash|bats|dash|ksh|sh)/*(?:[ \t]|\s*$)
             :(extensionless)^#[ \t]*shellcheck[ \t]+(.*[ \t])?shell=
 
-      - name: "Report no shell scripts"
-        if: steps.changed-files.outputs.count == '0'
-        shell: bash
-        run: echo "ℹ️ No changed shell scripts; skipping ShellCheck"
-
       - *install-python-for-changed-files
 
       - name: "Run ShellCheck"
@@ -1550,11 +1480,6 @@ jobs:
           base-ref: "${{github.base_ref}}"
           pathspecs: |
             :(glob,icase)**/*.sql
-
-      - name: "Report no SQL files"
-        if: steps.changed-files.outputs.count == '0'
-        shell: bash
-        run: echo "ℹ️ No changed SQL files; skipping SQLFluff"
 
       - *install-python-for-changed-files
 
@@ -1584,11 +1509,6 @@ jobs:
           pathspecs: |
             :(glob,icase)**/*.css
 
-      - name: "Report no CSS files"
-        if: steps.changed-files.outputs.count == '0'
-        shell: bash
-        run: echo "ℹ️ No changed CSS files; skipping Stylelint"
-
       - *setup-npm-cache
 
       - *install-npm-for-changed-files
@@ -1613,11 +1533,6 @@ jobs:
 
       - *select-changed-xml-files
 
-      - name: "Report no XML files"
-        if: steps.changed-files.outputs.count == '0'
-        shell: bash
-        run: echo "ℹ️ No changed XML files; skipping xmllint"
-
       - name: "Run xmllint"
         if: steps.changed-files.outputs.count != '0'
         uses: ./.github/actions/lint-xmllint
@@ -1637,11 +1552,6 @@ jobs:
       - *checkout-full-history
 
       - *select-changed-yaml-files
-
-      - name: "Report no YAML files"
-        if: steps.changed-files.outputs.count == '0'
-        shell: bash
-        run: echo "ℹ️ No changed YAML files; skipping yamllint"
 
       - *install-python-for-changed-files
 
