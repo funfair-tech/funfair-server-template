@@ -280,8 +280,8 @@ repository root, the root has a symlink of the same name to the canonical file (
 pass `.github/linters/actionlint.yaml` and `.github/linters/zizmor.yml` explicitly. Ignore files such as
 `.markdownlintignore` are real files at the repository root, not links. The legacy
 `.gitleaks` and current `.gitleaks.toml` configs are distinct. ESLint uses the flat config
-`.github/linters/eslint.config.js` (root `eslint.config.js` symlink), which
-requires `@typescript-eslint/parser`.
+`.github/linters/eslint.config.cjs` (root `eslint.config.cjs` symlink), which loads `@typescript-eslint/parser` with
+`require`. It is `.cjs` so that it loads as CommonJS even in a repository whose `package.json` sets `"type": "module"`.
 
 ## Dotnet tool versions
 
