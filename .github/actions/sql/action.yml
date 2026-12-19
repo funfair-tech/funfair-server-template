@@ -32,6 +32,9 @@ runs:
         single-argument: "true"
         working-directory: "${{github.workspace}}"
 
+    - name: "SQL: Install Python"
+      uses: ./.github/actions/python-install
+
     - name: "SQL: Lint SQL Files (SQLFluff)"
       uses: ./.github/actions/lint-sqlfluff
       with:

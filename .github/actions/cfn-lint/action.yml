@@ -1,7 +1,9 @@
 --- # Action: Run Cloud Formation Linter
 # Maintain in repo: funfair-server-template
 name: "Run Cloud Formation Linter"
-description: "Installs cfn-lint via pip and lints a CloudFormation template"
+description: >-
+  Installs cfn-lint via pip and lints a CloudFormation template. Needs Python from an earlier python-install step (or a
+  runner that has it)
 
 inputs:
   template:
@@ -18,11 +20,6 @@ runs:
   using: composite
   # Sort order: execution order
   steps:
-    - name: "Setup Python"
-      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-      with:
-        python-version: "3.13"
-
     - name: "Set cfn-lint venv path"
       shell: bash
       run: |
