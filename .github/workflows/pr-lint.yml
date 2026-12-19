@@ -1348,6 +1348,38 @@ jobs:
           files: "${{steps.changed-files.outputs.files}}"
 
   # @@required: merge
+  lint-code-package-lock:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-full-history
+
+      - name: "Select changed package-lock.json files"
+        id: changed-files
+        uses: ./.github/actions/changed-files
+        with:
+          base-ref: "${{github.base_ref}}"
+          pathspecs: |
+            package-lock.json
+            :(glob)**/package-lock.json
+
+      - name: "Report no package-lock.json files"
+        if: steps.changed-files.outputs.count == '0'
+        shell: bash
+        run: echo "ℹ️ No changed package-lock.json files; skipping the registry check"
+
+      - name: "Check package-lock.json registry"
+        if: steps.changed-files.outputs.count != '0'
+        uses: ./.github/actions/lint-package-lock
+        with:
+          files: "${{steps.changed-files.outputs.files}}"
+
+  # @@required: merge
   lint-code-pylint:
     if: *lint-code-if
     runs-on: *check-runner
