@@ -209,9 +209,9 @@ for a fork pull request), so they can install from the internal or the public re
 `credfeto-global-pre-commit`.
 
 On a self-hosted runner, the `lint-code-eslint`, `lint-code-markdownlint` and `lint-code-stylelint` jobs choose their
-npm registry as the builds do: `NPM_CACHE` when `USE_NUGET_CACHE` is `true`, otherwise `NPM_REGISTRY` (all repository
-variables). When neither applies, and always on a GitHub-hosted runner or for a fork pull request, they use the registry
-in the runner's own npm configuration.
+npm registry only from the npm cache: `NPM_CACHE` when `USE_NUGET_CACHE` is `true` (both repository variables), with
+`NPM_CACHE_CERT` as that cache's certificate. Otherwise, and always on a GitHub-hosted runner or for a fork pull
+request, they use the registry in the runner's own npm configuration.
 
 The XML and Python jobs select files as that repository's pre-commit hooks do (`types: [xml]` and
 `types: [python]`), using the tags from pre-commit's `identify`. The exact extensions, file names and shebang rules
