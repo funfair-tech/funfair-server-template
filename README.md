@@ -173,11 +173,13 @@ file under `.github/workflows/`.
 Each PR linter runs in its own required `lint-code-<tool>` job; Super-Linter is not used. The tool set and file
 triggers follow the "Super-linter equivalent" table of `credfeto-global-pre-commit`. Each job calls a composite action
 at `.github/actions/lint-<tool>/action.yml` that holds its logic inline (the npm jobs take their Node and npm
-setup from the `npm-install` action, described below): it lists the files changed against
-the merge base with the pull request's base branch, skips with an `ℹ️` message when none match, and otherwise
-installs the tool and lints only those files with the repository's configuration. `lint-code-markdownlint` lists its
-files in the job with the `changed-files` action instead (described below) and passes them to its lint action. Nothing
-runs in a container.
+setup from the `npm-install` action, and the Python jobs their Python from the `python-install` action, both described
+below). Most jobs list the files changed against the merge base with the pull request's base branch with the
+`changed-files` action (described below), skip with an `ℹ️` message when none match, and otherwise install the tool and
+lint only those files with the repository's configuration. The `lint-code-cfn-lint`, `lint-code-eslint`,
+`lint-code-flake8`, `lint-code-pylint` and `lint-code-shellcheck` jobs still select their files inside their lint
+action, because they choose files by content or by pre-commit's `identify` rather than by path alone, and
+`lint-code-ansible-lint` runs on every pull request. Nothing runs in a container.
 
 Each action pins its tool to an exact version in its `version` input default; callers pass none. Tools are installed
 under the runner's temporary folder and removed when the job ends:
@@ -216,9 +218,10 @@ certificate, because every request then goes to that registry. Otherwise, and al
 fork pull request, they use the registry and the trust store in the runner's own npm configuration.
 
 The XML and Python jobs select files as that repository's pre-commit hooks do (`types: [xml]` and
-`types: [python]`), using the tags from pre-commit's `identify`. The exact extensions, file names and shebang rules
-are in the file selection steps of `.github/actions/lint-check-xml`, `.github/actions/lint-xmllint`,
-`.github/actions/lint-flake8` and `.github/actions/lint-pylint`.
+`types: [python]`), using the tags from pre-commit's `identify`. The exact XML extensions are in the `changed-files`
+pathspecs of the `lint-code-check-xml` job in `.github/workflows/pr-lint.yml`, which `lint-code-xmllint` reuses, and
+the Python extensions, file names and shebang rules are in the file selection steps of `.github/actions/lint-flake8` and
+`.github/actions/lint-pylint`.
 
 ### changed-files
 
@@ -234,9 +237,17 @@ files are left out, and writes the NUL-separated list to a new scratch file unde
 different one on every call. It has two outputs: `count`, the number of matching files, and `files`, the path of that
 scratch file. The list is never put in an output itself, so a pull request of any size works.
 
-The `lint-code-markdownlint` job uses it: it selects `*.md` except `CHANGELOG.md`, reports when nothing matched, and
-otherwise installs npm and passes `files` to `lint-markdownlint`, which lints exactly the files listed there. The
-other `lint-code-<tool>` jobs still select their files inside their lint action.
+Each job that uses it gives the step the id `changed-files`, reports when nothing matched, and otherwise installs what
+its tool needs and passes `files` to its lint action, which lints exactly the files listed there and takes no
+`base-ref`. The shared id lets the jobs reuse the same gated "Install Python" and "Install npm" steps as YAML aliases.
+
+<!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
+
+The `lint-code-actionlint`, `lint-code-check-json`, `lint-code-check-xml`, `lint-code-check-yaml`,
+`lint-code-composite-action-lint`, `lint-code-dotenv-linter`, `lint-code-hadolint`, `lint-code-markdownlint`,
+`lint-code-sqlfluff`, `lint-code-stylelint`, `lint-code-xmllint` and `lint-code-yamllint` jobs use it, each with the
+pathspecs in the table above. The `lint-code-cfn-lint`, `lint-code-eslint`, `lint-code-flake8`, `lint-code-pylint` and
+`lint-code-shellcheck` jobs still select their files inside their lint action.
 
 ### npm-install
 
@@ -253,7 +264,7 @@ NuGet. A job calls it as a step before the action that runs npm, passing `npm-re
 
 The `lint-code-eslint`, `lint-code-markdownlint` and `lint-code-stylelint` jobs use it; the `lint-eslint`,
 `lint-markdownlint` and `lint-stylelint` actions no longer set up Node or npm themselves. In `lint-code-markdownlint`
-the step runs only when `changed-files` found a matching file. In `lint-code-eslint` and `lint-code-stylelint` it runs
+and `lint-code-stylelint` the step runs only when `changed-files` found a matching file. In `lint-code-eslint` it runs
 even when no matching file changed, because only the lint action lists the changed files. When the repository has a
 lock file, `lint-eslint` runs `npm ci` with it as committed; npm redirects its registry.npmjs.org URLs to the configured
 registry by default.
@@ -266,7 +277,9 @@ job. There is no pip registry or cache to configure. A job calls it as a step be
 The `lint-code-actionlint`, `lint-code-ansible-lint`, `lint-code-cfn-lint`, `lint-code-check-json`,
 `lint-code-check-xml`, `lint-code-check-yaml`, `lint-code-flake8`, `lint-code-pylint`, `lint-code-shellcheck`,
 `lint-code-sqlfluff` and `lint-code-yamllint` jobs use it; their `lint-*` actions no longer set up Python themselves.
-The step runs even when no matching file changed, because only the lint action lists the changed files.
+In the jobs that use `changed-files` the step runs only when it found a matching file. In `lint-code-ansible-lint`,
+`lint-code-cfn-lint`, `lint-code-flake8`, `lint-code-pylint` and `lint-code-shellcheck` it always runs, because
+ansible-lint checks every pull request and the other lint actions list their own files.
 
 The deployment's `cfn-lint` action no longer sets up Python either: `deploy.yml` calls `python-install` before it. The
 `sql` action, which runs `lint-sqlfluff` in SQL builds, calls `python-install` itself before that step.
@@ -320,9 +333,9 @@ of step.
 
 ## SQLFluff
 
-The `lint-sqlfluff` action runs in two modes. PR lint uses `mode: "pr"` to check the `*.sql` files changed against the
-base branch; SQL builds (`.github/actions/sql`) use `mode: "workspace"` to check every non-ignored `*.sql` file outside
-generated `bin` and `obj` folders. Both use the version pinned in the action and the repository's `.sqlfluff`
+The `lint-sqlfluff` action lints the files listed in its `files` input. PR lint passes the `*.sql` files changed against
+the base branch, from `changed-files`; SQL builds (`.github/actions/sql`) list every non-ignored `*.sql` file outside
+generated `bin` and `obj` folders with `git ls-files` and pass that list. Both use the version pinned in the action and the repository's `.sqlfluff`
 configuration. Run the same check locally with that SQLFluff version:
 
 ```bash

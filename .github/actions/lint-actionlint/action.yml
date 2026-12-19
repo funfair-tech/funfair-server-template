@@ -1,13 +1,13 @@
---- # Lint changed workflow files with actionlint
+--- # Lint the given workflow files with actionlint
 # Maintain in repo: funfair-server-template
 name: "Lint: actionlint"
 description: >-
-  Installs a pinned actionlint (SHA-256 verified) and a pinned ShellCheck from PyPI, and lints the workflow files
-  changed against base-ref. Needs Python from an earlier python-install step (or a runner that has it)
+  Installs a pinned actionlint (SHA-256 verified) and a pinned ShellCheck from PyPI, and lints the given workflow
+  files. Needs Python from an earlier python-install step (or a runner that has it)
 
 inputs:
-  base-ref:
-    description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
+  files:
+    description: "Path of a file that holds the workflow files to lint, each followed by a NUL, as changed-files writes it"
     required: true
   # version-source: github-release:rhysd/actionlint
   version:
@@ -34,28 +34,12 @@ runs:
   using: composite
   # Sort order: execution order
   steps:
-    - name: "Select changed workflow files"
-      id: files
-      shell: bash
-      run: |
-        mkdir -p "$RUNNER_TEMP/lint-actionlint"
-        git diff -z --name-only --diff-filter=d --merge-base "origin/$BASE_REF" HEAD -- \
-          ':(glob).github/workflows/*.yml' ':(glob).github/workflows/*.yaml' > "$RUNNER_TEMP/lint-actionlint/files"
-        echo "count=$(tr -cd '\0' < "$RUNNER_TEMP/lint-actionlint/files" | wc -c)" >> "$GITHUB_OUTPUT"
-      env:
-        BASE_REF: "${{inputs.base-ref}}"
-
-    - name: "Report no workflow files"
-      if: steps.files.outputs.count == '0'
-      shell: bash
-      run: echo "ℹ️ No changed workflow files; skipping actionlint"
-
     # Each asset's SHA-256 is pinned as an input, which linter-versions.yml refreshes whenever it bumps the version, so a
     # release whose assets were replaced after pinning fails here.
     - name: "Install actionlint"
-      if: steps.files.outputs.count != '0'
       shell: bash
       run: |
+        mkdir -p "$RUNNER_TEMP/lint-actionlint"
         cd "$RUNNER_TEMP/lint-actionlint" || exit 1
         case "$RUNNER_ARCH" in
           X64) arch=amd64; sha256="$SHA256_X86_64" ;;
@@ -78,7 +62,6 @@ runs:
         SHA256_X86_64: "${{inputs.sha256-x86_64}}"
 
     - name: "Install ShellCheck"
-      if: steps.files.outputs.count != '0'
       shell: bash
       run: |
         python -m venv "$RUNNER_TEMP/lint-actionlint/venv"
@@ -91,7 +74,6 @@ runs:
     # its own config discovery. It silently skips its run: script checks when it cannot find ShellCheck, so a missing
     # binary fails the step.
     - name: "Run actionlint"
-      if: steps.files.outputs.count != '0'
       shell: bash
       run: |
         shellcheck="$RUNNER_TEMP/lint-actionlint/venv/bin/shellcheck"
@@ -103,10 +85,11 @@ runs:
         if [ -f "$CONFIG_FILE" ]; then
           config=(-config-file "$CONFIG_FILE")
         fi
-        xargs -0 -r -a "$RUNNER_TEMP/lint-actionlint/files" -- \
+        xargs -0 -r -a "$FILES" -- \
           "$RUNNER_TEMP/lint-actionlint/bin/actionlint" -shellcheck "$shellcheck" "${config[@]}" --
       env:
         CONFIG_FILE: ".github/linters/actionlint.yaml"
+        FILES: "${{inputs.files}}"
 
     - name: "Remove actionlint"
       if: always()
