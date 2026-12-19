@@ -183,7 +183,7 @@ under the runner's temporary folder and removed when the job ends:
 
 | Job | Tool and source | Files |
 | --- | --- | --- |
-| `lint-code-actionlint` | actionlint release binary, verified against the SHA-256 inputs pinned in the action | `.github/workflows/*.yml/yaml` |
+| `lint-code-actionlint` | actionlint release binary, verified against the SHA-256 inputs pinned in the action, with ShellCheck from the `shellcheck-py` PyPI package for `run:` scripts | `.github/workflows/*.yml/yaml` |
 | `lint-code-ansible-lint` | `ansible-lint` from PyPI | Every pull request; scans the repository, excluding `.github` |
 | `lint-code-cfn-lint` | `cfn-lint` from PyPI | `*.yaml/yml/json/template` with a top-level `AWSTemplateFormatVersion` key |
 | `lint-code-check-json` | `check-json` from the `pre-commit-hooks` PyPI package | `*.json` |
