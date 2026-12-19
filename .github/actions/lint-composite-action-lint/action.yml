@@ -28,7 +28,7 @@ runs:
       run: |
         mkdir -p "$RUNNER_TEMP/lint-composite-action-lint"
         git diff -z --name-only --diff-filter=d --merge-base "origin/$BASE_REF" HEAD -- \
-          ':(glob).github/actions/**/*.yml' ':(glob).github/actions/**/*.yaml' > "$RUNNER_TEMP/lint-composite-action-lint/files"
+          ':(glob).github/actions/**/action.yml' ':(glob).github/actions/**/action.yaml' > "$RUNNER_TEMP/lint-composite-action-lint/files"
         echo "count=$(tr -cd '\0' < "$RUNNER_TEMP/lint-composite-action-lint/files" | wc -c)" >> "$GITHUB_OUTPUT"
       env:
         BASE_REF: "${{inputs.base-ref}}"

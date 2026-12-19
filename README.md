@@ -189,7 +189,7 @@ under the runner's temporary folder and removed when the job ends:
 | `lint-code-check-json` | `check-json` from the `pre-commit-hooks` PyPI package | `*.json` |
 | `lint-code-check-xml` | `check-xml` from the `pre-commit-hooks` PyPI package | XML files, by the extensions pre-commit's `identify` tags as `xml` (see below) |
 | `lint-code-check-yaml` | `check-yaml` from the `pre-commit-hooks` PyPI package | `*.yml/yaml` |
-| `lint-code-composite-action-lint` | `composite-action-lint` built with a pinned `go install` | `.github/actions/**/*.yml/yaml` |
+| `lint-code-composite-action-lint` | `composite-action-lint` built with a pinned `go install` | `.github/actions/**/action.yml/yaml` |
 | `lint-code-dotenv-linter` | dotenv-linter release binary, verified against the SHA-256 inputs pinned in the action | `.env` / `.env.*` |
 | `lint-code-eslint` | `eslint`, `@typescript-eslint/parser` and `typescript` from npm | `*.js/jsx/ts/tsx`; skipped without an `eslint.config.*` flat config |
 | `lint-code-flake8` | `flake8` from PyPI | Python files, as pre-commit's `identify` tags them (see below) |
