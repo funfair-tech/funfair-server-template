@@ -147,44 +147,6 @@ runs:
       shell: bash
       run: rm -rf "$GITHUB_WORKSPACE/node_modules"
 
-    - name: "NPM: Force registry before restore"
-      if: inputs.npm-registry != ''
-      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-      env:
-        NPM_REGISTRY: "${{inputs.npm-registry}}"
-        WORK_DIR: "${{steps.build_context.outputs.WORK_DIR}}"
-      with:
-        script: |
-          const fs = require('node:fs');
-          const path = require('node:path');
-
-          // The registry is written into JSON string values, so reject anything that could break out of one.
-          const registryPattern = /^https?:\/\/[^\s"\\]+$/;
-          const npmRegistry = process.env.NPM_REGISTRY;
-          if (!registryPattern.test(npmRegistry)) {
-            core.setFailed('❌ npm-registry must be an http(s) URL without whitespace, double quotes or backslashes');
-            return;
-          }
-
-          // Each replaced prefix ends in exactly one '/', so the registry must too, or the
-          // rewritten URLs would lose their separator or gain a doubled one.
-          const registry = `${npmRegistry.replace(/\/+$/, '')}/`;
-
-          // Sort order: order the prefixes were previously replaced in
-          const prefixes = [
-            'https://registry.npmjs.org/',
-            'http://npm.local:5554/',
-            'https://npm.local:5555/',
-          ];
-
-          const lockFile = path.join(process.env.WORK_DIR, 'package-lock.json');
-          // split/join replaces literally, so no character in the registry is treated as special.
-          const content = prefixes.reduce(
-            (text, prefix) => text.split(prefix).join(registry),
-            fs.readFileSync(lockFile, 'utf8'));
-
-          fs.writeFileSync(lockFile, content);
-
 # Note that NPM will gladly tell you to add --use-system-ca to use the certs in the system store
 # but it doesn't actually work...  So instead npm-install points NPM_CONFIG_CAFILE at the cert
 # --use-system-ca is a deprecated setting!
@@ -206,7 +168,7 @@ runs:
             '--no-fund',
             '--no-audit',
             '--no-progress',
-            ...(registry !== '' ? ['--prefer-offline', `--registry=${registry}`] : []),
+            ...(registry !== '' ? ['--prefer-offline'] : []),
           ];
 
           try {
