@@ -95,7 +95,9 @@ runs:
     # A self-hosted runner's npm configuration can point at a registry whose certificate is not publicly trusted, so
     # npm is pointed at that certificate when one is given.
     # The flat config imports its plugins and shared configs from the repository's own node_modules, so those are
-    # installed first when the repository has a lock file.
+    # installed first when the repository has a lock file. As in the npm action, the internal registry's URLs in the lock
+    # file are pointed at the configured registry, because a runner outside the internal network cannot reach them. npm
+    # still checks each package's integrity hash, and the lock file is put back afterwards.
     - name: "Install ESLint"
       if: steps.files.outputs.count != '0'
       shell: bash
@@ -105,6 +107,15 @@ runs:
           export NPM_CONFIG_CAFILE="$RUNNER_TEMP/lint-eslint/npm-ca.crt"
         fi
         if [ "$HAS_LOCK_FILE" = "true" ]; then
+          registry="$(npm config get registry)"
+          cp package-lock.json "$RUNNER_TEMP/lint-eslint/package-lock.json"
+          trap 'cp "$RUNNER_TEMP/lint-eslint/package-lock.json" package-lock.json' EXIT
+          lock="$(< package-lock.json)"
+          # Sort order: alphabetical, ascending
+          for prefix in 'http://npm.local:5554/' 'https://npm.local:5555/'; do
+            lock="${lock//"$prefix"/"${registry%/}/"}"
+          done
+          printf '%s\n' "$lock" > package-lock.json
           npm ci --ignore-scripts --no-audit --no-fund
         fi
         npm install --prefix "$RUNNER_TEMP/lint-eslint/npm" --ignore-scripts --no-audit --no-fund --no-save \
