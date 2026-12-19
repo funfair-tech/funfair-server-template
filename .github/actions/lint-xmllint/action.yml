@@ -1,7 +1,7 @@
 --- # Validate changed XML files with xmllint
 # Maintain in repo: funfair-server-template
 name: "Lint: xmllint"
-description: "Validates the XML files changed against base-ref with the runner's xmllint"
+description: "Validates the XML files changed against base-ref with xmllint, installing it with apt when the runner has none"
 
 inputs:
   base-ref:
@@ -39,7 +39,20 @@ runs:
       shell: bash
       run: echo "ℹ️ No changed XML files; skipping xmllint"
 
-    # xmllint comes from the runner's libxml2 tools; a runner without it fails here rather than skipping the check.
+    # The runner's own xmllint is used when it has one, so only a runner without it, such as a GitHub-hosted one, needs apt
+    # and sudo. Either way the version comes from the runner's distribution, so it is not pinned.
+    - name: "Install xmllint"
+      if: steps.files.outputs.count != '0'
+      shell: bash
+      run: |
+        if ! command -v xmllint; then
+          echo "ℹ️ xmllint is not on this runner; installing libxml2-utils"
+          if ! { sudo apt-get update && sudo apt-get install --yes --no-install-recommends libxml2-utils && command -v xmllint; }; then
+            echo "::error::❌ xmllint is missing and could not be installed from the libxml2-utils package"
+            exit 1
+          fi
+        fi
+
     - name: "Run xmllint"
       if: steps.files.outputs.count != '0'
       shell: bash
