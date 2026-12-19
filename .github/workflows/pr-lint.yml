@@ -1270,7 +1270,7 @@ jobs:
 
       - &setup-npm-cache
         name: "Setup npm Cache"
-        if: env.IS_FORK_PR != 'true'
+        if: env.IS_FORK_PR != 'true' && steps.changed-files.outputs.count != '0'
         uses: ./.github/actions/setup-build-cache
         with:
           use-nuget-cache: "${{vars.USE_NUGET_CACHE}}"
