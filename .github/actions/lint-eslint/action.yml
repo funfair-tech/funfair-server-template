@@ -145,7 +145,7 @@ runs:
         fi
         if [ -n "$NPM_PROJECT" ]; then
           (
-            cd "$NPM_PROJECT"
+            cd "$NPM_PROJECT" || exit 1
             registry="$(npm config get registry | sed 's#/*$##')"
             cp package-lock.json "$RUNNER_TEMP/lint-eslint/package-lock.json"
             trap 'cp "$RUNNER_TEMP/lint-eslint/package-lock.json" package-lock.json' EXIT
