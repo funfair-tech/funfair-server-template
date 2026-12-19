@@ -979,10 +979,8 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      # Runs on every pull request: ansible-lint scans the whole repository, and the other lint actions that reuse this
-      # step choose their own files, so only they know whether there is anything to lint.
-      - &install-python
-        name: "Install Python"
+      # Runs on every pull request, because ansible-lint scans the whole repository.
+      - name: "Install Python"
         uses: ./.github/actions/python-install
 
       - name: "Run ansible-lint"
@@ -1000,12 +998,39 @@ jobs:
 
       - *checkout-full-history
 
-      - *install-python
-
-      - name: "Run cfn-lint"
-        uses: ./.github/actions/lint-cfn-lint
+      # A template is a regular file with a .json, .template, .yaml or .yml extension and a top-level CloudFormation
+      # format version key: a quoted JSON key, or a YAML key at the start of a line. ?* keeps a file named only by the
+      # extension out, as it has no extension to Node's path.extname. The patterns split the key name with [F] so this
+      # file is not itself taken for a template by tools that search for the plain key name.
+      # Sort order: alphabetical, ascending, case-insensitive
+      - name: "Select changed CloudFormation templates"
+        id: changed-files
+        uses: ./.github/actions/changed-files
         with:
           base-ref: "${{github.base_ref}}"
+          pathspecs: |
+            :(glob,icase)**/?*.json
+            :(glob,icase)**/?*.template
+            :(glob,icase)**/?*.yaml
+            :(glob,icase)**/?*.yml
+          regular-files: "true"
+          # Sort order: JSON key first, then YAML key
+          content-patterns: |
+            "AWSTemplate[F]ormatVersion"[ \t\r\n]*:
+            ^AWSTemplate[F]ormatVersion[ \t]*:
+
+      - name: "Report no CloudFormation templates"
+        if: steps.changed-files.outputs.count == '0'
+        shell: bash
+        run: echo "ℹ️ No changed CloudFormation templates; skipping cfn-lint"
+
+      - *install-python-for-changed-files
+
+      - name: "Run cfn-lint"
+        if: steps.changed-files.outputs.count != '0'
+        uses: ./.github/actions/lint-cfn-lint
+        with:
+          files: "${{steps.changed-files.outputs.files}}"
 
   # @@required: merge
   lint-code-check-json:
@@ -1222,6 +1247,27 @@ jobs:
 
       - *checkout-full-history
 
+      # Symlinks are left out. Whether the root or only src has an ESLint flat config is the lint action's concern, as it
+      # depends on the repository rather than on the changed files. ?* keeps a file named only by the extension out, as
+      # it has no extension to Node's path.extname.
+      # Sort order: alphabetical, ascending, case-insensitive
+      - name: "Select changed JavaScript and TypeScript files"
+        id: changed-files
+        uses: ./.github/actions/changed-files
+        with:
+          base-ref: "${{github.base_ref}}"
+          pathspecs: |
+            :(glob,icase)**/?*.js
+            :(glob,icase)**/?*.jsx
+            :(glob,icase)**/?*.ts
+            :(glob,icase)**/?*.tsx
+          regular-files: "true"
+
+      - name: "Report no JavaScript or TypeScript files"
+        if: steps.changed-files.outputs.count == '0'
+        shell: bash
+        run: echo "ℹ️ No changed JavaScript or TypeScript files; skipping ESLint"
+
       - &setup-npm-cache
         name: "Setup npm Cache"
         if: env.IS_FORK_PR != 'true'
@@ -1230,25 +1276,26 @@ jobs:
           use-nuget-cache: "${{vars.USE_NUGET_CACHE}}"
           npm-cache: "${{vars.NPM_CACHE}}"
 
-      # Runs even when no JavaScript or TypeScript file changed, because only the lint action knows which files it will
-      # lint.
-      - name: "Install npm"
+      - &install-npm-for-changed-files
+        name: "Install npm"
+        if: steps.changed-files.outputs.count != '0'
         uses: ./.github/actions/npm-install
         with:
           # Fork code must not get the internal npm registry or its certificate, and a GitHub-hosted runner cannot reach
           # that registry. The internal registry comes only from the npm cache, which setup-build-cache puts in
           # env.NPM_REGISTRY when the cache is in use, and NPM_CACHE_CERT is that cache's certificate.
-          npm-cache-cert: &npm-cache-cert "${{env.IS_FORK_PR != 'true' && vars.NPM_CACHE_CERT || ''}}"
-          npm-registry: &npm-registry >-
+          npm-cache-cert: "${{env.IS_FORK_PR != 'true' && vars.NPM_CACHE_CERT || ''}}"
+          npm-registry: >-
             ${{env.IS_FORK_PR != 'true'
             && runner.environment == 'self-hosted'
             && env.NPM_REGISTRY
             || ''}}
 
       - name: "Run ESLint"
+        if: steps.changed-files.outputs.count != '0'
         uses: ./.github/actions/lint-eslint
         with:
-          base-ref: "${{github.base_ref}}"
+          files: "${{steps.changed-files.outputs.files}}"
 
   # @@required: merge
   lint-code-flake8:
@@ -1262,12 +1309,50 @@ jobs:
 
       - *checkout-full-history
 
-      - *install-python
-
-      - name: "Run flake8"
-        uses: ./.github/actions/lint-flake8
+      # As in the global pre-commit hooks (types: [python]), a Python file is what pre-commit's identify 2.6.20 tags as
+      # python: a regular file (identify tags a symlink as a symlink) with a python extension or file name, or else an
+      # executable one whose shebang names a python interpreter. Extensions match in any case, but .pdbrc and wscript
+      # (alone or as a dot-separated part of the name) match exactly. ?* keeps a file named only by the extension out,
+      # as it has no extension to Node's path.extname.
+      # The first-line pattern takes the interpreter's base name from the first word of the shebang or, after env, from
+      # the first word that does not start with -, so "#!/usr/bin/env -S python3 -u" names python3, and accepts python,
+      # python2 or python3 with any .x suffix, as identify drops trailing .x parts until a name matches.
+      # Sort order: alphabetical, ascending, case-insensitive
+      - &select-changed-python-files
+        name: "Select changed Python files"
+        id: changed-files
+        uses: ./.github/actions/changed-files
         with:
           base-ref: "${{github.base_ref}}"
+          pathspecs: |
+            :(glob)**/*.wscript
+            :(glob)**/*.wscript.*
+            :(glob)**/.pdbrc
+            :(glob)**/wscript
+            :(glob)**/wscript.*
+            :(glob,icase)**/?*.gyp
+            :(glob,icase)**/?*.gypi
+            :(glob,icase)**/?*.py
+            :(glob,icase)**/?*.pyt
+            :(glob,icase)**/?*.pyw
+            :(glob,icase)**/?*.tac
+            :(glob,icase)**/?*.wsgi
+          regular-files: "true"
+          first-line-patterns: |
+            :(executable)^#!\s*(?:[^ \t]*/)?(?:env/*(?:[ \t]+-[^ \t]*)*[ \t]+(?:(?:[^ \t-][^ \t]*)?/)?)?python[23]?(?:\.[^ \t/\r\u2028\u2029]*)?/*(?:[ \t]|\s*$)
+
+      - name: "Report no Python files"
+        if: steps.changed-files.outputs.count == '0'
+        shell: bash
+        run: echo "ℹ️ No changed Python files; skipping flake8"
+
+      - *install-python-for-changed-files
+
+      - name: "Run flake8"
+        if: steps.changed-files.outputs.count != '0'
+        uses: ./.github/actions/lint-flake8
+        with:
+          files: "${{steps.changed-files.outputs.files}}"
 
   # @@required: merge
   lint-code-hadolint:
@@ -1333,13 +1418,7 @@ jobs:
 
       - *setup-npm-cache
 
-      - &install-npm-for-changed-files
-        name: "Install npm"
-        if: steps.changed-files.outputs.count != '0'
-        uses: ./.github/actions/npm-install
-        with:
-          npm-cache-cert: *npm-cache-cert
-          npm-registry: *npm-registry
+      - *install-npm-for-changed-files
 
       - name: "Run markdownlint"
         if: steps.changed-files.outputs.count != '0'
@@ -1391,12 +1470,20 @@ jobs:
 
       - *checkout-full-history
 
-      - *install-python
+      - *select-changed-python-files
+
+      - name: "Report no Python files"
+        if: steps.changed-files.outputs.count == '0'
+        shell: bash
+        run: echo "ℹ️ No changed Python files; skipping Pylint"
+
+      - *install-python-for-changed-files
 
       - name: "Run Pylint"
+        if: steps.changed-files.outputs.count != '0'
         uses: ./.github/actions/lint-pylint
         with:
-          base-ref: "${{github.base_ref}}"
+          files: "${{steps.changed-files.outputs.files}}"
 
   # @@required: merge
   lint-code-shellcheck:
@@ -1410,12 +1497,40 @@ jobs:
 
       - *checkout-full-history
 
-      - *install-python
-
-      - name: "Run ShellCheck"
-        uses: ./.github/actions/lint-shellcheck
+      # As in the global pre-commit hooks, a shell script is a regular file found by its extension (in any case) or its
+      # shebang, and an extensionless library by a first-line "# shellcheck shell=..." directive. ?* keeps a file named
+      # only by the extension out, as it has no extension to Node's path.extname; its shebang still counts.
+      # The shebang pattern takes the interpreter's base name from the first word of the shebang or, after env, from the
+      # first word that does not start with -, so "#!/usr/bin/env -S bash -e" and "#!/bin/bash -e" both name bash.
+      # Sort order: alphabetical, ascending, case-insensitive
+      - name: "Select changed shell scripts"
+        id: changed-files
+        uses: ./.github/actions/changed-files
         with:
           base-ref: "${{github.base_ref}}"
+          pathspecs: |
+            :(glob,icase)**/?*.bash
+            :(glob,icase)**/?*.bats
+            :(glob,icase)**/?*.ksh
+            :(glob,icase)**/?*.sh
+          regular-files: "true"
+          # Sort order: shebang first, then directive
+          first-line-patterns: |
+            ^#!\s*(?:[^ \t]*/)?(?:env/*(?:[ \t]+-[^ \t]*)*[ \t]+(?:(?:[^ \t-][^ \t]*)?/)?)?(?:bash|bats|dash|ksh|sh)/*(?:[ \t]|\s*$)
+            :(extensionless)^#[ \t]*shellcheck[ \t]+(.*[ \t])?shell=
+
+      - name: "Report no shell scripts"
+        if: steps.changed-files.outputs.count == '0'
+        shell: bash
+        run: echo "ℹ️ No changed shell scripts; skipping ShellCheck"
+
+      - *install-python-for-changed-files
+
+      - name: "Run ShellCheck"
+        if: steps.changed-files.outputs.count != '0'
+        uses: ./.github/actions/lint-shellcheck
+        with:
+          files: "${{steps.changed-files.outputs.files}}"
 
   # @@required: merge
   lint-code-sqlfluff:

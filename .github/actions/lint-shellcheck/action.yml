@@ -1,13 +1,13 @@
---- # Lint changed shell scripts with ShellCheck
+--- # Lint the given shell scripts with ShellCheck
 # Maintain in repo: funfair-server-template
 name: "Lint: ShellCheck"
 description: >-
-  Installs a pinned ShellCheck (shellcheck-py) from PyPI into a virtual environment and lints the shell scripts changed
-  against base-ref. Needs Python from an earlier python-install step (or a runner that has it)
+  Installs a pinned ShellCheck (shellcheck-py) from PyPI into a virtual environment and lints the given shell scripts.
+  Needs Python from an earlier python-install step (or a runner that has it)
 
 inputs:
-  base-ref:
-    description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
+  files:
+    description: "Path of a file that holds the shell scripts to lint, each followed by a NUL, as changed-files writes it"
     required: true
   # version-source: pypi:shellcheck-py
   version:
@@ -19,84 +19,7 @@ runs:
   using: composite
   # Sort order: execution order
   steps:
-    # As in the global pre-commit hooks, a shell script is found by its extension or its shebang, and an extensionless
-    # library by a first-line "# shellcheck shell=..." directive.
-    - name: "Select changed shell scripts"
-      id: files
-      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-      env:
-        BASE_REF: "${{inputs.base-ref}}"
-      with:
-        script: |
-          const { execFileSync } = require('node:child_process');
-          const fs = require('node:fs');
-          const path = require('node:path');
-
-          const baseRef = process.env.BASE_REF;
-          const folder = path.join(process.env.RUNNER_TEMP, 'lint-shellcheck');
-          let output;
-          try {
-            const args = ['diff', '-z', '--name-only', '--diff-filter=d', '--merge-base', `origin/${baseRef}`, 'HEAD'];
-            output = execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-          } catch {
-            core.setFailed(`❌ Failed to list the files changed against origin/${baseRef.replace(/[\r\n]/g, ' ')}`);
-            return;
-          }
-
-          // Sort order: alphabetical, ascending, case-insensitive
-          const extensions = new Set(['.bash', '.bats', '.ksh', '.sh']);
-          // Sort order: alphabetical, ascending, case-insensitive
-          const interpreters = new Set(['bash', 'bats', 'dash', 'ksh', 'sh']);
-          const directive = /^#[ \t]*shellcheck[ \t]+(.*[ \t])?shell=/;
-
-          const firstLine = file => {
-            const buffer = Buffer.alloc(512);
-            const descriptor = fs.openSync(file, 'r');
-            try {
-              const length = fs.readSync(descriptor, buffer, 0, buffer.length, 0);
-              return buffer.toString('utf8', 0, length).split('\n')[0].replace(/\r$/, '');
-            } finally {
-              fs.closeSync(descriptor);
-            }
-          };
-
-          // "#!/usr/bin/env -S bash -e" and "#!/bin/bash -e" both name bash.
-          const shebangInterpreter = line => {
-            const words = line.slice(2).trim().split(/[ \t]+/);
-            const program = path.basename(words[0] ?? '');
-            return program === 'env' ? path.basename(words.slice(1).find(word => !word.startsWith('-')) ?? '') : program;
-          };
-
-          const isShellScript = file => {
-            const stat = fs.lstatSync(file, { throwIfNoEntry: false });
-            if (stat === undefined || !stat.isFile()) {
-              return false;
-            }
-
-            if (extensions.has(path.extname(file).toLowerCase())) {
-              return true;
-            }
-
-            const line = firstLine(file);
-            if (line.startsWith('#!')) {
-              return interpreters.has(shebangInterpreter(line));
-            }
-
-            return !path.basename(file).includes('.') && directive.test(line);
-          };
-
-          const scripts = output.split('\0').filter(file => file.length > 0 && isShellScript(file));
-          fs.mkdirSync(folder, { recursive: true });
-          fs.writeFileSync(path.join(folder, 'files'), scripts.map(file => `${file}\0`).join(''));
-          core.setOutput('count', `${scripts.length}`);
-
-    - name: "Report no shell scripts"
-      if: steps.files.outputs.count == '0'
-      shell: bash
-      run: echo "ℹ️ No changed shell scripts; skipping ShellCheck"
-
     - name: "Install ShellCheck"
-      if: steps.files.outputs.count != '0'
       shell: bash
       run: |
         python -m venv "$RUNNER_TEMP/lint-shellcheck/venv"
@@ -108,10 +31,11 @@ runs:
     # -x and --check-sourced report findings in sourced files; --source-path=SCRIPTDIR resolves a relative source from the
     # script's own folder, matching the global pre-commit hook.
     - name: "Run ShellCheck"
-      if: steps.files.outputs.count != '0'
       shell: bash
       run: |
-        xargs -0 -r -a "$RUNNER_TEMP/lint-shellcheck/files" -- "$RUNNER_TEMP/lint-shellcheck/venv/bin/shellcheck" -x --check-sourced --source-path=SCRIPTDIR --
+        xargs -0 -r -a "$FILES" -- "$RUNNER_TEMP/lint-shellcheck/venv/bin/shellcheck" -x --check-sourced --source-path=SCRIPTDIR --
+      env:
+        FILES: "${{inputs.files}}"
 
     - name: "Remove ShellCheck"
       if: always()

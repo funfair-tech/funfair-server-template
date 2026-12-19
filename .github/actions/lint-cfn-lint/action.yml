@@ -1,13 +1,13 @@
---- # Lint changed CloudFormation templates with cfn-lint
+--- # Lint the given CloudFormation templates with cfn-lint
 # Maintain in repo: funfair-server-template
 name: "Lint: cfn-lint"
 description: >-
-  Installs a pinned cfn-lint from PyPI into a virtual environment and lints the CloudFormation templates changed against
-  base-ref. Needs Python from an earlier python-install step (or a runner that has it)
+  Installs a pinned cfn-lint from PyPI into a virtual environment and lints the given CloudFormation templates. Needs
+  Python from an earlier python-install step (or a runner that has it)
 
 inputs:
-  base-ref:
-    description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
+  files:
+    description: "Path of a file that holds the CloudFormation templates to lint, each followed by a NUL, as changed-files writes it"
     required: true
   # version-source: pypi:cfn-lint
   version:
@@ -19,63 +19,7 @@ runs:
   using: composite
   # Sort order: execution order
   steps:
-    # A template is a *.yaml, *.yml, *.json or *.template file with a top-level CloudFormation format version key: a YAML key
-    # at the start of a line or a quoted JSON key. The patterns split the key name with [F] so this file is not itself
-    # taken for a template by tools that search for the plain key name.
-    - name: "Select changed CloudFormation templates"
-      id: files
-      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-      env:
-        BASE_REF: "${{inputs.base-ref}}"
-      with:
-        script: |
-          const { execFileSync } = require('node:child_process');
-          const fs = require('node:fs');
-          const path = require('node:path');
-
-          const baseRef = process.env.BASE_REF;
-          const folder = path.join(process.env.RUNNER_TEMP, 'lint-cfn-lint');
-          let output;
-          try {
-            const args = ['diff', '-z', '--name-only', '--diff-filter=d', '--merge-base', `origin/${baseRef}`, 'HEAD'];
-            output = execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-          } catch {
-            core.setFailed(`❌ Failed to list the files changed against origin/${baseRef.replace(/[\r\n]/g, ' ')}`);
-            return;
-          }
-
-          // Sort order: alphabetical, ascending, case-insensitive
-          const extensions = new Set(['.json', '.template', '.yaml', '.yml']);
-          // Sort order: JSON key first, then YAML key
-          const templateKeyPatterns = [
-            /"AWSTemplate[F]ormatVersion"[ \t\r\n]*:/,
-            /^AWSTemplate[F]ormatVersion[ \t]*:/m,
-          ];
-          const templates = output.split('\0').filter(file => {
-            if (!extensions.has(path.extname(file).toLowerCase())) {
-              return false;
-            }
-
-            const stat = fs.lstatSync(file, { throwIfNoEntry: false });
-            if (stat === undefined || !stat.isFile()) {
-              return false;
-            }
-
-            const content = fs.readFileSync(file, 'utf8');
-            return templateKeyPatterns.some(pattern => pattern.test(content));
-          });
-
-          fs.mkdirSync(folder, { recursive: true });
-          fs.writeFileSync(path.join(folder, 'files'), templates.map(file => `${file}\0`).join(''));
-          core.setOutput('count', `${templates.length}`);
-
-    - name: "Report no CloudFormation templates"
-      if: steps.files.outputs.count == '0'
-      shell: bash
-      run: echo "ℹ️ No changed CloudFormation templates; skipping cfn-lint"
-
     - name: "Install cfn-lint"
-      if: steps.files.outputs.count != '0'
       shell: bash
       run: |
         python -m venv "$RUNNER_TEMP/lint-cfn-lint/venv"
@@ -88,11 +32,10 @@ runs:
     # the empty one. --list-templates names the templates that are left, or None when there are none, so only those are
     # linted.
     - name: "Run cfn-lint"
-      if: steps.files.outputs.count != '0'
       shell: bash
       run: |
         cfn_lint="$RUNNER_TEMP/lint-cfn-lint/venv/bin/cfn-lint"
-        if ! templates="$(xargs -0 -r -a "$RUNNER_TEMP/lint-cfn-lint/files" -- "$cfn_lint" --list-templates -- < /dev/null)"; then
+        if ! templates="$(xargs -0 -r -a "$FILES" -- "$cfn_lint" --list-templates -- < /dev/null)"; then
           echo "$templates"
           echo "::error::❌ cfn-lint could not list the changed CloudFormation templates"
           exit 1
@@ -102,6 +45,8 @@ runs:
           exit 0
         fi
         grep -vxF None <<< "$templates" | xargs -d '\n' -- "$cfn_lint" --
+      env:
+        FILES: "${{inputs.files}}"
 
     - name: "Remove cfn-lint"
       if: always()
