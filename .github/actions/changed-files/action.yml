@@ -1,9 +1,10 @@
---- # List the files a pull request changed that match the given pathspecs
+--- # List the files a pull request changed that match the given pathspecs, and optionally their content
 # Maintain in repo: funfair-server-template
 name: "Changed Files"
 description: >-
   Lists the files changed against the merge base with origin/base-ref that match the given git pathspecs, leaving out
-  deleted files, and writes them NUL-separated to a scratch file under the runner's temporary folder
+  deleted files, optionally narrowed by file type and content or widened by first line, and writes them NUL-separated
+  to a scratch file under the runner's temporary folder
 
 inputs:
   base-ref:
@@ -14,13 +15,34 @@ inputs:
       Git pathspecs that select the files, one per line, with any magic such as ':(glob,icase)**/*.md' or
       ':(exclude)CHANGELOG.md'. Blank lines and surrounding whitespace are ignored; at least one pathspec is required
     required: true
+  regular-files:
+    description: >-
+      'true' keeps only the pathspec matches that are regular files, leaving out symlinks and submodules; 'false' keeps
+      them all
+    required: false
+    default: "false"
+  content-patterns:
+    description: >-
+      JavaScript regular expressions, one per line, matched with the m flag against the whole content of each file. When
+      any is given, a pathspec match is kept only when it is a regular file whose content matches one of them. Blank
+      lines and surrounding whitespace are ignored
+    required: false
+    default: ""
+  first-line-patterns:
+    description: >-
+      JavaScript regular expressions, one per line, matched against the first line (of the first 512 bytes, without a
+      trailing CR) of every changed regular file, whether or not it matches the pathspecs; a file whose first line
+      matches one of them is listed too. A line may start with the magic ':(executable)' to test only executable files,
+      or ':(extensionless)' to test only files whose name has no dot. Blank lines and surrounding whitespace are ignored
+    required: false
+    default: ""
 
 outputs:
   count:
-    description: "Number of changed files that match the pathspecs"
-    value: "${{steps.changed-files.outputs.count}}"
+    description: "Number of changed files selected"
+    value: "${{steps.select.outputs.count || steps.changed-files.outputs.count}}"
   files:
-    description: "Path of the scratch file that holds the matching changed files, each followed by a NUL"
+    description: "Path of the scratch file that holds the selected changed files, each followed by a NUL"
     value: "${{steps.changed-files.outputs.files}}"
 
 runs:
@@ -59,3 +81,136 @@ runs:
       env:
         BASE_REF: "${{inputs.base-ref}}"
         PATHSPECS: "${{inputs.pathspecs}}"
+
+    # Runs only when a selection input is given, so a caller that passes only pathspecs gets exactly the list above. It
+    # rewrites the scratch file in place, keeping git's order. A file is selected when it matches the pathspecs and
+    # passes regular-files and content-patterns, or when it is a regular file whose first line matches a
+    # first-line-patterns entry; the first-line test therefore reads every changed file, not only the pathspec matches.
+    - name: "Select changed files by type and content"
+      id: select
+      if: inputs.regular-files != 'false' || inputs.content-patterns != '' || inputs.first-line-patterns != ''
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        BASE_REF: "${{inputs.base-ref}}"
+        CONTENT_PATTERNS: "${{inputs.content-patterns}}"
+        FILES: "${{steps.changed-files.outputs.files}}"
+        FIRST_LINE_PATTERNS: "${{inputs.first-line-patterns}}"
+        REGULAR_FILES: "${{inputs.regular-files}}"
+      with:
+        script: |
+          const { execFileSync } = require('node:child_process');
+          const fs = require('node:fs');
+          const path = require('node:path');
+
+          const baseRef = process.env.BASE_REF;
+          const files = process.env.FILES;
+          const regularFiles = process.env.REGULAR_FILES;
+          if (regularFiles !== 'true' && regularFiles !== 'false') {
+            core.setFailed(`❌ regular-files must be 'true' or 'false', not '${regularFiles.replace(/[\r\n]/g, ' ')}'`);
+            return;
+          }
+
+          const entries = text => text.split('\n').map(line => line.trim()).filter(line => line.length > 0);
+          const compile = (source, flags) => {
+            try {
+              return new RegExp(source, flags);
+            } catch (error) {
+              core.setFailed(`❌ Invalid regular expression ${source}: ${error.message}`);
+              return undefined;
+            }
+          };
+
+          const contentPatterns = entries(process.env.CONTENT_PATTERNS).map(source => compile(source, 'm'));
+          // Sort order: alphabetical, ascending, case-insensitive
+          const magics = ['executable', 'extensionless'];
+          const firstLineTests = entries(process.env.FIRST_LINE_PATTERNS).map(entry => {
+            const magic = /^:\(([^)]*)\)/.exec(entry);
+            if (magic !== null && !magics.includes(magic[1])) {
+              core.setFailed(`❌ Unknown first-line-patterns magic ${magic[0]}`);
+              return undefined;
+            }
+
+            const pattern = compile(magic === null ? entry : entry.slice(magic[0].length), '');
+            return pattern === undefined ? undefined : { magic: magic?.[1], pattern };
+          });
+          if (contentPatterns.includes(undefined) || firstLineTests.includes(undefined)) {
+            return;
+          }
+
+          const matched = new Set(fs.readFileSync(files, 'utf8').split('\0').filter(file => file.length > 0));
+          let changed = [...matched];
+          if (firstLineTests.length > 0) {
+            try {
+              const args = ['diff', '-z', '--name-only', '--diff-filter=d', '--merge-base', `origin/${baseRef}`, 'HEAD'];
+              changed = execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+                .split('\0')
+                .filter(file => file.length > 0);
+            } catch {
+              core.setFailed(`❌ Failed to list the files changed against origin/${baseRef.replace(/[\r\n]/g, ' ')}`);
+              return;
+            }
+          }
+
+          const isRegularFile = file => fs.lstatSync(file, { throwIfNoEntry: false })?.isFile() === true;
+
+          const isExecutable = file => {
+            try {
+              fs.accessSync(file, fs.constants.X_OK);
+              return true;
+            } catch {
+              return false;
+            }
+          };
+
+          const firstLine = file => {
+            const buffer = Buffer.alloc(512);
+            const descriptor = fs.openSync(file, 'r');
+            try {
+              const length = fs.readSync(descriptor, buffer, 0, buffer.length, 0);
+              return buffer.toString('utf8', 0, length).split('\n')[0].replace(/\r$/, '');
+            } finally {
+              fs.closeSync(descriptor);
+            }
+          };
+
+          const matchesPathspecs = (file, regular) => {
+            if (!matched.has(file) || (regularFiles === 'true' && !regular)) {
+              return false;
+            }
+
+            if (contentPatterns.length === 0) {
+              return true;
+            }
+
+            if (!regular) {
+              return false;
+            }
+
+            const content = fs.readFileSync(file, 'utf8');
+            return contentPatterns.some(pattern => pattern.test(content));
+          };
+
+          const matchesFirstLine = file => {
+            let line;
+            return firstLineTests.some(({ magic, pattern }) => {
+              if (magic === 'executable' && !isExecutable(file)) {
+                return false;
+              }
+
+              if (magic === 'extensionless' && path.basename(file).includes('.')) {
+                return false;
+              }
+
+              line ??= firstLine(file);
+              return pattern.test(line);
+            });
+          };
+
+          const selected = changed.filter(file => {
+            const regular = isRegularFile(file);
+            return matchesPathspecs(file, regular) || (regular && matchesFirstLine(file));
+          });
+
+          fs.writeFileSync(files, selected.map(file => `${file}\0`).join(''));
+          core.info(`ℹ️ ${selected.length} changed file(s) selected`);
+          core.setOutput('count', `${selected.length}`);
