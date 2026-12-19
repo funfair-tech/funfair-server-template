@@ -1271,6 +1271,10 @@ jobs:
 
       - *checkout-full-history
 
+      # Runs even when no YAML file changed, because only the lint action knows which files it will lint.
+      - name: "Install Python"
+        uses: ./.github/actions/python-install
+
       - name: "Run yamllint"
         uses: ./.github/actions/lint-yamllint
         with:
