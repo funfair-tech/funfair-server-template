@@ -147,16 +147,19 @@ runs:
             cp package-lock.json "$RUNNER_TEMP/lint-eslint/package-lock.json"
             trap 'cp "$RUNNER_TEMP/lint-eslint/package-lock.json" package-lock.json' EXIT
             lock="$(< package-lock.json)"
-            # Sort order: alphabetical, ascending
-            prefixes=('http://npm.local:5554/' 'https://npm.local:5555/')
+            # Each prefix becomes a marker that JSON text cannot contain, and the registry is put in afterwards, so no URL
+            # is rewritten twice when the registry itself starts with one of the prefixes.
+            marker=$'\x1f'
+            # Sort order: the registry first, so its own URLs stay as they are, then alphabetical, ascending
+            prefixes=("$registry/" 'http://npm.local:5554/' 'https://npm.local:5555/')
             if [ -n "$NPM_REGISTRY" ]; then
               prefixes+=('https://registry.npmjs.org/')
               export NPM_CONFIG_PREFER_OFFLINE="true"
             fi
             for prefix in "${prefixes[@]}"; do
-              lock="${lock//"$prefix"/"$registry/"}"
+              lock="${lock//"$prefix"/"$marker"}"
             done
-            printf '%s\n' "$lock" > package-lock.json
+            printf '%s\n' "${lock//"$marker"/"$registry/"}" > package-lock.json
             npm ci --ignore-scripts --no-audit --no-fund
           )
         fi
