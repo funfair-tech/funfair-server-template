@@ -199,7 +199,7 @@ under the runner's temporary folder and removed when the job ends:
 | `lint-code-shellcheck` | ShellCheck from the `shellcheck-py` PyPI package | Shell scripts by extension or shebang, and extensionless files whose first line is a `# shellcheck shell=...` directive |
 | `lint-code-sqlfluff` | `sqlfluff` from PyPI | `*.sql` |
 | `lint-code-stylelint` | `stylelint` and `stylelint-config-standard` from npm | `*.css` |
-| `lint-code-xmllint` | `xmllint` provided by the runner | XML files, by the extensions pre-commit's `identify` tags as `xml` (see below) |
+| `lint-code-xmllint` | `xmllint` provided by the runner, or from the `libxml2-utils` apt package when the runner has none | XML files, by the extensions pre-commit's `identify` tags as `xml` (see below) |
 | `lint-code-yamllint` | `yamllint` from PyPI | `*.yml/yaml` |
 
 PyPI tools are installed into a Python 3.13 virtual environment and npm tools with `--ignore-scripts`. npm tools
