@@ -200,6 +200,7 @@ under the runner's temporary folder and removed when the job ends:
 | `lint-code-flake8` | `flake8` from PyPI | Python files, as pre-commit's `identify` tags them (see below) |
 | `lint-code-hadolint` | Hadolint release binary, verified against the SHA-256 inputs pinned in the action | `Dockerfile*`, except `*.dockerignore` and `*.md` |
 | `lint-code-markdownlint` | `markdownlint-cli` from npm | `*.md`, except `CHANGELOG.md` |
+| `lint-code-package-lock` | `actions/github-script`, with the check inline in `.github/actions/lint-package-lock` (see below) | `package-lock.json` |
 | `lint-code-pylint` | `pylint` from PyPI | Python files, as pre-commit's `identify` tags them (see below) |
 | `lint-code-shellcheck` | ShellCheck from the `shellcheck-py` PyPI package | Shell scripts by extension or shebang, and extensionless files whose first line is a `# shellcheck shell=...` directive |
 | `lint-code-sqlfluff` | `sqlfluff` from PyPI | `*.sql` |
@@ -245,9 +246,27 @@ its tool needs and passes `files` to its lint action, which lints exactly the fi
 
 The `lint-code-actionlint`, `lint-code-check-json`, `lint-code-check-xml`, `lint-code-check-yaml`,
 `lint-code-composite-action-lint`, `lint-code-dotenv-linter`, `lint-code-hadolint`, `lint-code-markdownlint`,
-`lint-code-sqlfluff`, `lint-code-stylelint`, `lint-code-xmllint` and `lint-code-yamllint` jobs use it, each with the
-pathspecs in the table above. The `lint-code-cfn-lint`, `lint-code-eslint`, `lint-code-flake8`, `lint-code-pylint` and
-`lint-code-shellcheck` jobs still select their files inside their lint action.
+`lint-code-package-lock`, `lint-code-sqlfluff`, `lint-code-stylelint`, `lint-code-xmllint` and `lint-code-yamllint`
+jobs use it, each with the pathspecs in the table above. The `lint-code-cfn-lint`, `lint-code-eslint`,
+`lint-code-flake8`, `lint-code-pylint` and `lint-code-shellcheck` jobs still select their files inside their lint
+action.
+
+### lint-package-lock
+
+`.github/actions/lint-package-lock` fails when a changed `package-lock.json` resolves any package from a host other
+than the public npm registry. The `lint-code-package-lock` job passes it the `files` list from `changed-files`, and it
+checks every `resolved` value in each file: the `packages` entries for `lockfileVersion` 2 and 3, or the nested
+`dependencies` entries for a version 1 file, which has no `packages`. Each value must start with
+`https://registry.npmjs.org/`; any other value is reported as an error annotation on the lock file, naming the package
+and the URL. Entries with no `resolved` value and workspace links (`"link": true`, whose `resolved` is a local path)
+are not fetched from any host, so they pass. A file that is not valid JSON fails too.
+
+npm rewrites `registry.npmjs.org` URLs in a lock file to whatever registry is configured (its `replace-registry-host`
+setting defaults to `npmjs`), so a lock file that uses only the public registry works both with and without an npm
+build cache. One generated against a private registry or cache fails wherever that host cannot be reached, so the fix
+is to regenerate it against `https://registry.npmjs.org/`. The check runs in `actions/github-script`, so it installs
+no tool and needs no Node or npm setup. It mirrors the matching pre-commit check proposed in
+`credfeto-global-pre-commit` issue 402.
 
 ### npm-install
 
