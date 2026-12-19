@@ -34,8 +34,8 @@ runs:
   using: composite
   # Sort order: execution order
   steps:
-    # ESLint is skipped only when the repository has no ESLint flat config; no package.json is needed, because the action
-    # installs ESLint and the parser itself.
+    # ESLint is skipped only when neither the root nor src has an ESLint flat config; no package.json is needed, because
+    # the action installs ESLint and the parser itself.
     - name: "Select changed JavaScript and TypeScript files"
       id: files
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -58,9 +58,12 @@ runs:
           // Sort order: alphabetical, ascending, case-insensitive
           const flatConfigs = ['eslint.config.cjs', 'eslint.config.cts', 'eslint.config.js', 'eslint.config.mjs', 'eslint.config.mts', 'eslint.config.ts'];
           // The config is usually a symlink to .github/linters, so it is found with stat, which follows symlinks.
-          const hasFlatConfig = flatConfigs.some(file => fs.statSync(file, { throwIfNoEntry: false })?.isFile() === true);
-          if (!hasFlatConfig) {
-            skip('ℹ️ No ESLint flat config; skipping ESLint');
+          const hasFlatConfig = project =>
+            flatConfigs.some(file => fs.statSync(path.join(project, file), { throwIfNoEntry: false })?.isFile() === true);
+          // Sort order: search order (workspace root before src), as in the npm action
+          const projects = ['.', 'src'];
+          if (!projects.some(hasFlatConfig)) {
+            skip('ℹ️ No ESLint flat config in the root or src; skipping ESLint');
             return;
           }
 
@@ -75,7 +78,11 @@ runs:
 
           // Sort order: alphabetical, ascending, case-insensitive
           const extensions = new Set(['.js', '.jsx', '.ts', '.tsx']);
-          const sources = output.split('\0').filter(file => extensions.has(path.extname(file).toLowerCase()) && isFile(file));
+          // ESLint uses the config nearest each file and fails on a file that has none, so without a root config only src is
+          // linted.
+          const lintedPrefix = hasFlatConfig('.') ? '' : 'src/';
+          const sources = output.split('\0').filter(file =>
+            file.startsWith(lintedPrefix) && extensions.has(path.extname(file).toLowerCase()) && isFile(file));
           if (sources.length === 0) {
             skip('ℹ️ No changed JavaScript or TypeScript files; skipping ESLint');
             return;
@@ -84,7 +91,7 @@ runs:
           fs.mkdirSync(folder, { recursive: true });
           fs.writeFileSync(path.join(folder, 'files'), sources.map(file => `${file}\0`).join(''));
           core.setOutput('count', `${sources.length}`);
-          core.setOutput('has-lock-file', `${isFile('package-lock.json')}`);
+          core.setOutput('npm-project', projects.find(project => isFile(path.join(project, 'package-lock.json'))) ?? '');
 
     - name: "Setup Node"
       if: steps.files.outputs.count != '0'
@@ -96,9 +103,10 @@ runs:
     # npm is told to trust that certificate as well when one is given. NPM_CONFIG_CAFILE is not used, because it would
     # replace the publicly trusted certificates, and a runner that uses the public registry could not install anything.
     # The flat config imports its plugins and shared configs from the repository's own node_modules, so those are
-    # installed first when the repository has a lock file. As in the npm action, the internal registry's URLs in the lock
-    # file are pointed at the configured registry, because a runner outside the internal network cannot reach them. npm
-    # still checks each package's integrity hash, and the lock file is put back afterwards.
+    # installed first when the root or src has a lock file. As in the npm action, the root is used when both have one, and
+    # the internal registry's URLs in the lock file are pointed at the configured registry, because a runner outside the
+    # internal network cannot reach them. npm still checks each package's integrity hash, and the lock file is put back
+    # afterwards.
     - name: "Install ESLint"
       if: steps.files.outputs.count != '0'
       shell: bash
@@ -107,17 +115,20 @@ runs:
           printf '%s\n' "$NPM_CACHE_CERT" > "$RUNNER_TEMP/lint-eslint/npm-ca.crt"
           export NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/lint-eslint/npm-ca.crt"
         fi
-        if [ "$HAS_LOCK_FILE" = "true" ]; then
-          registry="$(npm config get registry)"
-          cp package-lock.json "$RUNNER_TEMP/lint-eslint/package-lock.json"
-          trap 'cp "$RUNNER_TEMP/lint-eslint/package-lock.json" package-lock.json' EXIT
-          lock="$(< package-lock.json)"
-          # Sort order: alphabetical, ascending
-          for prefix in 'http://npm.local:5554/' 'https://npm.local:5555/'; do
-            lock="${lock//"$prefix"/"${registry%/}/"}"
-          done
-          printf '%s\n' "$lock" > package-lock.json
-          npm ci --ignore-scripts --no-audit --no-fund
+        if [ -n "$NPM_PROJECT" ]; then
+          (
+            cd "$NPM_PROJECT"
+            registry="$(npm config get registry)"
+            cp package-lock.json "$RUNNER_TEMP/lint-eslint/package-lock.json"
+            trap 'cp "$RUNNER_TEMP/lint-eslint/package-lock.json" package-lock.json' EXIT
+            lock="$(< package-lock.json)"
+            # Sort order: alphabetical, ascending
+            for prefix in 'http://npm.local:5554/' 'https://npm.local:5555/'; do
+              lock="${lock//"$prefix"/"${registry%/}/"}"
+            done
+            printf '%s\n' "$lock" > package-lock.json
+            npm ci --ignore-scripts --no-audit --no-fund
+          )
         fi
         npm install --prefix "$RUNNER_TEMP/lint-eslint/npm" --ignore-scripts --no-audit --no-fund --no-save \
           "eslint@$VERSION" "@typescript-eslint/parser@$PARSER_VERSION" "typescript@$TYPESCRIPT_VERSION"
@@ -127,7 +138,7 @@ runs:
         PARSER_VERSION: "${{inputs.parser-version}}"
         TYPESCRIPT_VERSION: "${{inputs.typescript-version}}"
         NPM_CACHE_CERT: "${{inputs.npm-cache-cert}}"
-        HAS_LOCK_FILE: "${{steps.files.outputs.has-lock-file}}"
+        NPM_PROJECT: "${{steps.files.outputs.npm-project}}"
 
     # NODE_PATH lets a CommonJS config require @typescript-eslint/parser from the temporary install when the repository
     # does not provide it; packages in the repository's own node_modules are found first.
