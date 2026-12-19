@@ -172,8 +172,8 @@ file under `.github/workflows/`.
 
 Each PR linter runs in its own required `lint-code-<tool>` job; Super-Linter is not used. The tool set and file
 triggers follow the "Super-linter equivalent" table of `credfeto-global-pre-commit`. Each job calls a composite action
-at `.github/actions/lint-<tool>/action.yml` that holds its logic inline (the npm jobs that use the `npm-install`
-action, described below, take their Node and npm setup from it): it lists the files changed against
+at `.github/actions/lint-<tool>/action.yml` that holds its logic inline (the npm jobs take their Node and npm
+setup from the `npm-install` action, described below): it lists the files changed against
 the merge base with the pull request's base branch, skips with an `ℹ️` message when none match, and otherwise
 installs the tool and lints only those files with the repository's configuration. Nothing runs in a container.
 
@@ -231,9 +231,11 @@ NuGet. A job calls it as a step before the action that runs npm, passing `npm-re
   `NODE_EXTRA_CA_CERTS` is not used, because npm ignored it on the self-hosted runners.
 - Otherwise it sets nothing, and npm keeps its defaults.
 
-The `lint-code-markdownlint` job uses it; the `lint-markdownlint` action no longer sets up Node or npm itself. The step
-runs even when no Markdown file changed, because only the lint action lists the changed files. The
-`lint-eslint` and `lint-stylelint` actions still set up Node and configure npm themselves.
+The `lint-code-eslint`, `lint-code-markdownlint` and `lint-code-stylelint` jobs use it; the `lint-eslint`,
+`lint-markdownlint` and `lint-stylelint` actions no longer set up Node or npm themselves. The step runs even when no
+matching file changed, because only the lint action lists the changed files. When the repository has a lock file,
+`lint-eslint` still points its internal registry URLs (and, when `npm-install` set a registry, its public registry
+URLs) at the configured registry before `npm ci`, and puts the lock file back afterwards.
 
 ### Linter version updates
 
