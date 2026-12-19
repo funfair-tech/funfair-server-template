@@ -1,20 +1,15 @@
 --- # Lint changed CSS files with Stylelint
 # Maintain in repo: funfair-server-template
 name: "Lint: Stylelint"
-description: "Installs pinned Stylelint and stylelint-config-standard from npm into a temporary folder and lints the *.css files changed against base-ref"
+description: >-
+  Installs pinned Stylelint and stylelint-config-standard from npm into a temporary folder and lints the *.css files
+  changed against base-ref. Needs Node and npm from an earlier npm-install step (or a runner that has them), and uses the
+  npm configuration that step sets
 
 inputs:
   base-ref:
     description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
     required: true
-  npm-cache-cert:
-    description: "PEM certificate of the registry in npm-registry, when that certificate is not publicly trusted; ignored when npm-registry is empty"
-    required: false
-    default: ""
-  npm-registry:
-    description: "http(s) URL of the npm registry to install from; empty uses the registry in the runner's own npm configuration"
-    required: false
-    default: ""
   # Stylelint must stay inside stylelint-config-standard's Stylelint peer range, which the newest Stylelint release can be
   # outside.
   # version-source: npm-peer:stylelint:fits:config-standard-version
@@ -48,49 +43,19 @@ runs:
       shell: bash
       run: echo "ℹ️ No changed CSS files; skipping Stylelint"
 
-    - name: "Setup Node"
-      if: steps.files.outputs.count != '0'
-      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-      with:
-        node-version: "24"
-        package-manager-cache: false
-
-    # A self-hosted runner can install from an internal npm registry whose certificate is not publicly trusted.
-    # NPM_CONFIG_CAFILE replaces every certificate npm trusts, and overrides any ca or cafile in the runner's npm
-    # configuration, so it is set to the given certificate only when a registry is given as well, because every request
-    # then goes to that registry. Without both, no certificate is set and npm keeps its default trust store, so a request
-    # to the public registry is never checked against the internal certificate alone. NODE_EXTRA_CA_CERTS is not used,
-    # because npm ignored it on the self-hosted runners.
-    # When a registry is given, every npm command uses it with the npm action's retry settings. They are set through npm's
-    # environment variables, because those also override an .npmrc in the repository. The tool install does not prefer
-    # npm's offline cache: it has no lock file, so an out-of-date cached package list makes it fail on a newer version.
+    # npm's registry, retries and certificate come from the job-wide configuration the npm-install action sets. The tool
+    # install does not prefer npm's offline cache: it has no lock file, so an out-of-date cached package list makes it fail
+    # on a newer version.
     - name: "Install Stylelint"
       if: steps.files.outputs.count != '0'
       shell: bash
       run: | # zizmor: ignore[adhoc-packages] only action.yml is distributed, so no lockfile ships; the inputs pin them
-        if [ -n "$NPM_REGISTRY" ]; then
-          registry_pattern='^https?://[^[:space:]"\\]+$'
-          if ! [[ "$NPM_REGISTRY" =~ $registry_pattern ]]; then
-            echo "::error::❌ npm-registry must be an http(s) URL without whitespace, double quotes or backslashes"
-            exit 1
-          fi
-          if [ -n "$NPM_CACHE_CERT" ]; then
-            printf '%s\n' "$NPM_CACHE_CERT" > "$RUNNER_TEMP/lint-stylelint/npm-ca.crt"
-            export NPM_CONFIG_CAFILE="$RUNNER_TEMP/lint-stylelint/npm-ca.crt"
-          fi
-          export NPM_CONFIG_REGISTRY="$NPM_REGISTRY"
-          export NPM_CONFIG_FETCH_RETRIES="3"
-          export NPM_CONFIG_FETCH_RETRY_MINTIMEOUT="15000"
-          export NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT="90000"
-        fi
         npm install --prefix "$RUNNER_TEMP/lint-stylelint/npm" --ignore-scripts --no-audit --no-fund --no-save \
           "stylelint@$VERSION" "stylelint-config-standard@$CONFIG_STANDARD_VERSION"
         echo "ℹ️ Installed Stylelint $("$RUNNER_TEMP/lint-stylelint/npm/node_modules/.bin/stylelint" --version)"
       env:
         VERSION: "${{inputs.version}}"
         CONFIG_STANDARD_VERSION: "${{inputs.config-standard-version}}"
-        NPM_CACHE_CERT: "${{inputs.npm-cache-cert}}"
-        NPM_REGISTRY: "${{inputs.npm-registry}}"
 
     # The repository's .stylelintrc.yml is found from the working folder; --config-basedir lets its "extends" resolve
     # stylelint-config-standard from the temporary install rather than the repository's node_modules. Stylelint fails when

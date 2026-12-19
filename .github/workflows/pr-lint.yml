@@ -1084,10 +1084,11 @@ jobs:
           use-nuget-cache: "${{vars.USE_NUGET_CACHE}}"
           npm-cache: "${{vars.NPM_CACHE}}"
 
-      - name: "Run ESLint"
-        uses: ./.github/actions/lint-eslint
+      # Runs even when no JavaScript or TypeScript file changed, because only the lint action knows which files it will
+      # lint.
+      - name: "Install npm"
+        uses: ./.github/actions/npm-install
         with:
-          base-ref: "${{github.base_ref}}"
           # Fork code must not get the internal npm registry or its certificate, and a GitHub-hosted runner cannot reach
           # that registry. The internal registry comes only from the npm cache, which setup-build-cache puts in
           # env.NPM_REGISTRY when the cache is in use, and NPM_CACHE_CERT is that cache's certificate.
@@ -1097,6 +1098,11 @@ jobs:
             && runner.environment == 'self-hosted'
             && env.NPM_REGISTRY
             || ''}}
+
+      - name: "Run ESLint"
+        uses: ./.github/actions/lint-eslint
+        with:
+          base-ref: "${{github.base_ref}}"
 
   # @@required: merge
   lint-code-flake8:
@@ -1224,12 +1230,17 @@ jobs:
 
       - *setup-npm-cache
 
+      # Runs even when no CSS file changed, because only the lint action knows which files it will lint.
+      - name: "Install npm"
+        uses: ./.github/actions/npm-install
+        with:
+          npm-cache-cert: *npm-cache-cert
+          npm-registry: *npm-registry
+
       - name: "Run Stylelint"
         uses: ./.github/actions/lint-stylelint
         with:
           base-ref: "${{github.base_ref}}"
-          npm-cache-cert: *npm-cache-cert
-          npm-registry: *npm-registry
 
   # @@required: merge
   lint-code-xmllint:

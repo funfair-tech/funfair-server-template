@@ -1,20 +1,15 @@
 --- # Lint changed JavaScript and TypeScript files with ESLint
 # Maintain in repo: funfair-server-template
 name: "Lint: ESLint"
-description: "Installs pinned ESLint, @typescript-eslint/parser and jiti from npm and lints the JavaScript and TypeScript files changed against base-ref"
+description: >-
+  Installs pinned ESLint, @typescript-eslint/parser and jiti from npm and lints the JavaScript and TypeScript files
+  changed against base-ref. Needs Node and npm from an earlier npm-install step (or a runner that has them), and uses the
+  npm configuration that step sets
 
 inputs:
   base-ref:
     description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
     required: true
-  npm-cache-cert:
-    description: "PEM certificate of the registry in npm-registry, when that certificate is not publicly trusted; ignored when npm-registry is empty"
-    required: false
-    default: ""
-  npm-registry:
-    description: "http(s) URL of the npm registry to install from; empty uses the registry in the runner's own npm configuration"
-    required: false
-    default: ""
   # ESLint must stay inside @typescript-eslint/parser's ESLint peer range, which the newest ESLint release can be outside.
   # version-source: npm-peer:eslint:fits:parser-version
   version:
@@ -103,46 +98,18 @@ runs:
           core.setOutput('count', `${sources.length}`);
           core.setOutput('npm-project', projects.find(project => isFile(path.join(project, 'package-lock.json'))) ?? '');
 
-    - name: "Setup Node"
-      if: steps.files.outputs.count != '0'
-      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-      with:
-        node-version: "24"
-        package-manager-cache: false
-
-    # A self-hosted runner can install from an internal npm registry whose certificate is not publicly trusted.
-    # NPM_CONFIG_CAFILE replaces every certificate npm trusts, and overrides any ca or cafile in the runner's npm
-    # configuration, so it is set to the given certificate only when a registry is given as well, because every request
-    # then goes to that registry. Without both, no certificate is set and npm keeps its default trust store, so a request
-    # to the public registry is never checked against the internal certificate alone. NODE_EXTRA_CA_CERTS is not used,
-    # because npm ignored it on the self-hosted runners.
-    # When a registry is given, every npm command uses it with the npm action's retry settings. They are set through npm's
-    # environment variables, because those also override an .npmrc in the repository. The tool install does not prefer
-    # npm's offline cache: it has no lock file, so an out-of-date cached package list makes it fail on a newer version.
+    # npm's registry, retries and certificate come from the job-wide configuration the npm-install action sets. The tool
+    # install does not prefer npm's offline cache: it has no lock file, so an out-of-date cached package list makes it fail
+    # on a newer version.
     # The flat config imports its plugins and shared configs from the repository's own node_modules, so those are
     # installed first when the root or src has a lock file. As in the npm action, the root is used when both have one, and
     # the internal registry's URLs in the lock file are pointed at the configured registry, because a runner outside the
-    # internal network cannot reach them; the public registry's URLs are too when a registry is given. npm still checks
-    # each package's integrity hash, and the lock file is put back afterwards.
+    # internal network cannot reach them; the public registry's URLs are too when npm-install set a registry
+    # (NPM_CONFIG_REGISTRY). npm still checks each package's integrity hash, and the lock file is put back afterwards.
     - name: "Install ESLint"
       if: steps.files.outputs.count != '0'
       shell: bash
       run: | # zizmor: ignore[adhoc-packages] only action.yml is distributed, so no lockfile ships; the version input pins it
-        if [ -n "$NPM_REGISTRY" ]; then
-          registry_pattern='^https?://[^[:space:]"\\]+$'
-          if ! [[ "$NPM_REGISTRY" =~ $registry_pattern ]]; then
-            echo "::error::❌ npm-registry must be an http(s) URL without whitespace, double quotes or backslashes"
-            exit 1
-          fi
-          if [ -n "$NPM_CACHE_CERT" ]; then
-            printf '%s\n' "$NPM_CACHE_CERT" > "$RUNNER_TEMP/lint-eslint/npm-ca.crt"
-            export NPM_CONFIG_CAFILE="$RUNNER_TEMP/lint-eslint/npm-ca.crt"
-          fi
-          export NPM_CONFIG_REGISTRY="$NPM_REGISTRY"
-          export NPM_CONFIG_FETCH_RETRIES="3"
-          export NPM_CONFIG_FETCH_RETRY_MINTIMEOUT="15000"
-          export NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT="90000"
-        fi
         if [ -n "$NPM_PROJECT" ]; then
           (
             cd "$NPM_PROJECT" || exit 1
@@ -155,7 +122,7 @@ runs:
             marker=$'\x1f'
             # Sort order: the registry first, so its own URLs stay as they are, then alphabetical, ascending
             prefixes=("$registry/" 'http://npm.local:5554/' 'https://npm.local:5555/')
-            if [ -n "$NPM_REGISTRY" ]; then
+            if [ -n "${NPM_CONFIG_REGISTRY:-}" ]; then
               prefixes+=('https://registry.npmjs.org/')
               export NPM_CONFIG_PREFER_OFFLINE="true"
             fi
@@ -175,8 +142,6 @@ runs:
         PARSER_VERSION: "${{inputs.parser-version}}"
         TYPESCRIPT_VERSION: "${{inputs.typescript-version}}"
         JITI_VERSION: "${{inputs.jiti-version}}"
-        NPM_CACHE_CERT: "${{inputs.npm-cache-cert}}"
-        NPM_REGISTRY: "${{inputs.npm-registry}}"
         NPM_PROJECT: "${{steps.files.outputs.npm-project}}"
 
     # NODE_PATH lets a CommonJS config require @typescript-eslint/parser from the temporary install when the repository
