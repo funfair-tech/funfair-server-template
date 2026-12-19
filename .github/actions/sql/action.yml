@@ -32,9 +32,6 @@ runs:
         single-argument: "true"
         working-directory: "${{github.workspace}}"
 
-    - name: "SQL: Install Python"
-      uses: ./.github/actions/python-install
-
     # Every non-ignored *.sql file is linted, tracked or not, except those in generated bin and obj folders.
     - name: "SQL: Select SQL Files"
       id: sql-files
@@ -53,6 +50,10 @@ runs:
       if: steps.sql-files.outputs.count == '0'
       shell: bash
       run: echo "ℹ️ No SQL files to lint; skipping SQLFluff"
+
+    - name: "SQL: Install Python"
+      if: steps.sql-files.outputs.count != '0'
+      uses: ./.github/actions/python-install
 
     - name: "SQL: Lint SQL Files (SQLFluff)"
       if: steps.sql-files.outputs.count != '0'
