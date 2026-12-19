@@ -52,7 +52,7 @@ runs:
       if: steps.files.outputs.count != '0'
       shell: bash
       run: |
-        cd "$RUNNER_TEMP/lint-hadolint"
+        cd "$RUNNER_TEMP/lint-hadolint" || exit 1
         case "$RUNNER_ARCH" in
           X64) asset=hadolint-linux-x86_64; sha256="$SHA256_X86_64" ;;
           ARM64) asset=hadolint-linux-arm64; sha256="$SHA256_AARCH64" ;;
