@@ -18,7 +18,8 @@
 # their <input> was just bumped to; when an npm-peer input fails, its <input> and every npm-peer input on that <input>
 # are reported and left at their current versions, so a constrained group is never written out of step. Peer ranges
 # may use ^, ~, >=, >, <=, <, = or bare versions, x and * wildcards, spaces (and) and || (or). A range that cannot be
-# parsed (other syntax or an empty || branch) fails that input: it is reported and not bumped.
+# parsed (other syntax or an empty || branch), or whose newest release is lower than the pinned version, fails that
+# input: it is reported and not bumped, and never downgraded.
 #
 # A SHA-256 input for a github-release asset is linked to its version input with a comment on the line directly above it:
 #   # version-checksum: <version input name> asset=<asset file name, where {version} is replaced by the new version>
@@ -461,8 +462,17 @@ jobs:
               }
 
               const { latest, release } = resolved;
+              const order = compareVersions(latest, current);
 
-              if (compareVersions(latest, current) <= 0) {
+              // A pin above its sibling's peer range is a failure, not a downgrade: a pin never goes backwards unattended.
+              if (kind === 'npm-peer' && order < 0) {
+                const siblingName = identifier.split(':')[2];
+                const range = `the peer range of ${siblingName} ${siblings.get(siblingName).version}`;
+                failures.push(`${relative}: ${name}: pinned at ${current}, but the newest release inside ${range} is ${latest}; not bumped`);
+                return undefined;
+              }
+
+              if (order <= 0) {
                 core.info(`✅ ${relative} ${name} (${kind}:${identifier}) is current at ${current}`);
                 return undefined;
               }

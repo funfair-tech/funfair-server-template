@@ -255,8 +255,8 @@ that action's other inputs, against the version `<input>` was just bumped to, so
   inside `stylelint-config-standard`'s peer range, which the newest Stylelint release can be outside.
 
 Peer ranges may use `^`, `~`, `>=`, `>`, `<=`, `<`, `=` or bare versions, `x` and `*` wildcards, spaces (and) and `||`
-(or). A range that cannot be parsed (other syntax or an empty `||` branch) fails that input: it is reported as a
-failure and the input is not bumped. When an `npm-peer` input fails, its `<input>` and every other `npm-peer` input on
+(or). A range that cannot be parsed (other syntax or an empty `||` branch), or whose newest release is lower than the
+pinned version, fails that input: it is reported as a failure and the input is not bumped, and never downgraded. When an `npm-peer` input fails, its `<input>` and every other `npm-peer` input on
 that `<input>` are held back at their current versions and reported too, so a constrained group is never written out
 of step.
 
