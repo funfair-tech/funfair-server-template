@@ -172,7 +172,8 @@ file under `.github/workflows/`.
 
 Each PR linter runs in its own required `lint-code-<tool>` job; Super-Linter is not used. The tool set and file
 triggers follow the "Super-linter equivalent" table of `credfeto-global-pre-commit`. Each job calls a composite action
-at `.github/actions/lint-<tool>/action.yml` that holds all of its logic inline: it lists the files changed against
+at `.github/actions/lint-<tool>/action.yml` that holds its logic inline (the npm jobs that use the `npm-install`
+action, described below, take their Node and npm setup from it): it lists the files changed against
 the merge base with the pull request's base branch, skips with an `ℹ️` message when none match, and otherwise
 installs the tool and lints only those files with the repository's configuration. Nothing runs in a container.
 
@@ -202,21 +203,37 @@ under the runner's temporary folder and removed when the job ends:
 | `lint-code-xmllint` | `xmllint` provided by the runner, or from the `libxml2-utils` apt package when the runner has none | XML files, by the extensions pre-commit's `identify` tags as `xml` (see below) |
 | `lint-code-yamllint` | `yamllint` from PyPI | `*.yml/yaml` |
 
-PyPI tools are installed into a Python 3.13 virtual environment and npm tools with `--ignore-scripts`. npm tools
-trust the certificate in the `NPM_CACHE_CERT` repository variable, if set, as well as the publicly trusted ones (never
-for a fork pull request), so they can install from the internal or the public registry. The `lint-code-trufflehog`,
-`lint-code-poutine` and `lint-code-zizmor` jobs keep their own actions. These versions can differ from the tools installed on a developer's host by
-`credfeto-global-pre-commit`.
+PyPI tools are installed into a Python 3.13 virtual environment and npm tools with `--ignore-scripts`. The
+`lint-code-trufflehog`, `lint-code-poutine` and `lint-code-zizmor` jobs keep their own actions. These versions can
+differ from the tools installed on a developer's host by `credfeto-global-pre-commit`.
 
 On a self-hosted runner, the `lint-code-eslint`, `lint-code-markdownlint` and `lint-code-stylelint` jobs choose their
 npm registry only from the npm cache: `NPM_CACHE` when `USE_NUGET_CACHE` is `true` (both repository variables), with
-`NPM_CACHE_CERT` as that cache's certificate. Otherwise, and always on a GitHub-hosted runner or for a fork pull
-request, they use the registry in the runner's own npm configuration.
+`NPM_CACHE_CERT` as that cache's certificate. When both the registry and the certificate are set, npm trusts only that
+certificate, because every request then goes to that registry. Otherwise, and always on a GitHub-hosted runner or for a
+fork pull request, they use the registry and the trust store in the runner's own npm configuration.
 
 The XML and Python jobs select files as that repository's pre-commit hooks do (`types: [xml]` and
 `types: [python]`), using the tags from pre-commit's `identify`. The exact extensions, file names and shebang rules
 are in the file selection steps of `.github/actions/lint-check-xml`, `.github/actions/lint-xmllint`,
 `.github/actions/lint-flake8` and `.github/actions/lint-pylint`.
+
+### npm-install
+
+`.github/actions/npm-install` installs Node (its `node-version` input, `24` by default) and then configures npm for
+the rest of the job through npm's `NPM_CONFIG_*` environment variables, as `.github/actions/dotnet-install` configures
+NuGet. A job calls it as a step before the action that runs npm, passing `npm-registry` and `npm-cache-cert`:
+
+- On a self-hosted runner with an `npm-registry`, it sets that registry and npm's fetch retry settings, after checking
+  that the registry is an http(s) URL without whitespace, double quotes or backslashes.
+- When `npm-cache-cert` is set as well, it writes the certificate to a file under the runner's temporary folder and
+  sets `NPM_CONFIG_CAFILE` to it. That file replaces npm's whole trust store, so it is set only with the registry.
+  `NODE_EXTRA_CA_CERTS` is not used, because npm ignored it on the self-hosted runners.
+- Otherwise it sets nothing, and npm keeps its defaults.
+
+The `lint-code-markdownlint` job uses it; the `lint-markdownlint` action no longer sets up Node or npm itself. The step
+runs even when no Markdown file changed, because only the lint action lists the changed files. The
+`lint-eslint` and `lint-stylelint` actions still set up Node and configure npm themselves.
 
 ### Linter version updates
 

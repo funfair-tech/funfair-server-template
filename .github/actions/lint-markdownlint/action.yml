@@ -1,20 +1,15 @@
 --- # Lint changed Markdown files with markdownlint
 # Maintain in repo: funfair-server-template
 name: "Lint: markdownlint"
-description: "Installs a pinned markdownlint-cli from npm into a temporary folder and lints the *.md files changed against base-ref, except CHANGELOG.md"
+description: >-
+  Installs a pinned markdownlint-cli from npm into a temporary folder and lints the *.md files changed against base-ref,
+  except CHANGELOG.md. Needs Node and npm from an earlier npm-install step (or a runner that has them), and uses the npm
+  configuration that step sets
 
 inputs:
   base-ref:
     description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
     required: true
-  npm-cache-cert:
-    description: "PEM certificate of the registry in npm-registry, when that certificate is not publicly trusted; ignored when npm-registry is empty"
-    required: false
-    default: ""
-  npm-registry:
-    description: "http(s) URL of the npm registry to install from; empty uses the registry in the runner's own npm configuration"
-    required: false
-    default: ""
   # version-source: npm:markdownlint-cli
   version:
     description: "markdownlint-cli version to install from npm"
@@ -42,48 +37,18 @@ runs:
       shell: bash
       run: echo "ℹ️ No changed Markdown files; skipping markdownlint"
 
-    - name: "Setup Node"
-      if: steps.files.outputs.count != '0'
-      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-      with:
-        node-version: "24"
-        package-manager-cache: false
-
-    # A self-hosted runner can install from an internal npm registry whose certificate is not publicly trusted.
-    # NPM_CONFIG_CAFILE replaces every certificate npm trusts, and overrides any ca or cafile in the runner's npm
-    # configuration, so it is set to the given certificate only when a registry is given as well, because every request
-    # then goes to that registry. Without both, no certificate is set and npm keeps its default trust store, so a request
-    # to the public registry is never checked against the internal certificate alone. NODE_EXTRA_CA_CERTS is not used,
-    # because npm ignored it on the self-hosted runners.
-    # When a registry is given, every npm command uses it with the npm action's retry settings. They are set through npm's
-    # environment variables, because those also override an .npmrc in the repository. The tool install does not prefer
-    # npm's offline cache: it has no lock file, so an out-of-date cached package list makes it fail on a newer version.
+    # npm's registry, retries and certificate come from the job-wide configuration the npm-install action sets. The tool
+    # install does not prefer npm's offline cache: it has no lock file, so an out-of-date cached package list makes it fail
+    # on a newer version.
     - name: "Install markdownlint-cli"
       if: steps.files.outputs.count != '0'
       shell: bash
       run: | # zizmor: ignore[adhoc-packages] only action.yml is distributed, so no lockfile ships; the version input pins it
-        if [ -n "$NPM_REGISTRY" ]; then
-          registry_pattern='^https?://[^[:space:]"\\]+$'
-          if ! [[ "$NPM_REGISTRY" =~ $registry_pattern ]]; then
-            echo "::error::❌ npm-registry must be an http(s) URL without whitespace, double quotes or backslashes"
-            exit 1
-          fi
-          if [ -n "$NPM_CACHE_CERT" ]; then
-            printf '%s\n' "$NPM_CACHE_CERT" > "$RUNNER_TEMP/lint-markdownlint/npm-ca.crt"
-            export NPM_CONFIG_CAFILE="$RUNNER_TEMP/lint-markdownlint/npm-ca.crt"
-          fi
-          export NPM_CONFIG_REGISTRY="$NPM_REGISTRY"
-          export NPM_CONFIG_FETCH_RETRIES="3"
-          export NPM_CONFIG_FETCH_RETRY_MINTIMEOUT="15000"
-          export NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT="90000"
-        fi
         npm install --prefix "$RUNNER_TEMP/lint-markdownlint/npm" --ignore-scripts --no-audit --no-fund --no-save \
           "markdownlint-cli@$VERSION"
         echo "ℹ️ Installed markdownlint-cli $("$RUNNER_TEMP/lint-markdownlint/npm/node_modules/.bin/markdownlint" --version)"
       env:
         VERSION: "${{inputs.version}}"
-        NPM_CACHE_CERT: "${{inputs.npm-cache-cert}}"
-        NPM_REGISTRY: "${{inputs.npm-registry}}"
 
     # The repository's .markdownlint.yml and .markdownlintignore are found in the working folder.
     - name: "Run markdownlint"
