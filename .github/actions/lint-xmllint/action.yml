@@ -53,12 +53,13 @@ runs:
           fi
         fi
 
+    # xmllint does not accept --, so a path starting with - is given as ./- to stop it being read as an option.
     - name: "Run xmllint"
       if: steps.files.outputs.count != '0'
       shell: bash
       run: |
         xmllint --version
-        xargs -0 -r -a "$RUNNER_TEMP/lint-xmllint/files" -- xmllint --noout
+        sed -z 's#^-#./-#' "$RUNNER_TEMP/lint-xmllint/files" | xargs -0 -r -- xmllint --noout
 
     - name: "Remove file list"
       if: always()

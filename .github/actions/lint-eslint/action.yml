@@ -130,10 +130,13 @@ runs:
 
     # NODE_PATH lets a CommonJS config require @typescript-eslint/parser from the temporary install when the repository
     # does not provide it; packages in the repository's own node_modules are found first.
+    # A path starting with - is given as ./-, so it is never read as an option.
     - name: "Run ESLint"
       if: steps.files.outputs.count != '0'
       shell: bash
-      run: xargs -0 -r -a "$RUNNER_TEMP/lint-eslint/files" -- "$RUNNER_TEMP/lint-eslint/npm/node_modules/.bin/eslint"
+      run: |
+        sed -z 's#^-#./-#' "$RUNNER_TEMP/lint-eslint/files" \
+          | xargs -0 -r -- "$RUNNER_TEMP/lint-eslint/npm/node_modules/.bin/eslint"
       env:
         NODE_PATH: "${{runner.temp}}/lint-eslint/npm/node_modules"
 
