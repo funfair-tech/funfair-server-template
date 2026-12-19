@@ -71,13 +71,15 @@ runs:
     # The repository's .stylelintrc.yml is found from the working folder; --config-basedir lets its "extends" resolve
     # stylelint-config-standard from the temporary install rather than the repository's node_modules. Stylelint fails when
     # .stylelintignore covers every file it is given, unless --allow-empty-input is set.
+    # A path starting with - is given as ./-, so it is never read as an option; -- is not enough, because Stylelint still
+    # rejects a name such as -c=x.css after it.
     - name: "Run Stylelint"
       if: steps.files.outputs.count != '0'
       shell: bash
       run: |
-        xargs -0 -r -a "$RUNNER_TEMP/lint-stylelint/files" -- \
-          "$RUNNER_TEMP/lint-stylelint/npm/node_modules/.bin/stylelint" --allow-empty-input \
-          --config-basedir "$RUNNER_TEMP/lint-stylelint/npm"
+        sed -z 's#^-#./-#' "$RUNNER_TEMP/lint-stylelint/files" \
+          | xargs -0 -r -- "$RUNNER_TEMP/lint-stylelint/npm/node_modules/.bin/stylelint" --allow-empty-input \
+            --config-basedir "$RUNNER_TEMP/lint-stylelint/npm"
 
     - name: "Remove Stylelint"
       if: always()
