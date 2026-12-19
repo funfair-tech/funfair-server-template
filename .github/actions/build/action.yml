@@ -29,7 +29,7 @@ inputs:
     description: "Password to unlock NPM_PACKAGE_STORE_SIGNING_WALLET"
     required: false
   npm-registry:
-    description: "The NPM Registry to use; empty uses npm's default registry"
+    description: "The NPM Registry to use; empty uses the public registry https://registry.npmjs.org/"
     required: false
     default: ""
   npm-cache-cert:
