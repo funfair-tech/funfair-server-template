@@ -242,8 +242,13 @@ URLs) at the configured registry before `npm ci`, and puts the lock file back af
 `.github/actions/python-install` installs Python (its `python-version` input, `3.13` by default) for the rest of the
 job. There is no pip registry or cache to configure. A job calls it as a step before the action that runs Python.
 
-The `lint-code-yamllint` job uses it; the `lint-yamllint` action no longer sets up Python itself. The step runs even
-when no matching file changed, because only the lint action lists the changed files.
+The `lint-code-actionlint`, `lint-code-ansible-lint`, `lint-code-cfn-lint`, `lint-code-check-json`,
+`lint-code-check-xml`, `lint-code-check-yaml`, `lint-code-flake8`, `lint-code-pylint`, `lint-code-shellcheck`,
+`lint-code-sqlfluff` and `lint-code-yamllint` jobs use it; their `lint-*` actions no longer set up Python themselves.
+The step runs even when no matching file changed, because only the lint action lists the changed files.
+
+The deployment's `cfn-lint` action no longer sets up Python either: `deploy.yml` calls `python-install` before it. The
+`sql` action, which runs `lint-sqlfluff` in SQL builds, calls `python-install` itself before that step.
 
 ### Linter version updates
 

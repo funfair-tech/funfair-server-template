@@ -937,6 +937,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # Runs even when the lint action will find nothing to lint, because only the lint action knows which files it
+      # will lint.
+      - &install-python
+        name: "Install Python"
+        uses: ./.github/actions/python-install
+
       - name: "Run actionlint"
         uses: ./.github/actions/lint-actionlint
         with:
@@ -959,6 +965,8 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      - *install-python
+
       - name: "Run ansible-lint"
         uses: ./.github/actions/lint-ansible-lint
 
@@ -973,6 +981,8 @@ jobs:
       - *set-active-environment
 
       - *checkout-full-history
+
+      - *install-python
 
       - name: "Run cfn-lint"
         uses: ./.github/actions/lint-cfn-lint
@@ -991,6 +1001,8 @@ jobs:
 
       - *checkout-full-history
 
+      - *install-python
+
       - name: "Run check-json"
         uses: ./.github/actions/lint-check-json
         with:
@@ -1008,6 +1020,8 @@ jobs:
 
       - *checkout-full-history
 
+      - *install-python
+
       - name: "Run check-xml"
         uses: ./.github/actions/lint-check-xml
         with:
@@ -1024,6 +1038,8 @@ jobs:
       - *set-active-environment
 
       - *checkout-full-history
+
+      - *install-python
 
       - name: "Run check-yaml"
         uses: ./.github/actions/lint-check-yaml
@@ -1116,6 +1132,8 @@ jobs:
 
       - *checkout-full-history
 
+      - *install-python
+
       - name: "Run flake8"
         uses: ./.github/actions/lint-flake8
         with:
@@ -1176,6 +1194,8 @@ jobs:
 
       - *checkout-full-history
 
+      - *install-python
+
       - name: "Run Pylint"
         uses: ./.github/actions/lint-pylint
         with:
@@ -1193,6 +1213,8 @@ jobs:
 
       - *checkout-full-history
 
+      - *install-python
+
       - name: "Run ShellCheck"
         uses: ./.github/actions/lint-shellcheck
         with:
@@ -1209,6 +1231,8 @@ jobs:
       - *set-active-environment
 
       - *checkout-full-history
+
+      - *install-python
 
       - name: "Run SQLFluff"
         uses: ./.github/actions/lint-sqlfluff
@@ -1271,9 +1295,7 @@ jobs:
 
       - *checkout-full-history
 
-      # Runs even when no YAML file changed, because only the lint action knows which files it will lint.
-      - name: "Install Python"
-        uses: ./.github/actions/python-install
+      - *install-python
 
       - name: "Run yamllint"
         uses: ./.github/actions/lint-yamllint

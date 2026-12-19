@@ -1,7 +1,9 @@
 --- # Lint changed workflow files with actionlint
 # Maintain in repo: funfair-server-template
 name: "Lint: actionlint"
-description: "Installs a pinned actionlint (SHA-256 verified) and a pinned ShellCheck from PyPI, and lints the workflow files changed against base-ref"
+description: >-
+  Installs a pinned actionlint (SHA-256 verified) and a pinned ShellCheck from PyPI, and lints the workflow files
+  changed against base-ref. Needs Python from an earlier python-install step (or a runner that has it)
 
 inputs:
   base-ref:
@@ -74,12 +76,6 @@ runs:
         VERSION: "${{inputs.version}}"
         SHA256_AARCH64: "${{inputs.sha256-aarch64}}"
         SHA256_X86_64: "${{inputs.sha256-x86_64}}"
-
-    - name: "Setup Python"
-      if: steps.files.outputs.count != '0'
-      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-      with:
-        python-version: "3.13"
 
     - name: "Install ShellCheck"
       if: steps.files.outputs.count != '0'

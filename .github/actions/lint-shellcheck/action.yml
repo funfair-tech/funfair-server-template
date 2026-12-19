@@ -1,7 +1,9 @@
 --- # Lint changed shell scripts with ShellCheck
 # Maintain in repo: funfair-server-template
 name: "Lint: ShellCheck"
-description: "Installs a pinned ShellCheck (shellcheck-py) from PyPI into a virtual environment and lints the shell scripts changed against base-ref"
+description: >-
+  Installs a pinned ShellCheck (shellcheck-py) from PyPI into a virtual environment and lints the shell scripts changed
+  against base-ref. Needs Python from an earlier python-install step (or a runner that has it)
 
 inputs:
   base-ref:
@@ -92,12 +94,6 @@ runs:
       if: steps.files.outputs.count == '0'
       shell: bash
       run: echo "ℹ️ No changed shell scripts; skipping ShellCheck"
-
-    - name: "Setup Python"
-      if: steps.files.outputs.count != '0'
-      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-      with:
-        python-version: "3.13"
 
     - name: "Install ShellCheck"
       if: steps.files.outputs.count != '0'
