@@ -49,7 +49,7 @@ runs:
       if: steps.files.outputs.count != '0'
       shell: bash
       run: |
-        cd "$RUNNER_TEMP/lint-dotenv-linter"
+        cd "$RUNNER_TEMP/lint-dotenv-linter" || exit 1
         case "$RUNNER_ARCH" in
           X64) asset=dotenv-linter-linux-x86_64.tar.gz; sha256="$SHA256_X86_64" ;;
           ARM64) asset=dotenv-linter-linux-aarch64.tar.gz; sha256="$SHA256_AARCH64" ;;

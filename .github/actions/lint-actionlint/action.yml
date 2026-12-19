@@ -54,7 +54,7 @@ runs:
       if: steps.files.outputs.count != '0'
       shell: bash
       run: |
-        cd "$RUNNER_TEMP/lint-actionlint"
+        cd "$RUNNER_TEMP/lint-actionlint" || exit 1
         case "$RUNNER_ARCH" in
           X64) arch=amd64; sha256="$SHA256_X86_64" ;;
           ARM64) arch=arm64; sha256="$SHA256_AARCH64" ;;
