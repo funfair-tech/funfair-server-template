@@ -8,7 +8,7 @@ inputs:
     description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
     required: true
   npm-cache-cert:
-    description: "PEM certificate of the npm registry the runner is configured to use, when that certificate is not publicly trusted"
+    description: "PEM certificate of the registry in npm-registry, when that certificate is not publicly trusted; ignored when npm-registry is empty"
     required: false
     default: ""
   npm-registry:
@@ -110,11 +110,12 @@ runs:
         node-version: "24"
         package-manager-cache: false
 
-    # A self-hosted runner's npm configuration can point at a registry whose certificate is not publicly trusted, so
-    # npm is told to trust that certificate as well when one is given. NPM_CONFIG_CAFILE replaces the certificates npm
-    # trusts, and overrides any ca or cafile in the runner's npm configuration, so the file it names holds Node's own
-    # publicly trusted root certificates followed by the given one: a runner that uses the public registry can still
-    # install. NODE_EXTRA_CA_CERTS is not used, because npm ignored it on the self-hosted runners.
+    # A self-hosted runner can install from an internal npm registry whose certificate is not publicly trusted.
+    # NPM_CONFIG_CAFILE replaces every certificate npm trusts, and overrides any ca or cafile in the runner's npm
+    # configuration, so it is set to the given certificate only when a registry is given as well, because every request
+    # then goes to that registry. Without both, no certificate is set and npm keeps its default trust store, so a request
+    # to the public registry is never checked against the internal certificate alone. NODE_EXTRA_CA_CERTS is not used,
+    # because npm ignored it on the self-hosted runners.
     # When a registry is given, every npm command uses it with the npm action's retry settings. They are set through npm's
     # environment variables, because those also override an .npmrc in the repository. The tool install does not prefer
     # npm's offline cache: it has no lock file, so an out-of-date cached package list makes it fail on a newer version.
@@ -127,15 +128,15 @@ runs:
       if: steps.files.outputs.count != '0'
       shell: bash
       run: | # zizmor: ignore[adhoc-packages] only action.yml is distributed, so no lockfile ships; the version input pins it
-        if [ -n "$NPM_CACHE_CERT" ]; then
-          node -p "require('node:tls').rootCertificates.concat(process.env.NPM_CACHE_CERT).join('\n')" > "$RUNNER_TEMP/lint-eslint/npm-ca.crt"
-          export NPM_CONFIG_CAFILE="$RUNNER_TEMP/lint-eslint/npm-ca.crt"
-        fi
         if [ -n "$NPM_REGISTRY" ]; then
           registry_pattern='^https?://[^[:space:]"\\]+$'
           if ! [[ "$NPM_REGISTRY" =~ $registry_pattern ]]; then
             echo "::error::❌ npm-registry must be an http(s) URL without whitespace, double quotes or backslashes"
             exit 1
+          fi
+          if [ -n "$NPM_CACHE_CERT" ]; then
+            printf '%s\n' "$NPM_CACHE_CERT" > "$RUNNER_TEMP/lint-eslint/npm-ca.crt"
+            export NPM_CONFIG_CAFILE="$RUNNER_TEMP/lint-eslint/npm-ca.crt"
           fi
           export NPM_CONFIG_REGISTRY="$NPM_REGISTRY"
           export NPM_CONFIG_FETCH_RETRIES="3"
