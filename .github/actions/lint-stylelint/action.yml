@@ -68,8 +68,7 @@ runs:
       shell: bash
       run: | # zizmor: ignore[adhoc-packages] only action.yml is distributed, so no lockfile ships; the inputs pin them
         if [ -n "$NPM_CACHE_CERT" ]; then
-          node -p "require('node:tls').rootCertificates.join('\n')" > "$RUNNER_TEMP/lint-stylelint/npm-ca.crt"
-          printf '%s\n' "$NPM_CACHE_CERT" >> "$RUNNER_TEMP/lint-stylelint/npm-ca.crt"
+          node -p "require('node:tls').rootCertificates.concat(process.env.NPM_CACHE_CERT).join('\n')" > "$RUNNER_TEMP/lint-stylelint/npm-ca.crt"
           export NPM_CONFIG_CAFILE="$RUNNER_TEMP/lint-stylelint/npm-ca.crt"
         fi
         if [ -n "$NPM_REGISTRY" ]; then
