@@ -175,7 +175,9 @@ triggers follow the "Super-linter equivalent" table of `credfeto-global-pre-comm
 at `.github/actions/lint-<tool>/action.yml` that holds its logic inline (the npm jobs take their Node and npm
 setup from the `npm-install` action, described below): it lists the files changed against
 the merge base with the pull request's base branch, skips with an `ℹ️` message when none match, and otherwise
-installs the tool and lints only those files with the repository's configuration. Nothing runs in a container.
+installs the tool and lints only those files with the repository's configuration. `lint-code-markdownlint` lists its
+files in the job with the `changed-files` action instead (described below) and passes them to its lint action. Nothing
+runs in a container.
 
 Each action pins its tool to an exact version in its `version` input default; callers pass none. Tools are installed
 under the runner's temporary folder and removed when the job ends:
@@ -218,6 +220,24 @@ The XML and Python jobs select files as that repository's pre-commit hooks do (`
 are in the file selection steps of `.github/actions/lint-check-xml`, `.github/actions/lint-xmllint`,
 `.github/actions/lint-flake8` and `.github/actions/lint-pylint`.
 
+### changed-files
+
+`.github/actions/changed-files` lists the files a pull request changed that match a set of git pathspecs. A job calls
+it after a full-history checkout, passing `base-ref` (the branch the pull request targets; `origin/<base-ref>` must be
+fetched) and `pathspecs`, one git pathspec per line, with any magic such as `:(glob,icase)**/*.md` or
+`:(exclude)CHANGELOG.md`. Blank lines and surrounding whitespace are ignored, and each line is passed to git as its own
+argument, so the shell never splits or expands it. It fails when no pathspec is left, because git would then list
+every changed file.
+
+It runs `git diff -z --name-only --diff-filter=d --merge-base "origin/<base-ref>" HEAD -- <pathspecs>`, so deleted
+files are left out, and writes the NUL-separated list to a new scratch file under the runner's temporary folder, a
+different one on every call. It has two outputs: `count`, the number of matching files, and `files`, the path of that
+scratch file. The list is never put in an output itself, so a pull request of any size works.
+
+The `lint-code-markdownlint` job uses it: it selects `*.md` except `CHANGELOG.md`, reports when nothing matched, and
+otherwise installs npm and passes `files` to `lint-markdownlint`, which lints exactly the files listed there. The
+other `lint-code-<tool>` jobs still select their files inside their lint action.
+
 ### npm-install
 
 `.github/actions/npm-install` installs Node (its `node-version` input, `24` by default) and then configures npm for
@@ -232,9 +252,10 @@ NuGet. A job calls it as a step before the action that runs npm, passing `npm-re
 - Otherwise it sets nothing, and npm keeps its defaults.
 
 The `lint-code-eslint`, `lint-code-markdownlint` and `lint-code-stylelint` jobs use it; the `lint-eslint`,
-`lint-markdownlint` and `lint-stylelint` actions no longer set up Node or npm themselves. The step runs even when no
-matching file changed, because only the lint action lists the changed files. When the repository has a lock file,
-`lint-eslint` still points its internal registry URLs (and, when `npm-install` set a registry, its public registry
+`lint-markdownlint` and `lint-stylelint` actions no longer set up Node or npm themselves. In `lint-code-markdownlint`
+the step runs only when `changed-files` found a matching file. In `lint-code-eslint` and `lint-code-stylelint` it runs
+even when no matching file changed, because only the lint action lists the changed files. When the repository has a
+lock file, `lint-eslint` still points its internal registry URLs (and, when `npm-install` set a registry, its public registry
 URLs) at the configured registry before `npm ci`, and puts the lock file back afterwards.
 
 ### python-install
