@@ -1,6 +1,6 @@
 // Maintain in repo: funfair-server-template
 // ESLint flat config, translated from the former .github/linters/.eslintrc.yml.
-// The root eslint.config.js is a symlink to this file.
+// The root eslint.config.cjs is a symlink to this file.
 'use strict';
 
 const tsParser = require('@typescript-eslint/parser');
