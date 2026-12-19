@@ -11,6 +11,10 @@ inputs:
     description: "PEM certificate of the npm registry the runner is configured to use, when that certificate is not publicly trusted"
     required: false
     default: ""
+  npm-registry:
+    description: "http(s) URL of the npm registry to install from; empty uses the registry in the runner's own npm configuration"
+    required: false
+    default: ""
   # ESLint must stay inside @typescript-eslint/parser's ESLint peer range, which the newest ESLint release can be outside.
   # version-source: npm-peer:eslint:fits:parser-version
   version:
@@ -104,15 +108,19 @@ runs:
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: "24"
+        package-manager-cache: false
 
     # A self-hosted runner's npm configuration can point at a registry whose certificate is not publicly trusted, so
     # npm is told to trust that certificate as well when one is given. NPM_CONFIG_CAFILE is not used, because it would
     # replace the publicly trusted certificates, and a runner that uses the public registry could not install anything.
+    # When a registry is given, every npm command uses it with the npm action's retry settings. They are set through npm's
+    # environment variables, because those also override an .npmrc in the repository. The tool install does not prefer
+    # npm's offline cache: it has no lock file, so an out-of-date cached package list makes it fail on a newer version.
     # The flat config imports its plugins and shared configs from the repository's own node_modules, so those are
     # installed first when the root or src has a lock file. As in the npm action, the root is used when both have one, and
     # the internal registry's URLs in the lock file are pointed at the configured registry, because a runner outside the
-    # internal network cannot reach them. npm still checks each package's integrity hash, and the lock file is put back
-    # afterwards.
+    # internal network cannot reach them; the public registry's URLs are too when a registry is given. npm still checks
+    # each package's integrity hash, and the lock file is put back afterwards.
     - name: "Install ESLint"
       if: steps.files.outputs.count != '0'
       shell: bash
@@ -121,16 +129,32 @@ runs:
           printf '%s\n' "$NPM_CACHE_CERT" > "$RUNNER_TEMP/lint-eslint/npm-ca.crt"
           export NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/lint-eslint/npm-ca.crt"
         fi
+        if [ -n "$NPM_REGISTRY" ]; then
+          registry_pattern='^https?://[^[:space:]"\\]+$'
+          if ! [[ "$NPM_REGISTRY" =~ $registry_pattern ]]; then
+            echo "::error::❌ npm-registry must be an http(s) URL without whitespace, double quotes or backslashes"
+            exit 1
+          fi
+          export NPM_CONFIG_REGISTRY="$NPM_REGISTRY"
+          export NPM_CONFIG_FETCH_RETRIES="3"
+          export NPM_CONFIG_FETCH_RETRY_MINTIMEOUT="15000"
+          export NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT="90000"
+        fi
         if [ -n "$NPM_PROJECT" ]; then
           (
             cd "$NPM_PROJECT"
-            registry="$(npm config get registry)"
+            registry="$(npm config get registry | sed 's#/*$##')"
             cp package-lock.json "$RUNNER_TEMP/lint-eslint/package-lock.json"
             trap 'cp "$RUNNER_TEMP/lint-eslint/package-lock.json" package-lock.json' EXIT
             lock="$(< package-lock.json)"
             # Sort order: alphabetical, ascending
-            for prefix in 'http://npm.local:5554/' 'https://npm.local:5555/'; do
-              lock="${lock//"$prefix"/"${registry%/}/"}"
+            prefixes=('http://npm.local:5554/' 'https://npm.local:5555/')
+            if [ -n "$NPM_REGISTRY" ]; then
+              prefixes+=('https://registry.npmjs.org/')
+              export NPM_CONFIG_PREFER_OFFLINE="true"
+            fi
+            for prefix in "${prefixes[@]}"; do
+              lock="${lock//"$prefix"/"$registry/"}"
             done
             printf '%s\n' "$lock" > package-lock.json
             npm ci --ignore-scripts --no-audit --no-fund
@@ -146,6 +170,7 @@ runs:
         TYPESCRIPT_VERSION: "${{inputs.typescript-version}}"
         JITI_VERSION: "${{inputs.jiti-version}}"
         NPM_CACHE_CERT: "${{inputs.npm-cache-cert}}"
+        NPM_REGISTRY: "${{inputs.npm-registry}}"
         NPM_PROJECT: "${{steps.files.outputs.npm-project}}"
 
     # NODE_PATH lets a CommonJS config require @typescript-eslint/parser from the temporary install when the repository
