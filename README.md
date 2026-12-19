@@ -255,8 +255,8 @@ The `lint-code-eslint`, `lint-code-markdownlint` and `lint-code-stylelint` jobs 
 `lint-markdownlint` and `lint-stylelint` actions no longer set up Node or npm themselves. In `lint-code-markdownlint`
 the step runs only when `changed-files` found a matching file. In `lint-code-eslint` and `lint-code-stylelint` it runs
 even when no matching file changed, because only the lint action lists the changed files. When the repository has a
-lock file, `lint-eslint` still points its internal registry URLs (and, when `npm-install` set a registry, its public registry
-URLs) at the configured registry before `npm ci`, and puts the lock file back afterwards.
+lock file, `lint-eslint` runs `npm ci` with it as committed; npm redirects its registry.npmjs.org URLs to the configured
+registry by default.
 
 ### python-install
 
