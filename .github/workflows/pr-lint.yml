@@ -1168,19 +1168,35 @@ jobs:
 
       - *checkout-full-history
 
+      # CHANGELOG.md is written by the changelog tool in its own compact style, so it is not linted.
+      - name: "Select changed Markdown files"
+        id: markdown-files
+        uses: ./.github/actions/changed-files
+        with:
+          base-ref: "${{github.base_ref}}"
+          pathspecs: |
+            :(glob,icase)**/*.md
+            :(exclude)CHANGELOG.md
+
+      - name: "Report no Markdown files"
+        if: steps.markdown-files.outputs.count == '0'
+        shell: bash
+        run: echo "ℹ️ No changed Markdown files; skipping markdownlint"
+
       - *setup-npm-cache
 
-      # Runs even when no Markdown file changed, because only the lint action knows which files it will lint.
       - name: "Install npm"
+        if: steps.markdown-files.outputs.count != '0'
         uses: ./.github/actions/npm-install
         with:
           npm-cache-cert: *npm-cache-cert
           npm-registry: *npm-registry
 
       - name: "Run markdownlint"
+        if: steps.markdown-files.outputs.count != '0'
         uses: ./.github/actions/lint-markdownlint
         with:
-          base-ref: "${{github.base_ref}}"
+          files: "${{steps.markdown-files.outputs.files}}"
 
   # @@required: merge
   lint-code-pylint:

@@ -1,0 +1,61 @@
+--- # List the files a pull request changed that match the given pathspecs
+# Maintain in repo: funfair-server-template
+name: "Changed Files"
+description: >-
+  Lists the files changed against the merge base with origin/base-ref that match the given git pathspecs, leaving out
+  deleted files, and writes them NUL-separated to a scratch file under the runner's temporary folder
+
+inputs:
+  base-ref:
+    description: "Base branch the pull request targets; origin/<base-ref> must be fetched"
+    required: true
+  pathspecs:
+    description: >-
+      Git pathspecs that select the files, one per line, with any magic such as ':(glob,icase)**/*.md' or
+      ':(exclude)CHANGELOG.md'. Blank lines and surrounding whitespace are ignored; at least one pathspec is required
+    required: true
+
+outputs:
+  count:
+    description: "Number of changed files that match the pathspecs"
+    value: "${{steps.changed-files.outputs.count}}"
+  files:
+    description: "Path of the scratch file that holds the matching changed files, each followed by a NUL"
+    value: "${{steps.changed-files.outputs.files}}"
+
+runs:
+  using: composite
+  # Sort order: execution order
+  steps:
+    # The pathspecs are read line by line into an array and passed as separate arguments, so no word splitting or
+    # globbing happens in the shell. Without a pathspec git diff would list every changed file, so none is an error.
+    - name: "List changed files"
+      id: changed-files
+      shell: bash
+      run: |
+        pathspecs=()
+        while IFS= read -r line || [ -n "$line" ]; do
+          line="${line#"${line%%[![:space:]]*}"}"
+          line="${line%"${line##*[![:space:]]}"}"
+          if [ -n "$line" ]; then
+            pathspecs+=("$line")
+          fi
+        done <<< "$PATHSPECS"
+
+        if [ "${#pathspecs[@]}" -eq 0 ]; then
+          echo "::error::changed-files needs at least one pathspec"
+          exit 1
+        fi
+
+        mkdir -p "$RUNNER_TEMP/changed-files"
+        files="$(mktemp "$RUNNER_TEMP/changed-files/files.XXXXXXXXXX")"
+        git diff -z --name-only --diff-filter=d --merge-base "origin/$BASE_REF" HEAD -- "${pathspecs[@]}" > "$files"
+        count="$(tr -cd '\0' < "$files" | wc -c)"
+        echo "ℹ️ $count changed file(s) match the pathspecs"
+        {
+          echo "count=$count"
+          echo "files=$files"
+        } >> "$GITHUB_OUTPUT"
+      env:
+        BASE_REF: "${{inputs.base-ref}}"
+        PATHSPECS: "${{inputs.pathspecs}}"
