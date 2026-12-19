@@ -1444,7 +1444,6 @@ jobs:
         with:
           base-ref: "${{github.base_ref}}"
           pathspecs: |
-            package-lock.json
             :(glob)**/package-lock.json
 
       - name: "Report no package-lock.json files"
