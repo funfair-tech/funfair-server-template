@@ -1,7 +1,7 @@
 --- # Lint changed JavaScript and TypeScript files with ESLint
 # Maintain in repo: funfair-server-template
 name: "Lint: ESLint"
-description: "Installs pinned ESLint and @typescript-eslint/parser from npm and lints the JavaScript and TypeScript files changed against base-ref"
+description: "Installs pinned ESLint, @typescript-eslint/parser and jiti from npm and lints the JavaScript and TypeScript files changed against base-ref"
 
 inputs:
   base-ref:
@@ -29,6 +29,12 @@ inputs:
     description: "TypeScript version to install from npm, as the @typescript-eslint/parser peer dependency"
     required: false
     default: "6.0.3"
+  # ESLint needs jiti 2.2 or later to load a TypeScript flat config, and declares it only as an optional peer dependency.
+  # version-source: npm:jiti
+  jiti-version:
+    description: "jiti version to install from npm, for an ESLint flat config written in TypeScript"
+    required: false
+    default: "2.7.0"
 
 runs:
   using: composite
@@ -131,12 +137,14 @@ runs:
           )
         fi
         npm install --prefix "$RUNNER_TEMP/lint-eslint/npm" --ignore-scripts --no-audit --no-fund --no-save \
-          "eslint@$VERSION" "@typescript-eslint/parser@$PARSER_VERSION" "typescript@$TYPESCRIPT_VERSION"
+          "eslint@$VERSION" "@typescript-eslint/parser@$PARSER_VERSION" "typescript@$TYPESCRIPT_VERSION" \
+          "jiti@$JITI_VERSION"
         echo "ℹ️ Installed ESLint $("$RUNNER_TEMP/lint-eslint/npm/node_modules/.bin/eslint" --version)"
       env:
         VERSION: "${{inputs.version}}"
         PARSER_VERSION: "${{inputs.parser-version}}"
         TYPESCRIPT_VERSION: "${{inputs.typescript-version}}"
+        JITI_VERSION: "${{inputs.jiti-version}}"
         NPM_CACHE_CERT: "${{inputs.npm-cache-cert}}"
         NPM_PROJECT: "${{steps.files.outputs.npm-project}}"
 

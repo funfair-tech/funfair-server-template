@@ -191,7 +191,7 @@ under the runner's temporary folder and removed when the job ends:
 | `lint-code-check-yaml` | `check-yaml` from the `pre-commit-hooks` PyPI package | `*.yml/yaml` |
 | `lint-code-composite-action-lint` | `composite-action-lint` built with a pinned `go install` | `.github/actions/**/action.yml/yaml` |
 | `lint-code-dotenv-linter` | dotenv-linter release binary, verified against the SHA-256 inputs pinned in the action | `.env` / `.env.*` |
-| `lint-code-eslint` | `eslint`, `@typescript-eslint/parser` and `typescript` from npm | `*.js/jsx/ts/tsx`; skipped without an `eslint.config.*` flat config in the root or `src`; only `src` is linted when the root has none |
+| `lint-code-eslint` | `eslint`, `@typescript-eslint/parser`, `typescript` and `jiti` from npm | `*.js/jsx/ts/tsx`; skipped without an `eslint.config.*` flat config in the root or `src`; only `src` is linted when the root has none |
 | `lint-code-flake8` | `flake8` from PyPI | Python files, as pre-commit's `identify` tags them (see below) |
 | `lint-code-hadolint` | Hadolint release binary, verified against the SHA-256 inputs pinned in the action | `Dockerfile*`, except `*.dockerignore` and `*.md` |
 | `lint-code-markdownlint` | `markdownlint-cli` from npm | `*.md`, except `CHANGELOG.md` |
