@@ -1146,12 +1146,17 @@ jobs:
 
       - *setup-npm-cache
 
+      # Runs even when no Markdown file changed, because only the lint action knows which files it will lint.
+      - name: "Install npm"
+        uses: ./.github/actions/npm-install
+        with:
+          npm-cache-cert: *npm-cache-cert
+          npm-registry: *npm-registry
+
       - name: "Run markdownlint"
         uses: ./.github/actions/lint-markdownlint
         with:
           base-ref: "${{github.base_ref}}"
-          npm-cache-cert: *npm-cache-cert
-          npm-registry: *npm-registry
 
   # @@required: merge
   lint-code-pylint:
