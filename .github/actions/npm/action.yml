@@ -126,7 +126,7 @@ runs:
         NPM_REGISTRY: "${{inputs.npm-registry}}"
         NPM_CACHE_CERT: "${{inputs.npm-cache-cert}}"
 
-    # npm-install sets the same retries only when it configures a registry, but the build always uses them, with quiet
+    # npm-install sets the same retries only on a self-hosted runner with a registry, but the build always uses them, with quiet
     # logs, whatever the runner and registry.
     - name: "Npm: Config"
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
