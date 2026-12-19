@@ -1076,12 +1076,26 @@ jobs:
 
       - *checkout-full-history
 
+      - &setup-npm-cache
+        name: "Setup npm Cache"
+        if: env.IS_FORK_PR != 'true'
+        uses: ./.github/actions/setup-build-cache
+        with:
+          use-nuget-cache: "${{vars.USE_NUGET_CACHE}}"
+          npm-cache: "${{vars.NPM_CACHE}}"
+
       - name: "Run ESLint"
         uses: ./.github/actions/lint-eslint
         with:
           base-ref: "${{github.base_ref}}"
-          # Fork code must not get the internal npm registry's certificate.
-          npm-cache-cert: "${{env.IS_FORK_PR != 'true' && vars.NPM_CACHE_CERT || ''}}"
+          # Fork code must not get the internal npm registry or its certificate, and a GitHub-hosted runner cannot reach
+          # that registry. As in the builds, the cache that setup-build-cache puts in env.NPM_REGISTRY is preferred.
+          npm-cache-cert: &npm-cache-cert "${{env.IS_FORK_PR != 'true' && vars.NPM_CACHE_CERT || ''}}"
+          npm-registry: &npm-registry >-
+            ${{env.IS_FORK_PR != 'true'
+            && runner.environment == 'self-hosted'
+            && (env.NPM_REGISTRY || vars.NPM_REGISTRY)
+            || ''}}
 
   # @@required: merge
   lint-code-flake8:
@@ -1129,12 +1143,14 @@ jobs:
 
       - *checkout-full-history
 
+      - *setup-npm-cache
+
       - name: "Run markdownlint"
         uses: ./.github/actions/lint-markdownlint
         with:
           base-ref: "${{github.base_ref}}"
-          # Fork code must not get the internal npm registry's certificate.
-          npm-cache-cert: "${{env.IS_FORK_PR != 'true' && vars.NPM_CACHE_CERT || ''}}"
+          npm-cache-cert: *npm-cache-cert
+          npm-registry: *npm-registry
 
   # @@required: merge
   lint-code-pylint:
@@ -1200,12 +1216,14 @@ jobs:
 
       - *checkout-full-history
 
+      - *setup-npm-cache
+
       - name: "Run Stylelint"
         uses: ./.github/actions/lint-stylelint
         with:
           base-ref: "${{github.base_ref}}"
-          # Fork code must not get the internal npm registry's certificate.
-          npm-cache-cert: "${{env.IS_FORK_PR != 'true' && vars.NPM_CACHE_CERT || ''}}"
+          npm-cache-cert: *npm-cache-cert
+          npm-registry: *npm-registry
 
   # @@required: merge
   lint-code-xmllint:
