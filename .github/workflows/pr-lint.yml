@@ -1089,12 +1089,13 @@ jobs:
         with:
           base-ref: "${{github.base_ref}}"
           # Fork code must not get the internal npm registry or its certificate, and a GitHub-hosted runner cannot reach
-          # that registry. As in the builds, the cache that setup-build-cache puts in env.NPM_REGISTRY is preferred.
+          # that registry. The internal registry comes only from the npm cache, which setup-build-cache puts in
+          # env.NPM_REGISTRY when the cache is in use, and NPM_CACHE_CERT is that cache's certificate.
           npm-cache-cert: &npm-cache-cert "${{env.IS_FORK_PR != 'true' && vars.NPM_CACHE_CERT || ''}}"
           npm-registry: &npm-registry >-
             ${{env.IS_FORK_PR != 'true'
             && runner.environment == 'self-hosted'
-            && (env.NPM_REGISTRY || vars.NPM_REGISTRY)
+            && env.NPM_REGISTRY
             || ''}}
 
   # @@required: merge
