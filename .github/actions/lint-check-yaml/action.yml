@@ -49,10 +49,13 @@ runs:
       env:
         VERSION: "${{inputs.version}}"
 
+    # --unsafe checks the syntax without loading the values, so valid custom tags such as CloudFormation's !Ref or
+    # Ansible's !vault are accepted; it also allows multiple documents. lint-yamllint reports the duplicate keys and
+    # undefined aliases it no longer finds.
     - name: "Run check-yaml"
       if: steps.files.outputs.count != '0'
       shell: bash
-      run: xargs -0 -r -a "$RUNNER_TEMP/lint-check-yaml/files" -- "$RUNNER_TEMP/lint-check-yaml/venv/bin/check-yaml" --allow-multiple-documents --
+      run: xargs -0 -r -a "$RUNNER_TEMP/lint-check-yaml/files" -- "$RUNNER_TEMP/lint-check-yaml/venv/bin/check-yaml" --unsafe --
 
     - name: "Remove check-yaml"
       if: always()
