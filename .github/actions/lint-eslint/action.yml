@@ -111,8 +111,10 @@ runs:
         package-manager-cache: false
 
     # A self-hosted runner's npm configuration can point at a registry whose certificate is not publicly trusted, so
-    # npm is told to trust that certificate as well when one is given. NPM_CONFIG_CAFILE is not used, because it would
-    # replace the publicly trusted certificates, and a runner that uses the public registry could not install anything.
+    # npm is told to trust that certificate as well when one is given. NPM_CONFIG_CAFILE replaces the certificates npm
+    # trusts, and overrides any ca or cafile in the runner's npm configuration, so the file it names holds Node's own
+    # publicly trusted root certificates followed by the given one: a runner that uses the public registry can still
+    # install. NODE_EXTRA_CA_CERTS is not used, because npm ignored it on the self-hosted runners.
     # When a registry is given, every npm command uses it with the npm action's retry settings. They are set through npm's
     # environment variables, because those also override an .npmrc in the repository. The tool install does not prefer
     # npm's offline cache: it has no lock file, so an out-of-date cached package list makes it fail on a newer version.
@@ -126,8 +128,9 @@ runs:
       shell: bash
       run: | # zizmor: ignore[adhoc-packages] only action.yml is distributed, so no lockfile ships; the version input pins it
         if [ -n "$NPM_CACHE_CERT" ]; then
-          printf '%s\n' "$NPM_CACHE_CERT" > "$RUNNER_TEMP/lint-eslint/npm-ca.crt"
-          export NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/lint-eslint/npm-ca.crt"
+          node -p "require('node:tls').rootCertificates.join('\n')" > "$RUNNER_TEMP/lint-eslint/npm-ca.crt"
+          printf '%s\n' "$NPM_CACHE_CERT" >> "$RUNNER_TEMP/lint-eslint/npm-ca.crt"
+          export NPM_CONFIG_CAFILE="$RUNNER_TEMP/lint-eslint/npm-ca.crt"
         fi
         if [ -n "$NPM_REGISTRY" ]; then
           registry_pattern='^https?://[^[:space:]"\\]+$'
