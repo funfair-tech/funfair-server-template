@@ -937,15 +937,16 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      # Symlinks are left out, as the global pre-commit hook's default types: [file] does: identify tags a symlink only as
-      # a symlink.
+      # As the global pre-commit hook's files: ^\.github/workflows/.*\.(yml|yaml)$ does, this takes every .yml and .yaml
+      # file under .github/workflows, in subfolders too, with the extension in that case. Symlinks are left out, as the
+      # hook's default types: [file] does: identify tags a symlink only as a symlink.
       - name: "Select workflow files"
         id: select-files
         uses: ./.github/actions/select-files
         with:
           pathspecs: |
-            :(glob).github/workflows/*.yml
-            :(glob).github/workflows/*.yaml
+            :(glob).github/workflows/**/*.yml
+            :(glob).github/workflows/**/*.yaml
           regular-files: "true"
 
       - &install-python-for-select-files
@@ -1019,25 +1020,24 @@ jobs:
 
       - *checkout-source
 
-      # A template is a regular file with a .json, .template, .yaml or .yml extension and a top-level CloudFormation
-      # format version key: a quoted JSON key, or a YAML key at the start of a line. ?* keeps a file named only by the
-      # extension out, as it has no extension to Node's path.extname. The patterns split the key name with [F] so this
-      # file is not itself taken for a template by tools that search for the plain key name.
+      # As in the global pre-commit hook's CloudFormation check, a template is a file whose name ends in .json, .template,
+      # .yaml or .yml (in that case; \.(yaml|yml|json|template)$) and whose content contains the CloudFormation format
+      # version key name anywhere, as plain text. content-patterns keeps only regular files. The pattern splits the name
+      # with [F], and this comment does not spell it out, so this file is not itself taken for a template by this job or
+      # by the hook, which search for the plain name.
       # Sort order: alphabetical, ascending, case-insensitive
       - name: "Select CloudFormation templates"
         id: select-files
         uses: ./.github/actions/select-files
         with:
           pathspecs: |
-            :(glob,icase)**/?*.json
-            :(glob,icase)**/?*.template
-            :(glob,icase)**/?*.yaml
-            :(glob,icase)**/?*.yml
+            :(glob)**/*.json
+            :(glob)**/*.template
+            :(glob)**/*.yaml
+            :(glob)**/*.yml
           regular-files: "true"
-          # Sort order: JSON key first, then YAML key
           content-patterns: |
-            "AWSTemplate[F]ormatVersion"[ \t\r\n]*:
-            ^AWSTemplate[F]ormatVersion[ \t]*:
+            AWSTemplate[F]ormatVersion
 
       - *install-python-for-select-files
 
@@ -1061,8 +1061,8 @@ jobs:
 
       # As in the global pre-commit hooks (types: [json]), JSON files are the regular files with the extensions and file
       # names pre-commit's identify 2.6.20 tags as json; identify tags a symlink only as a symlink. Extensions match in
-      # any case, but file names match exactly. ?* keeps a file named only by the extension out, as it has no extension
-      # to Python's os.path.splitext, which identify uses.
+      # any case, but file names match exactly. *[!.]* keeps out a name with no extension to Python's os.path.splitext,
+      # which identify uses: one made only of dots and the extension, such as .json or ..json.
       # Sort order: alphabetical, ascending, case-insensitive
       - name: "Select JSON files"
         id: select-files
@@ -1075,13 +1075,13 @@ jobs:
             :(glob)**/.jshintrc
             :(glob)**/.mention-bot
             :(glob)**/Pipfile.lock
-            :(glob,icase)**/?*.ejson
-            :(glob,icase)**/?*.geojson
-            :(glob,icase)**/?*.ipynb
-            :(glob,icase)**/?*.json
-            :(glob,icase)**/?*.jsonld
-            :(glob,icase)**/?*.piskel
-            :(glob,icase)**/?*.xctestplan
+            :(glob,icase)**/*[!.]*.ejson
+            :(glob,icase)**/*[!.]*.geojson
+            :(glob,icase)**/*[!.]*.ipynb
+            :(glob,icase)**/*[!.]*.json
+            :(glob,icase)**/*[!.]*.jsonld
+            :(glob,icase)**/*[!.]*.piskel
+            :(glob,icase)**/*[!.]*.xctestplan
           regular-files: "true"
 
       - *install-python-for-select-files
@@ -1114,42 +1114,42 @@ jobs:
         uses: ./.github/actions/select-files
         with:
           pathspecs: |
-            :(glob,icase)**/?*.csproj
-            :(glob,icase)**/?*.fsproj
-            :(glob,icase)**/?*.gpx
-            :(glob,icase)**/?*.inx
-            :(glob,icase)**/?*.kml
-            :(glob,icase)**/?*.lpi
-            :(glob,icase)**/?*.mscx
-            :(glob,icase)**/?*.pom
-            :(glob,icase)**/?*.props
-            :(glob,icase)**/?*.pyproj
-            :(glob,icase)**/?*.resx
-            :(glob,icase)**/?*.rng
-            :(glob,icase)**/?*.slnx
-            :(glob,icase)**/?*.svg
-            :(glob,icase)**/?*.targets
-            :(glob,icase)**/?*.urdf
-            :(glob,icase)**/?*.vbproj
-            :(glob,icase)**/?*.vcxproj
-            :(glob,icase)**/?*.wixproj
-            :(glob,icase)**/?*.wsdl
-            :(glob,icase)**/?*.wxi
-            :(glob,icase)**/?*.wxl
-            :(glob,icase)**/?*.wxs
-            :(glob,icase)**/?*.xacro
-            :(glob,icase)**/?*.xaml
-            :(glob,icase)**/?*.xcscheme
-            :(glob,icase)**/?*.xcworkspacedata
-            :(glob,icase)**/?*.xhtml
-            :(glob,icase)**/?*.xlf
-            :(glob,icase)**/?*.xliff
-            :(glob,icase)**/?*.xml
-            :(glob,icase)**/?*.xsd
-            :(glob,icase)**/?*.xsl
-            :(glob,icase)**/?*.xslt
-            :(glob,icase)**/?*.yin
-            :(glob,icase)**/?*.zcml
+            :(glob,icase)**/*[!.]*.csproj
+            :(glob,icase)**/*[!.]*.fsproj
+            :(glob,icase)**/*[!.]*.gpx
+            :(glob,icase)**/*[!.]*.inx
+            :(glob,icase)**/*[!.]*.kml
+            :(glob,icase)**/*[!.]*.lpi
+            :(glob,icase)**/*[!.]*.mscx
+            :(glob,icase)**/*[!.]*.pom
+            :(glob,icase)**/*[!.]*.props
+            :(glob,icase)**/*[!.]*.pyproj
+            :(glob,icase)**/*[!.]*.resx
+            :(glob,icase)**/*[!.]*.rng
+            :(glob,icase)**/*[!.]*.slnx
+            :(glob,icase)**/*[!.]*.svg
+            :(glob,icase)**/*[!.]*.targets
+            :(glob,icase)**/*[!.]*.urdf
+            :(glob,icase)**/*[!.]*.vbproj
+            :(glob,icase)**/*[!.]*.vcxproj
+            :(glob,icase)**/*[!.]*.wixproj
+            :(glob,icase)**/*[!.]*.wsdl
+            :(glob,icase)**/*[!.]*.wxi
+            :(glob,icase)**/*[!.]*.wxl
+            :(glob,icase)**/*[!.]*.wxs
+            :(glob,icase)**/*[!.]*.xacro
+            :(glob,icase)**/*[!.]*.xaml
+            :(glob,icase)**/*[!.]*.xcscheme
+            :(glob,icase)**/*[!.]*.xcworkspacedata
+            :(glob,icase)**/*[!.]*.xhtml
+            :(glob,icase)**/*[!.]*.xlf
+            :(glob,icase)**/*[!.]*.xliff
+            :(glob,icase)**/*[!.]*.xml
+            :(glob,icase)**/*[!.]*.xsd
+            :(glob,icase)**/*[!.]*.xsl
+            :(glob,icase)**/*[!.]*.xslt
+            :(glob,icase)**/*[!.]*.yin
+            :(glob,icase)**/*[!.]*.zcml
           regular-files: "true"
 
       - *install-python-for-select-files
@@ -1172,17 +1172,26 @@ jobs:
 
       - *checkout-source
 
-      # As in the global pre-commit hooks (types: [yaml]), YAML files are regular files, as identify tags a symlink only
-      # as a symlink. ?* keeps a file named only by the extension out, as it has no extension to Python's
-      # os.path.splitext, which identify uses.
+      # As in the global pre-commit hooks (types: [yaml]), YAML files are the regular files with the extensions and file
+      # names pre-commit's identify 2.6.20 tags as yaml; identify tags a symlink only as a symlink. Extensions match in
+      # any case, but file names match exactly. *[!.]* keeps out a name with no extension to Python's os.path.splitext,
+      # which identify uses: one made only of dots and the extension, such as .yml or ..yml.
+      # Sort order: alphabetical, ascending, case-insensitive
       - &select-yaml-files
         name: "Select YAML files"
         id: select-files
         uses: ./.github/actions/select-files
         with:
           pathspecs: |
-            :(glob,icase)**/?*.yml
-            :(glob,icase)**/?*.yaml
+            :(glob)**/.ansible-lint
+            :(glob)**/.clang-format
+            :(glob)**/.clang-tidy
+            :(glob)**/.salt-lint
+            :(glob)**/.yamllint
+            :(glob,icase)**/*[!.]*.eyaml
+            :(glob,icase)**/*[!.]*.yaml
+            :(glob,icase)**/*[!.]*.yamlld
+            :(glob,icase)**/*[!.]*.yml
           regular-files: "true"
 
       - *install-python-for-select-files
@@ -1205,15 +1214,16 @@ jobs:
 
       - *checkout-source
 
-      # Symlinks are left out, as the global pre-commit hook's default types: [file] does: identify tags a symlink only as
-      # a symlink.
+      # As the global pre-commit hook's files: ^\.github/actions/.*\.(yml|yaml)$ does, this takes every .yml and .yaml
+      # file under .github/actions, not only action.yml, with the extension in that case. Symlinks are left out, as the
+      # hook's default types: [file] does: identify tags a symlink only as a symlink.
       - name: "Select composite actions"
         id: select-files
         uses: ./.github/actions/select-files
         with:
           pathspecs: |
-            :(glob).github/actions/**/action.yml
-            :(glob).github/actions/**/action.yaml
+            :(glob).github/actions/**/*.yml
+            :(glob).github/actions/**/*.yaml
           regular-files: "true"
 
       - name: "Run composite-action-lint"
@@ -1234,15 +1244,16 @@ jobs:
 
       - *checkout-source
 
-      # Symlinks are left out, as the global pre-commit hook's default types: [file] does: identify tags a symlink only as
-      # a symlink.
+      # As the global pre-commit hook's files: (^|/)\.env(\.[^/]+)?$ does, this takes .env and .env.<suffix> files, where
+      # the suffix is not empty, so .env. alone is left out. Symlinks are left out, as the hook's default types: [file]
+      # does: identify tags a symlink only as a symlink.
       - name: "Select .env files"
         id: select-files
         uses: ./.github/actions/select-files
         with:
           pathspecs: |
             :(glob)**/.env
-            :(glob)**/.env.*
+            :(glob)**/.env.?*
           regular-files: "true"
 
       - name: "Run dotenv-linter"
@@ -1263,19 +1274,20 @@ jobs:
 
       - *checkout-source
 
-      # Symlinks are left out. Whether the root or only src has an ESLint flat config is the lint action's concern, as it
-      # depends on the repository rather than on the selected files. ?* keeps a file named only by the extension out, as
-      # it has no extension to Node's path.extname.
+      # As the global pre-commit hook's files: \.(ts|tsx|js|jsx)$ does, this takes every file whose name ends in one of
+      # those extensions, in that case, a name such as .js included. Symlinks are left out, as the hook's default types:
+      # [file] does: identify tags a symlink only as a symlink. Whether the root or only src has an ESLint flat config is
+      # the lint action's concern, as it depends on the repository rather than on the selected files.
       # Sort order: alphabetical, ascending, case-insensitive
       - name: "Select JavaScript and TypeScript files"
         id: select-files
         uses: ./.github/actions/select-files
         with:
           pathspecs: |
-            :(glob,icase)**/?*.js
-            :(glob,icase)**/?*.jsx
-            :(glob,icase)**/?*.ts
-            :(glob,icase)**/?*.tsx
+            :(glob)**/*.js
+            :(glob)**/*.jsx
+            :(glob)**/*.ts
+            :(glob)**/*.tsx
           regular-files: "true"
 
       - &setup-npm-cache
@@ -1321,12 +1333,16 @@ jobs:
 
       # As in the global pre-commit hooks (types: [python]), a Python file is what pre-commit's identify 2.6.20 tags as
       # python: a regular file (identify tags a symlink as a symlink) with a python extension or file name, or else an
-      # executable one whose shebang names a python interpreter. Extensions match in any case, but .pdbrc and wscript
-      # (alone or as a dot-separated part of the name) match exactly. ?* keeps a file named only by the extension out,
-      # as it has no extension to Node's path.extname.
-      # The first-line pattern takes the interpreter's base name from the first word of the shebang or, after env, from
-      # the first word that does not start with -, so "#!/usr/bin/env -S python3 -u" names python3, and accepts python,
-      # python2 or python3 with any .x suffix, as identify drops trailing .x parts until a name matches.
+      # executable one whose shebang names a python interpreter. Extensions match in any case, but file names match
+      # exactly. *[!.]* keeps out a name with no extension to Python's os.path.splitext, which identify uses: one made
+      # only of dots and the extension, such as .py or ..py.
+      # wscript also counts as a dot-separated part of the name, but identify takes only the first part that is one of
+      # its dotless file names, so the path pattern leaves out a name such as README.wscript, where an earlier part is
+      # another of them.
+      # The first-line pattern follows identify's shebang parsing: the line must be printable ASCII, a leading
+      # /usr/bin/env or /usr/bin/env -S (exactly that path) is dropped, and the base name of the next word must be
+      # python, python2 or python3, with any .x suffix, as identify drops trailing .x parts until a name matches. Words
+      # are split on spaces, tabs and CRs, as shlex does.
       # Sort order: alphabetical, ascending, case-insensitive
       - &select-python-files
         name: "Select Python files"
@@ -1334,21 +1350,19 @@ jobs:
         uses: ./.github/actions/select-files
         with:
           pathspecs: |
-            :(glob)**/*.wscript
-            :(glob)**/*.wscript.*
             :(glob)**/.pdbrc
-            :(glob)**/wscript
-            :(glob)**/wscript.*
-            :(glob,icase)**/?*.gyp
-            :(glob,icase)**/?*.gypi
-            :(glob,icase)**/?*.py
-            :(glob,icase)**/?*.pyt
-            :(glob,icase)**/?*.pyw
-            :(glob,icase)**/?*.tac
-            :(glob,icase)**/?*.wsgi
+            :(glob,icase)**/*[!.]*.gyp
+            :(glob,icase)**/*[!.]*.gypi
+            :(glob,icase)**/*[!.]*.py
+            :(glob,icase)**/*[!.]*.pyt
+            :(glob,icase)**/*[!.]*.pyw
+            :(glob,icase)**/*[!.]*.tac
+            :(glob,icase)**/*[!.]*.wsgi
+          path-patterns: |
+            (?:^|/)(?:(?!(?:AUTHORS|Brewfile|BUILD|CHANGELOG|Containerfile|CONTRIBUTING|COPYING|direnvrc|Dockerfile|Fastfile|Gemfile|GNUmakefile|Jenkinsfile|LICENSE|MAINTAINERS|Makefile|makefile|NEWS|NOTICE|PATENTS|Pipfile|PKGBUILD|pylintrc|Rakefile|README|SConscript|SConstruct|SCsub|Tiltfile|Vagrantfile|WORKSPACE)\.)[^/.]*\.)*wscript(?:\.[^/]*)?$
           regular-files: "true"
           first-line-patterns: |
-            :(executable)^#!\s*(?:[^ \t]*/)?(?:env/*(?:[ \t]+-[^ \t]*)*[ \t]+(?:(?:[^ \t-][^ \t]*)?/)?)?python[23]?(?:\.[^ \t/\r\u2028\u2029]*)?/*(?:[ \t]|\s*$)
+            :(executable)^#!(?=[\x20-\x7E\t\v\f\r]*$)[\t\v\f\r\x20]*(?:/usr/bin/env[\t\r\x20]+(?:-S[\t\r\x20]+)?)?(?:[^\t\r\x20"'\\]*/)?python[23]?(?:\.[^\t\r\x20"'\\/]*)?(?:[\t\r\x20]|[\v\f]*$)
 
       - *install-python-for-select-files
 
@@ -1370,17 +1384,16 @@ jobs:
 
       - *checkout-source
 
-      # Dockerfile* also matches files that are not Dockerfiles and that Hadolint cannot parse: BuildKit's per-Dockerfile
-      # ignore files, such as Dockerfile.dockerignore, and notes, such as Dockerfile.md. Symlinks are left out, as the
-      # global pre-commit hook's default types: [file] does: identify tags a symlink only as a symlink.
+      # As the global pre-commit hook's files: (^|/)Dockerfile[^/]*$ does, this takes every file whose name starts with
+      # Dockerfile, in that case. The hook has no exclude, so names such as Dockerfile.dockerignore and Dockerfile.md are
+      # taken too. Symlinks are left out, as the hook's default types: [file] does: identify tags a symlink only as a
+      # symlink.
       - name: "Select Dockerfiles"
         id: select-files
         uses: ./.github/actions/select-files
         with:
           pathspecs: |
             :(glob)**/Dockerfile*
-            :(exclude,glob,icase)**/*.dockerignore
-            :(exclude,glob,icase)**/*.md
           regular-files: "true"
 
       - name: "Run Hadolint"
@@ -1401,17 +1414,21 @@ jobs:
 
       - *checkout-source
 
-      # As in the global pre-commit hooks (types: [markdown]), Markdown files are regular files, as identify tags a
-      # symlink only as a symlink. ?* keeps a file named only by the extension out, as it has no extension to Python's
-      # os.path.splitext, which identify uses. CHANGELOG.md is written by the changelog tool in its own compact style, so
-      # it is not linted.
+      # As in the global pre-commit hooks (types: [markdown]), Markdown files are the regular files with the extensions
+      # pre-commit's identify 2.6.20 tags as markdown; identify tags a symlink only as a symlink. *[!.]* keeps out a name
+      # with no extension to Python's os.path.splitext, which identify uses: one made only of dots and the extension,
+      # such as .md or ..md. CHANGELOG.md is written by the changelog tool in its own compact style, so, as the hook's
+      # exclude: ^CHANGELOG\.md$ does, the root one is not linted; [d] makes that exclude a wildcard pathspec, which
+      # matches only that path and not the files under a folder of that name, as a literal pathspec would.
+      # Sort order: alphabetical, ascending, case-insensitive, then the exclude
       - name: "Select Markdown files"
         id: select-files
         uses: ./.github/actions/select-files
         with:
           pathspecs: |
-            :(glob,icase)**/?*.md
-            :(exclude)CHANGELOG.md
+            :(glob,icase)**/*[!.]*.markdown
+            :(glob,icase)**/*[!.]*.md
+            :(exclude,glob)CHANGELOG.m[d]
           regular-files: "true"
 
       - *setup-npm-cache
@@ -1436,6 +1453,9 @@ jobs:
 
       - *checkout-source
 
+      # As the global pre-commit hook's clean-package-lock-registry does, this takes every tracked name matching
+      # (^|/)package-lock\.json$. That script then skips a name that is not a file to [ -f ], which follows symlinks, so
+      # a symlink to a lock file counts; select-files has no such test, so a symlink to anything else is kept too.
       - name: "Select package-lock.json files"
         id: select-files
         uses: ./.github/actions/select-files
@@ -1483,26 +1503,46 @@ jobs:
 
       - *checkout-source
 
-      # As in the global pre-commit hooks, a shell script is a regular file found by its extension (in any case) or its
-      # shebang, and an extensionless library by a first-line "# shellcheck shell=..." directive. ?* keeps a file named
-      # only by the extension out, as it has no extension to Node's path.extname; its shebang still counts.
-      # The shebang pattern takes the interpreter's base name from the first word of the shebang or, after env, from the
-      # first word that does not start with -, so "#!/usr/bin/env -S bash -e" and "#!/bin/bash -e" both name bash.
+      # As in the global pre-commit hooks, a shell script is what pre-commit's identify 2.6.20 tags as shell (the
+      # shellcheck hook's types: [shell]): a regular file (identify tags a symlink as a symlink) with a shell extension or
+      # file name, or else an executable one whose shebang names a shell. Extensions match in any case, but file names
+      # match exactly. *[!.]* keeps out a name with no extension to Python's os.path.splitext, which identify uses: one
+      # made only of dots and the extension, such as .sh or ..sh. The shellcheck-libraries hook adds a regular file whose
+      # name has no dot and whose first line is a "# shellcheck shell=..." directive.
+      # direnvrc and PKGBUILD also count as a dot-separated part of the name, but identify takes only the first part that
+      # is one of its dotless file names, so the path pattern leaves out a name such as README.PKGBUILD, where an earlier
+      # part is another of them.
+      # The shebang pattern follows identify's shebang parsing as the one in lint-code-flake8 does, for the shells
+      # identify knows. The directive pattern is the hook's, with [[:space:]] written out.
       # Sort order: alphabetical, ascending, case-insensitive
       - name: "Select shell scripts"
         id: select-files
         uses: ./.github/actions/select-files
         with:
           pathspecs: |
-            :(glob,icase)**/?*.bash
-            :(glob,icase)**/?*.bats
-            :(glob,icase)**/?*.ksh
-            :(glob,icase)**/?*.sh
+            :(glob)**/.bash_aliases
+            :(glob)**/.bash_profile
+            :(glob)**/.bashrc
+            :(glob)**/.cshrc
+            :(glob)**/.envrc
+            :(glob)**/.profile
+            :(glob)**/.zlogin
+            :(glob)**/.zlogout
+            :(glob)**/.zprofile
+            :(glob)**/.zshenv
+            :(glob)**/.zshrc
+            :(glob,icase)**/*[!.]*.bash
+            :(glob,icase)**/*[!.]*.bats
+            :(glob,icase)**/*[!.]*.csh
+            :(glob,icase)**/*[!.]*.sh
+            :(glob,icase)**/*[!.]*.zsh
+          path-patterns: |
+            (?:^|/)(?:(?!(?:AUTHORS|Brewfile|BUILD|CHANGELOG|Containerfile|CONTRIBUTING|COPYING|Dockerfile|Fastfile|Gemfile|GNUmakefile|Jenkinsfile|LICENSE|MAINTAINERS|Makefile|makefile|NEWS|NOTICE|PATENTS|Pipfile|pylintrc|Rakefile|README|SConscript|SConstruct|SCsub|Tiltfile|Vagrantfile|WORKSPACE|wscript)\.)[^/.]*\.)*(?:direnvrc|PKGBUILD)(?:\.[^/]*)?$
           regular-files: "true"
           # Sort order: shebang first, then directive
           first-line-patterns: |
-            ^#!\s*(?:[^ \t]*/)?(?:env/*(?:[ \t]+-[^ \t]*)*[ \t]+(?:(?:[^ \t-][^ \t]*)?/)?)?(?:bash|bats|dash|ksh|sh)/*(?:[ \t]|\s*$)
-            :(extensionless)^#[ \t]*shellcheck[ \t]+(.*[ \t])?shell=
+            :(executable)^#!(?=[\x20-\x7E\t\v\f\r]*$)[\t\v\f\r\x20]*(?:/usr/bin/env[\t\r\x20]+(?:-S[\t\r\x20]+)?)?(?:[^\t\r\x20"'\\]*/)?(?:ash|bash|bats|cbsd|csh|dash|ksh|sh|tcsh|zsh)(?:\.[^\t\r\x20"'\\/]*)?(?:[\t\r\x20]|[\v\f]*$)
+            :(extensionless)^#[\t\v\f\r\x20]*shellcheck[\t\v\f\r\x20]+(?:[^\n]*[\t\v\f\r\x20])?shell=
 
       - *install-python-for-select-files
 
@@ -1524,12 +1564,14 @@ jobs:
 
       - *checkout-source
 
+      # As the global pre-commit hook's SQL check does (it runs when any tracked name matches \.sql$, with no file type
+      # test), this takes every tracked file whose name ends in .sql, in that case, symlinks included.
       - name: "Select SQL files"
         id: select-files
         uses: ./.github/actions/select-files
         with:
           pathspecs: |
-            :(glob,icase)**/*.sql
+            :(glob)**/*.sql
 
       - *install-python-for-select-files
 
@@ -1551,14 +1593,14 @@ jobs:
 
       - *checkout-source
 
-      # Symlinks are left out, as the global pre-commit hook's default types: [file] does: identify tags a symlink only as
-      # a symlink.
+      # As the global pre-commit hook's files: \.css$ does, this takes every file whose name ends in .css, in that case.
+      # Symlinks are left out, as the hook's default types: [file] does: identify tags a symlink only as a symlink.
       - name: "Select CSS files"
         id: select-files
         uses: ./.github/actions/select-files
         with:
           pathspecs: |
-            :(glob,icase)**/*.css
+            :(glob)**/*.css
           regular-files: "true"
 
       - *setup-npm-cache
