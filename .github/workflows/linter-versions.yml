@@ -36,7 +36,7 @@ on:
     # Sort order: this workflow first, then actions alphabetical, ascending, case-insensitive
     paths:
       - ".github/workflows/linter-versions.yml"
-      - ".github/actions/cfn-lint/**"
+      - ".github/actions/cfn-lint-install/**"
       - ".github/actions/commit/**"
       - ".github/actions/filter-file-types/**"
       - ".github/actions/lint-*/**"
