@@ -212,7 +212,7 @@ under the runner's temporary folder and removed when the job ends:
 | `lint-code-markdownlint` | `markdownlint-cli` from npm | `*.md/markdown`, except the root `CHANGELOG.md` |
 | `lint-code-package-lock` | `actions/github-script`, with the check inline in `.github/actions/lint-package-lock` (see below) | `package-lock.json` |
 | `lint-code-pylint` | `pylint` from PyPI | Python files, as pre-commit's `identify` tags them (see below) |
-| `lint-code-shellcheck` | ShellCheck from the `shellcheck-py` PyPI package, run as the global `run-shellcheck` script runs it: one process per file, under a memory cap (`SHELLCHECK_MEMORY_LIMIT_BYTES`, default 6 GiB, set with `prlimit --as`, or `ulimit -v` when `prlimit` is not installed) and a time cap (`SHELLCHECK_TIMEOUT_SECONDS`, default 120 seconds, killed 10 seconds later), where 0 disables a cap; it fails with exit 1 for findings and 2 when a file could not be checked | Shell scripts, as pre-commit's `identify` tags them (see below), and dotless files whose first line is a `# shellcheck shell=...` directive |
+| `lint-code-shellcheck` | ShellCheck from the `shellcheck-py` PyPI package, run through the shared `run-shellcheck-wrapper` action (see below), a port of the global `run-shellcheck` script: one process per file, under its memory and time caps; it fails with exit 1 for findings and 2 when a file could not be checked | Shell scripts, as pre-commit's `identify` tags them (see below), and dotless files whose first line is a `# shellcheck shell=...` directive |
 | `lint-code-sqlfluff` | `sqlfluff` from PyPI | `*.sql` |
 | `lint-code-stylelint` | `stylelint` and `stylelint-config-standard` from npm | `*.css` |
 | `lint-code-trivy` | Trivy release binary, verified against the SHA-256 inputs pinned in the action | The whole repository, scanned once for HIGH and CRITICAL dependency vulnerabilities, when any `package-lock.json`, `packages.lock.json`, `go.sum`, `requirements*.txt`, `Gemfile.lock`, `poetry.lock` or `Pipfile.lock` is tracked, as the global pre-commit hook does |
@@ -552,6 +552,30 @@ always runs.
 
 The deployment's `cfn-lint` action no longer sets up Python either: `deploy.yml` calls `python-install` before it. The
 `sql` action, which runs `lint-sqlfluff` in SQL builds, calls `python-install` itself before that step.
+
+### run-shellcheck-wrapper
+
+`.github/actions/run-shellcheck-wrapper` writes an executable `run-shellcheck` wrapper, a port of the global pre-commit
+hook's `src/scripts/run-shellcheck`, so an action that runs ShellCheck applies the same per-process memory and time
+caps as the global hook from one copy of the logic. The script is embedded in `action.yml` and written out with a quoted heredoc, because
+only `action.yml` is carried to other repositories.
+
+<!-- Sort order: input order in the action -->
+
+- `directory`: the folder to write the wrapper into; the calling action removes it when it has finished.
+- `shellcheck`: the absolute path of the pinned ShellCheck the wrapper runs. It is written into the wrapper, where the
+  global script looks `shellcheck` up on `PATH`, so the wrapper never runs the runner's own unpinned ShellCheck, even
+  when another tool starts it with a different `PATH`.
+
+Its `path` output is the wrapper's absolute path. The wrapper takes the global script's arguments: shellcheck options,
+then `--` (or the first argument that does not start with `-`) and the files, each checked by its own shellcheck process;
+when any argument is `-` (shellcheck reading stdin, as actionlint calls it) the whole command line runs unchanged as one
+process. Each process runs under a memory cap (`SHELLCHECK_MEMORY_LIMIT_BYTES`, default 6 GiB, set with `prlimit --as`,
+or `ulimit -v` when `prlimit` is not installed) and a time cap (`SHELLCHECK_TIMEOUT_SECONDS`, default 120 seconds,
+killed 10 seconds later), where 0 disables a cap. It exits 0 when every file is clean, 1 for findings and 2 when a file
+could not be checked, naming each such file on stderr.
+
+The `lint-shellcheck` action uses it.
 
 ### Linter version updates
 
