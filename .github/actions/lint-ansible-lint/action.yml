@@ -1,15 +1,11 @@
---- # Lint the repository's Ansible directory with ansible-lint
+--- # Lint the repository, except .github, with ansible-lint
 # Maintain in repo: funfair-server-template
 name: "Lint: ansible-lint"
 description: >-
-  Installs a pinned ansible-lint from PyPI into a virtual environment and lints the given Ansible directory with the
-  repository's configuration. Needs Python from an earlier python-install step (or a runner that has it)
+  Installs a pinned ansible-lint from PyPI into a virtual environment and lints the whole repository except .github
+  with the repository's configuration. Needs Python from an earlier python-install step (or a runner that has it)
 
 inputs:
-  directory:
-    description: "Ansible directory to lint, relative to the workspace root; it must exist"
-    required: false
-    default: "ansible"
   # version-source: pypi:ansible-lint
   version:
     description: "ansible-lint version to install from PyPI"
@@ -29,14 +25,13 @@ runs:
       env:
         VERSION: "${{inputs.version}}"
 
-    # Super-Linter linted the whole ANSIBLE_DIRECTORY whenever it existed, so the directory is passed rather than the
-    # selected files; ansible-lint runs from the workspace root so the root .ansible-lint configuration still applies.
+    # As the global pre-commit hook does (ansible-lint -v --force-color --exclude .github, with pass_filenames: false
+    # and always_run: true), the whole project except .github is linted on every run rather than the selected files;
+    # ansible-lint runs from the workspace root so the root .ansible-lint configuration still applies.
     - name: "Run ansible-lint"
       shell: bash
       run: |
-        PATH="$RUNNER_TEMP/lint-ansible-lint/venv/bin:$PATH" ansible-lint -v --force-color -- "$DIRECTORY"
-      env:
-        DIRECTORY: "${{inputs.directory}}"
+        PATH="$RUNNER_TEMP/lint-ansible-lint/venv/bin:$PATH" ansible-lint -v --force-color --exclude .github
 
     - name: "Remove ansible-lint"
       if: always()
