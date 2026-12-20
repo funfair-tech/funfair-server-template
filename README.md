@@ -183,7 +183,9 @@ and otherwise installs the tool and lints those files with the repository's conf
 container.
 
 Each action pins its tool to an exact version in its `version` input default; callers pass none. `pre-commit-hooks` is
-pinned once, in the `lint-pre-commit-hooks-install` action that both shared actions install it through. Tools are
+pinned once, in the `lint-pre-commit-hooks-install` action that both shared actions install it through, and `cfn-lint`
+once, in the `cfn-lint-install` action that `lint-cfn-lint` and the deployment's `cfn-lint` action install it
+through. Tools are
 installed under the runner's temporary folder and removed when the job ends:
 
 <!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
@@ -192,7 +194,7 @@ installed under the runner's temporary folder and removed when the job ends:
 | --- | --- | --- |
 | `lint-code-actionlint` | actionlint release binary, installed by the shared `install-release-binary` action (see below) and verified against the SHA-256 inputs pinned in the action, with ShellCheck from the `shellcheck-py` PyPI package for `run:` scripts, run through the shared `run-shellcheck-wrapper` action (see below) under the global `run-shellcheck` script's memory and time caps, as the global hook's `actionlint -shellcheck=run-shellcheck` does | `*.yml/yaml` anywhere under `.github/workflows` |
 | `lint-code-ansible-lint` | `ansible-lint` from PyPI | The whole repository except `.github` on every pull request, as the global pre-commit hook's `ansible-lint -v --force-color --exclude .github` does |
-| `lint-code-cfn-lint` | `cfn-lint` from PyPI | `*.yaml/yml/json/template` (in that case) whose content contains `AWSTemplateFormatVersion` |
+| `lint-code-cfn-lint` | `cfn-lint` from PyPI, installed by the shared `cfn-lint-install` action (see below) | `*.yaml/yml/json/template` (in that case) whose content contains `AWSTemplateFormatVersion` |
 | `lint-code-check-compose-volumes` | `actions/github-script`, with the check inline in `.github/actions/lint-check-compose-volumes` (see below) | `compose.yml/yaml`, `docker-compose.yml/yaml` and `[docker-]compose.<suffix>.yml/yaml`, as the global pre-commit hook's `files` regular expression takes them |
 | `lint-code-check-end-of-file` | `end-of-file-fixer` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hooks-fixer` action (see below), so it only reports the files it would change and never changes the checkout | Text files, as pre-commit's `identify` tags them (see `filter-file-types` below), except the root `CHANGELOG.md`, as the global pre-commit hook's `exclude` does |
 | `lint-code-check-executables-have-shebangs` | `check-executables-have-shebangs` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hook` action (see below) | Executable text files, as pre-commit's `identify` tags them (see `filter-file-types` below), with no exclusions, because the global pre-commit hook has no `exclude` |
@@ -396,6 +398,25 @@ The `lint-code-check-end-of-file`, `lint-code-check-mixed-line-ending`,
 `lint-code-check-shebang-scripts-are-executable`, `lint-code-check-trailing-whitespace` and
 `lint-code-detect-private-key` jobs use it with `types: text`, and the `lint-code-check-executables-have-shebangs` job
 with `types: text executable`.
+
+### cfn-lint-install
+
+`.github/actions/cfn-lint-install` holds the repository's only pin of the `cfn-lint` PyPI package, in its `version`
+input default, which the linter version updates (see below) bump like every other pin. It installs that version into
+a virtual environment at the path under the runner's temporary folder named by `venv`, which must be relative: one or
+more names of lower-case letters, digits and hyphens, separated by single slashes, none starting with a hyphen, so it
+cannot leave the temporary folder. Its `path` output is the installed `cfn-lint`'s absolute path.
+
+<!-- Sort order: alphabetical by action name, ascending, case-insensitive -->
+
+- The deployment's `cfn-lint` action, which `deploy.yml` runs before the AWS deployment, installs into
+  `cfn-lint/<commit>-<run id>-<run number>-<attempt>`, a folder of its own under a shared `cfn-lint` folder because
+  concurrent deployments can share a runner. Its cleanup removes that folder, and the shared folder only once it is
+  empty.
+- `lint-cfn-lint` installs into `lint-cfn-lint/venv` and removes `lint-cfn-lint` when it ends.
+
+Each caller's own `version` input is empty by default and, when given, is passed on as `version-override`, which takes
+the place of the pin.
 
 ### install-release-binary
 
@@ -670,8 +691,8 @@ writes it in the same commit; if an asset is missing or a download or hash fails
 failure is reported. `lint-actionlint`, `lint-dotenv-linter`, `lint-hadolint` and `lint-trivy` use this for their
 `sha256-x86_64` and `sha256-aarch64` inputs, which they pass to the shared `install-release-binary` action; that action
 carries no annotations of its own, so the pins and their links stay in each tool's action.
-This covers every action under `.github/actions`, not only the `lint-*` ones: the deployment's `cfn-lint` action
-carries the same annotated cfn-lint `version` as `lint-cfn-lint`, so both are bumped together.
+This covers every action under `.github/actions`, not only the `lint-*` ones: cfn-lint is pinned once, in
+`cfn-lint-install`, which both the deployment's `cfn-lint` action and `lint-cfn-lint` install it through.
 An npm package that must fit another input of the same action uses `npm-peer:<package>:fits:<input>`: the newest
 stable `<package>` inside the peer range that the npm package pinned by `<input>` declares for it. It is resolved after
 that action's other inputs, against the version `<input>` was just bumped to, so the pair is bumped together:
