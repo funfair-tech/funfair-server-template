@@ -9,10 +9,6 @@ inputs:
   files:
     description: "Path of a file that holds the CloudFormation templates to lint, each followed by a NUL, as select-files writes it"
     required: true
-  version:
-    description: "cfn-lint version to install from PyPI; empty installs the version cfn-lint-install pins"
-    required: false
-    default: ""
 
 runs:
   using: composite
@@ -23,7 +19,6 @@ runs:
       uses: ./.github/actions/cfn-lint-install
       with:
         venv: "lint-cfn-lint/venv"
-        version-override: "${{inputs.version}}"
 
     # When .cfnlintrc ignores every template it is given, cfn-lint reads a template from standard input instead and fails on
     # the empty one. --list-templates names the templates that are left, or None when there are none, so only those are

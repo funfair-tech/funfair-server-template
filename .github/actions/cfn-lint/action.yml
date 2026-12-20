@@ -9,10 +9,6 @@ inputs:
   template:
     description: "Path to the CloudFormation template file to lint"
     required: true
-  version:
-    description: "cfn-lint version to install from PyPI; empty installs the version cfn-lint-install pins"
-    required: false
-    default: ""
 
 runs:
   using: composite
@@ -36,7 +32,6 @@ runs:
       uses: ./.github/actions/cfn-lint-install
       with:
         venv: "${{steps.venv.outputs.venv}}"
-        version-override: "${{inputs.version}}"
 
     - name: "Run Cloud Formation Linter"
       shell: bash

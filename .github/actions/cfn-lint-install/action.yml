@@ -18,10 +18,6 @@ inputs:
     description: "cfn-lint version to install from PyPI"
     required: false
     default: "1.64.0"
-  version-override:
-    description: "cfn-lint version to install in place of version; empty installs version"
-    required: false
-    default: ""
 
 outputs:
   path:
@@ -54,4 +50,4 @@ runs:
         echo "ℹ️ Installed cfn-lint $VERSION"
       env:
         VENV: "${{inputs.venv}}"
-        VERSION: "${{inputs.version-override || inputs.version}}"
+        VERSION: "${{inputs.version}}"

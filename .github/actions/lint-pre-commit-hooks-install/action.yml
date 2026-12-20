@@ -21,10 +21,6 @@ inputs:
     description: "pre-commit-hooks version to install from PyPI"
     required: false
     default: "6.0.0"
-  version-override:
-    description: "pre-commit-hooks version to install in place of version; empty installs version"
-    required: false
-    default: ""
 
 outputs:
   bin:
@@ -68,4 +64,4 @@ runs:
       env:
         FOLDER: "${{inputs.folder}}"
         HOOK: "${{inputs.hook}}"
-        VERSION: "${{inputs.version-override || inputs.version}}"
+        VERSION: "${{inputs.version}}"

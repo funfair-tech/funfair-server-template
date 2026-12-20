@@ -423,9 +423,6 @@ cannot leave the temporary folder. Its `path` output is the installed `cfn-lint`
   empty.
 - `lint-cfn-lint` installs into `lint-cfn-lint/venv` and removes `lint-cfn-lint` when it ends.
 
-Each caller's own `version` input is empty by default and, when given, is passed on as `version-override`, which takes
-the place of the pin.
-
 ### install-release-binary
 
 `.github/actions/install-release-binary` downloads one asset of a pinned GitHub release for the runner's architecture
@@ -498,8 +495,7 @@ in its `version` input default, which the linter version updates (see below) bum
 that version into a virtual environment in the folder under the runner's temporary folder named by `folder`, fails
 unless `folder` and `hook` are bare names of lower-case letters and hyphens and the package installed `hook`, and
 returns the virtual environment's `bin` folder in its `bin` output. `lint-pre-commit-hook` and
-`lint-pre-commit-hooks-fixer` install the package through it and remove the folder themselves. Their own `version`
-input is empty by default and, when given, is passed on as `version-override`, which takes the place of the pin.
+`lint-pre-commit-hooks-fixer` install the package through it and remove the folder themselves.
 
 ### lint-check-compose-volumes
 
