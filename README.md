@@ -280,11 +280,10 @@ files), and writes the NUL-separated list to a new scratch file under the runner
 on every call. It has two outputs: `count`, the number of selected files, and `files`, the path of that
 scratch file. The list is never put in an output itself, so a pull request of any size works.
 
-Four optional inputs select by a path rule no pathspec can express, or by file type and content, for linters that do
+Three optional inputs select by a path rule no pathspec can express, or by file type and content, for linters that do
 not choose their files by pathspec alone. When none is given, the list is exactly the `git ls-files` output above. When
 any is given, an `actions/github-script` step rewrites the scratch file in place, keeping git's order, and a file is
-selected when it matches the pathspecs or a `path-patterns` entry and passes `regular-files` and `content-patterns`,
-or when it is a regular file whose first line matches a `first-line-patterns` entry:
+selected when it matches the pathspecs or a `path-patterns` entry and passes `regular-files` and `content-patterns`:
 
 <!-- Sort order: input order in the action -->
 
@@ -295,10 +294,6 @@ or when it is a regular file whose first line matches a `first-line-patterns` en
   (`false` by default).
 - `content-patterns`: JavaScript regular expressions, one per line, matched with the `m` flag against each file's whole
   content. When given, a pathspec match is kept only when it is a regular file whose content matches one of them.
-- `first-line-patterns`: JavaScript regular expressions, one per line, matched against the first line (of the first
-  512 bytes, without a trailing CR) of every tracked regular file, whether or not it matches the pathspecs; a file whose
-  first line matches is listed too. A line may start with the magic `:(executable)` to test only executable files,
-  or `:(extensionless)` to test only files whose name has no dot.
 
 They are JavaScript regular expressions rather than `grep` patterns so that `\t`, `\s` and a match across lines (a JSON
 key and its colon on different lines) work as they did in the lint actions that used to select these files.

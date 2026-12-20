@@ -2,8 +2,8 @@
 # Maintain in repo: funfair-server-template
 name: "Select Files"
 description: >-
-  Lists the tracked files that match the given git pathspecs, optionally widened by path pattern or first line and
-  narrowed by file type and content, and writes them NUL-separated to a scratch file under the runner's temporary folder
+  Lists the tracked files that match the given git pathspecs, optionally widened by path pattern and narrowed by file
+  type and content, and writes them NUL-separated to a scratch file under the runner's temporary folder
 
 inputs:
   pathspecs:
@@ -29,14 +29,6 @@ inputs:
       JavaScript regular expressions, one per line, matched with the m flag against the whole content of each file. When
       any is given, a pathspec match is kept only when it is a regular file whose content matches one of them. Blank
       lines and surrounding whitespace are ignored
-    required: false
-    default: ""
-  first-line-patterns:
-    description: >-
-      JavaScript regular expressions, one per line, matched against the first line (of the first 512 bytes, without a
-      trailing CR) of every tracked regular file, whether or not it matches the pathspecs; a file whose first line
-      matches one of them is listed too. A line may start with the magic ':(executable)' to test only executable files,
-      or ':(extensionless)' to test only files whose name has no dot. Blank lines and surrounding whitespace are ignored
     required: false
     default: ""
 
@@ -87,26 +79,21 @@ runs:
 
     # Runs only when a selection input is given, so a caller that passes only pathspecs gets exactly the list above. It
     # rewrites the scratch file in place, keeping git's order. A file is selected when it matches the pathspecs or a
-    # path-patterns entry and passes regular-files and content-patterns, or when it is a regular file whose first line
-    # matches a first-line-patterns entry; the path and first-line tests therefore look at every tracked file, not only
-    # the pathspec matches.
+    # path-patterns entry and passes regular-files and content-patterns; the path test therefore looks at every tracked
+    # file, not only the pathspec matches.
     - name: "Select tracked files by type and content"
       id: select
-      if: >-
-        inputs.path-patterns != '' || inputs.regular-files != 'false' || inputs.content-patterns != '' ||
-        inputs.first-line-patterns != ''
+      if: inputs.path-patterns != '' || inputs.regular-files != 'false' || inputs.content-patterns != ''
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
         CONTENT_PATTERNS: "${{inputs.content-patterns}}"
         FILES: "${{steps.list.outputs.files}}"
-        FIRST_LINE_PATTERNS: "${{inputs.first-line-patterns}}"
         PATH_PATTERNS: "${{inputs.path-patterns}}"
         REGULAR_FILES: "${{inputs.regular-files}}"
       with:
         script: |
           const { execFileSync } = require('node:child_process');
           const fs = require('node:fs');
-          const path = require('node:path');
 
           const files = process.env.FILES;
           const regularFiles = process.env.REGULAR_FILES;
@@ -127,25 +114,13 @@ runs:
 
           const pathPatterns = entries(process.env.PATH_PATTERNS).map(source => compile(source, ''));
           const contentPatterns = entries(process.env.CONTENT_PATTERNS).map(source => compile(source, 'm'));
-          // Sort order: alphabetical, ascending, case-insensitive
-          const magics = ['executable', 'extensionless'];
-          const firstLineTests = entries(process.env.FIRST_LINE_PATTERNS).map(entry => {
-            const magic = /^:\(([^)]*)\)/.exec(entry);
-            if (magic !== null && !magics.includes(magic[1])) {
-              core.setFailed(`❌ Unknown first-line-patterns magic ${magic[0]}`);
-              return undefined;
-            }
-
-            const pattern = compile(magic === null ? entry : entry.slice(magic[0].length), '');
-            return pattern === undefined ? undefined : { magic: magic?.[1], pattern };
-          });
-          if ([pathPatterns, contentPatterns, firstLineTests].some(tests => tests.includes(undefined))) {
+          if ([pathPatterns, contentPatterns].some(tests => tests.includes(undefined))) {
             return;
           }
 
           const matched = new Set(fs.readFileSync(files, 'utf8').split('\0').filter(file => file.length > 0));
           let tracked = [...matched];
-          if (pathPatterns.length > 0 || firstLineTests.length > 0) {
+          if (pathPatterns.length > 0) {
             try {
               tracked = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
                 .split('\0')
@@ -157,26 +132,6 @@ runs:
           }
 
           const isRegularFile = file => fs.lstatSync(file, { throwIfNoEntry: false })?.isFile() === true;
-
-          const isExecutable = file => {
-            try {
-              fs.accessSync(file, fs.constants.X_OK);
-              return true;
-            } catch {
-              return false;
-            }
-          };
-
-          const firstLine = file => {
-            const buffer = Buffer.alloc(512);
-            const descriptor = fs.openSync(file, 'r');
-            try {
-              const length = fs.readSync(descriptor, buffer, 0, buffer.length, 0);
-              return buffer.toString('utf8', 0, length).split('\n')[0].replace(/\r$/, '');
-            } finally {
-              fs.closeSync(descriptor);
-            }
-          };
 
           const matchesPathspecs = (file, regular) => {
             const pathMatches = matched.has(file) || pathPatterns.some(pattern => pattern.test(file));
@@ -196,26 +151,7 @@ runs:
             return contentPatterns.some(pattern => pattern.test(content));
           };
 
-          const matchesFirstLine = file => {
-            let line;
-            return firstLineTests.some(({ magic, pattern }) => {
-              if (magic === 'executable' && !isExecutable(file)) {
-                return false;
-              }
-
-              if (magic === 'extensionless' && path.basename(file).includes('.')) {
-                return false;
-              }
-
-              line ??= firstLine(file);
-              return pattern.test(line);
-            });
-          };
-
-          const selected = tracked.filter(file => {
-            const regular = isRegularFile(file);
-            return matchesPathspecs(file, regular) || (regular && matchesFirstLine(file));
-          });
+          const selected = tracked.filter(file => matchesPathspecs(file, isRegularFile(file)));
 
           fs.writeFileSync(files, selected.map(file => `${file}\0`).join(''));
           core.info(`ℹ️ ${selected.length} tracked file(s) selected`);
