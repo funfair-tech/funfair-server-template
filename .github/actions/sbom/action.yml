@@ -58,10 +58,17 @@ runs:
           const isPublic = process.env.REPO_VISIBILITY === 'public';
 
           core.setOutput('format', isPublic ? 'sarif' : 'table');
-          core.setOutput('output', isPublic ? `${process.env.GITHUB_WORKSPACE}/results/${process.env.REPO_NAME}-sbom.sarif` : '');
+          core.setOutput('output', isPublic ? `${process.env.GITHUB_WORKSPACE}/results/${process.env.REPO_NAME}-sbom.sarif` : '/dev/stdout');
 
+    # Trivy reads the repository's trivy.yaml from the working folder, which sets format json and output result.json for
+    # local use. The action may leave out an input that equals its own default (format table, empty output), and Trivy
+    # ignores an empty TRIVY_OUTPUT, so the format and output are also set as environment variables, which take
+    # precedence over the file, and the private table goes to /dev/stdout rather than an empty output.
     - name: "Scan SBOM"
       uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      env:
+        TRIVY_FORMAT: "${{steps.scan-config.outputs.format}}"
+        TRIVY_OUTPUT: "${{steps.scan-config.outputs.output}}"
       with:
         scan-type: "sbom"
         scan-ref: "${{github.event.repository.name}}-sbom.spdx.json"
