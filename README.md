@@ -188,7 +188,7 @@ under the runner's temporary folder and removed when the job ends:
 
 | Job | Tool and source | Files |
 | --- | --- | --- |
-| `lint-code-actionlint` | actionlint release binary, verified against the SHA-256 inputs pinned in the action, with ShellCheck from the `shellcheck-py` PyPI package for `run:` scripts | `*.yml/yaml` anywhere under `.github/workflows` |
+| `lint-code-actionlint` | actionlint release binary, verified against the SHA-256 inputs pinned in the action, with ShellCheck from the `shellcheck-py` PyPI package for `run:` scripts, run through the shared `run-shellcheck-wrapper` action (see below) under the global `run-shellcheck` script's memory and time caps, as the global hook's `actionlint -shellcheck=run-shellcheck` does | `*.yml/yaml` anywhere under `.github/workflows` |
 | `lint-code-ansible-lint` | `ansible-lint` from PyPI | The whole repository except `.github` on every pull request, as the global pre-commit hook's `ansible-lint -v --force-color --exclude .github` does |
 | `lint-code-cfn-lint` | `cfn-lint` from PyPI | `*.yaml/yml/json/template` (in that case) whose content contains `AWSTemplateFormatVersion` |
 | `lint-code-check-compose-volumes` | `actions/github-script`, with the check inline in `.github/actions/lint-check-compose-volumes` (see below) | `compose.yml/yaml`, `docker-compose.yml/yaml` and `[docker-]compose.<suffix>.yml/yaml`, as the global pre-commit hook's `files` regular expression takes them |
@@ -575,7 +575,7 @@ or `ulimit -v` when `prlimit` is not installed) and a time cap (`SHELLCHECK_TIME
 killed 10 seconds later), where 0 disables a cap. It exits 0 when every file is clean, 1 for findings and 2 when a file
 could not be checked, naming each such file on stderr.
 
-The `lint-shellcheck` action uses it.
+The `lint-actionlint` action (as its `-shellcheck` executable) and the `lint-shellcheck` action use it.
 
 ### Linter version updates
 

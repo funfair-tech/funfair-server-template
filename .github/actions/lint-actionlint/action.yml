@@ -3,7 +3,8 @@
 name: "Lint: actionlint"
 description: >-
   Installs a pinned actionlint (SHA-256 verified) and a pinned ShellCheck from PyPI, and lints the given workflow
-  files. Needs Python from an earlier python-install step (or a runner that has it)
+  files, with run: scripts checked through the shared run-shellcheck-wrapper action under the global run-shellcheck
+  script's memory and time caps. Needs Python from an earlier python-install step (or a runner that has it)
 
 inputs:
   files:
@@ -61,24 +62,38 @@ runs:
         SHA256_AARCH64: "${{inputs.sha256-aarch64}}"
         SHA256_X86_64: "${{inputs.sha256-x86_64}}"
 
+    # The paths are output from here, as the shell sees $RUNNER_TEMP, so the wrapper is given the same ShellCheck this
+    # step installed.
     - name: "Install ShellCheck"
+      id: install-shellcheck
       shell: bash
       run: |
         python -m venv "$RUNNER_TEMP/lint-actionlint/venv"
         "$RUNNER_TEMP/lint-actionlint/venv/bin/pip" install --quiet --disable-pip-version-check "shellcheck-py==$SHELLCHECK_VERSION"
         "$RUNNER_TEMP/lint-actionlint/venv/bin/shellcheck" --version
+        echo "wrapper-dir=$RUNNER_TEMP/lint-actionlint/run-shellcheck" >> "$GITHUB_OUTPUT"
+        echo "shellcheck=$RUNNER_TEMP/lint-actionlint/venv/bin/shellcheck" >> "$GITHUB_OUTPUT"
       env:
         SHELLCHECK_VERSION: "${{inputs.shellcheck-version}}"
 
+    # actionlint runs ShellCheck through this wrapper, so each run: script is checked under the global run-shellcheck
+    # script's memory and time caps, as the global hook's actionlint -shellcheck=run-shellcheck does. The wrapper goes
+    # under this action's own folder, so the remove step below deletes it.
+    - name: "Write run-shellcheck"
+      id: run-shellcheck
+      uses: ./.github/actions/run-shellcheck-wrapper
+      with:
+        directory: "${{steps.install-shellcheck.outputs.wrapper-dir}}"
+        shellcheck: "${{steps.install-shellcheck.outputs.shellcheck}}"
+
     # actionlint is given the repository's .github/linters/actionlint.yaml when there is one, and otherwise falls back to
     # its own config discovery. It silently skips its run: script checks when it cannot find ShellCheck, so a missing
-    # binary fails the step.
+    # wrapper fails the step.
     - name: "Run actionlint"
       shell: bash
       run: |
-        shellcheck="$RUNNER_TEMP/lint-actionlint/venv/bin/shellcheck"
-        if [ ! -x "$shellcheck" ]; then
-          echo "::error::❌ ShellCheck is missing, so actionlint would not check run: scripts"
+        if [ ! -x "$RUN_SHELLCHECK" ]; then
+          echo "::error::❌ run-shellcheck is missing, so actionlint would not check run: scripts"
           exit 1
         fi
         config=()
@@ -86,10 +101,11 @@ runs:
           config=(-config-file "$CONFIG_FILE")
         fi
         xargs -0 -r -a "$FILES" -- \
-          "$RUNNER_TEMP/lint-actionlint/bin/actionlint" -shellcheck "$shellcheck" "${config[@]}" --
+          "$RUNNER_TEMP/lint-actionlint/bin/actionlint" -shellcheck "$RUN_SHELLCHECK" "${config[@]}" --
       env:
         CONFIG_FILE: ".github/linters/actionlint.yaml"
         FILES: "${{inputs.files}}"
+        RUN_SHELLCHECK: "${{steps.run-shellcheck.outputs.path}}"
 
     - name: "Remove actionlint"
       if: always()
