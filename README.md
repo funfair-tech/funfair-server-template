@@ -174,15 +174,17 @@ Each PR linter runs in its own required `lint-code-<tool>` job; Super-Linter is 
 triggers follow the "Super-linter equivalent" table of `credfeto-global-pre-commit`. Each job calls a composite action
 at `.github/actions/lint-<tool>/action.yml` that holds its logic inline (the npm jobs take their Node and npm
 setup from the `npm-install` action, and the Python jobs their Python from the `python-install` action, both described
-below), except the jobs for the global pre-commit fixer hooks, which use the shared `lint-pre-commit-hooks-fixer` action
-(described below). Every job except `lint-code-ansible-lint`, which lints the whole repository except `.github`,
+below), except the jobs for the `pre-commit-hooks` PyPI package's hooks, which use the shared `lint-pre-commit-hook`
+action for its read-only checks and the shared `lint-pre-commit-hooks-fixer` action for its fixers (both described
+below). Every job except `lint-code-ansible-lint`, which lints the whole repository except `.github`,
 lists every tracked file in the repository that its files rule matches with the `select-files` action (described
 below), whether or not the pull request changed it, skips with an `ℹ️` message when none match, without installing or running anything,
 and otherwise installs the tool and lints those files with the repository's configuration. Nothing runs in a
 container.
 
-Each action pins its tool to an exact version in its `version` input default; callers pass none. Tools are installed
-under the runner's temporary folder and removed when the job ends:
+Each action pins its tool to an exact version in its `version` input default; callers pass none. `pre-commit-hooks` is
+pinned once, in the `lint-pre-commit-hooks-install` action that both shared actions install it through. Tools are
+installed under the runner's temporary folder and removed when the job ends:
 
 <!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
 
@@ -193,18 +195,18 @@ under the runner's temporary folder and removed when the job ends:
 | `lint-code-cfn-lint` | `cfn-lint` from PyPI | `*.yaml/yml/json/template` (in that case) whose content contains `AWSTemplateFormatVersion` |
 | `lint-code-check-compose-volumes` | `actions/github-script`, with the check inline in `.github/actions/lint-check-compose-volumes` (see below) | `compose.yml/yaml`, `docker-compose.yml/yaml` and `[docker-]compose.<suffix>.yml/yaml`, as the global pre-commit hook's `files` regular expression takes them |
 | `lint-code-check-end-of-file` | `end-of-file-fixer` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hooks-fixer` action (see below), so it only reports the files it would change and never changes the checkout | Text files, as pre-commit's `identify` tags them (see `filter-file-types` below), except the root `CHANGELOG.md`, as the global pre-commit hook's `exclude` does |
-| `lint-code-check-executables-have-shebangs` | `check-executables-have-shebangs` from the `pre-commit-hooks` PyPI package | Executable text files, as pre-commit's `identify` tags them (see `filter-file-types` below), with no exclusions, because the global pre-commit hook has no `exclude` |
-| `lint-code-check-json` | `check-json` from the `pre-commit-hooks` PyPI package | JSON files, by the extensions and file names pre-commit's `identify` tags as `json` (see below) |
+| `lint-code-check-executables-have-shebangs` | `check-executables-have-shebangs` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hook` action (see below) | Executable text files, as pre-commit's `identify` tags them (see `filter-file-types` below), with no exclusions, because the global pre-commit hook has no `exclude` |
+| `lint-code-check-json` | `check-json` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hook` action (see below) | JSON files, by the extensions and file names pre-commit's `identify` tags as `json` (see below) |
 | `lint-code-check-mixed-line-ending` | `mixed-line-ending` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hooks-fixer` action (see below) with no arguments, as the global pre-commit hook gives it none, so it uses its default `--fix=auto` and fails a file whose lines do not all end the same way (LF, CRLF or CR) | Text files, as pre-commit's `identify` tags them (see `filter-file-types` below), including `CHANGELOG.md`, because the global pre-commit hook has no `exclude` |
 | `lint-code-check-msbuild-path-separator` | `actions/github-script`, with the check inline in `.github/actions/lint-check-msbuild-path-separator` (see below) | `*.props`, `*.targets`, `*.csproj` and `*.slnx` (in that case), as the global pre-commit hook's `files` regular expression takes them, so `.sln` is not checked |
-| `lint-code-check-shebang-scripts-are-executable` | `check-shebang-scripts-are-executable` from the `pre-commit-hooks` PyPI package, which fails a file that starts with `#!` but whose mode in the git index is not executable | Text files, as pre-commit's `identify` tags them (see `filter-file-types` below), including `CHANGELOG.md`, because the global pre-commit hook has no `exclude` |
-| `lint-code-check-toml` | `check-toml` from the `pre-commit-hooks` PyPI package | TOML files, by the extension and file names pre-commit's `identify` tags as `toml` (see below) |
+| `lint-code-check-shebang-scripts-are-executable` | `check-shebang-scripts-are-executable` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hook` action (see below), which fails a file that starts with `#!` but whose mode in the git index is not executable | Text files, as pre-commit's `identify` tags them (see `filter-file-types` below), including `CHANGELOG.md`, because the global pre-commit hook has no `exclude` |
+| `lint-code-check-toml` | `check-toml` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hook` action (see below) | TOML files, by the extension and file names pre-commit's `identify` tags as `toml` (see below) |
 | `lint-code-check-trailing-whitespace` | `trailing-whitespace-fixer` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hooks-fixer` action (see below) with no arguments, as the global pre-commit hook gives it none, so it strips every trailing whitespace character and keeps no Markdown two-space line break | Text files, as pre-commit's `identify` tags them (see `filter-file-types` below), including `CHANGELOG.md`, because the global pre-commit hook has no `exclude` |
-| `lint-code-check-xml` | `check-xml` from the `pre-commit-hooks` PyPI package | XML files, by the extensions pre-commit's `identify` tags as `xml` (see below) |
-| `lint-code-check-yaml` | `check-yaml` from the `pre-commit-hooks` PyPI package | YAML files, by the extensions and file names pre-commit's `identify` tags as `yaml` (see below) |
+| `lint-code-check-xml` | `check-xml` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hook` action (see below) | XML files, by the extensions pre-commit's `identify` tags as `xml` (see below) |
+| `lint-code-check-yaml` | `check-yaml` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hook` action (see below) with `--unsafe`, so it checks the syntax without loading the values and accepts custom tags such as `!Ref` | YAML files, by the extensions and file names pre-commit's `identify` tags as `yaml` (see below) |
 | `lint-code-check-zone-files` | the global pre-commit hook's own `check-zone-files`, `check-zone-names` and `zone_files.py` scripts, carried unchanged inside `.github/actions/lint-check-zone-files` (see below), with `named-checkzone` provided by the runner, or from the `bind9-utils` apt package when the runner has none | `*.db` (in that case), as the global pre-commit hook's `files` regular expression takes them; the check itself then keeps only the BIND zone files among them |
 | `lint-code-composite-action-lint` | `composite-action-lint` built with a pinned `go install` | `*.yml/yaml` anywhere under `.github/actions` |
-| `lint-code-detect-private-key` | `detect-private-key` from the `pre-commit-hooks` PyPI package | Text files, as pre-commit's `identify` tags them (see `filter-file-types` below), except `certs/<name>.local.pem/key` and `certs/localhost.pem/key`, as the global pre-commit hook's `exclude` does |
+| `lint-code-detect-private-key` | `detect-private-key` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hook` action (see below) | Text files, as pre-commit's `identify` tags them (see `filter-file-types` below), except `certs/<name>.local.pem/key` and `certs/localhost.pem/key`, as the global pre-commit hook's `exclude` does |
 | `lint-code-dotenv-linter` | dotenv-linter release binary, verified against the SHA-256 inputs pinned in the action | `.env` / `.env.<suffix>` |
 | `lint-code-eslint` | `eslint`, `@typescript-eslint/parser`, `typescript` and `jiti` from npm | `*.js/jsx/ts/tsx`; skipped without an `eslint.config.*` flat config in the root or `src`; only `src` is linted when the root has none |
 | `lint-code-flake8` | `flake8` from PyPI | Python files, as pre-commit's `identify` tags them (see below) |
@@ -395,20 +397,51 @@ The `lint-code-check-end-of-file`, `lint-code-check-mixed-line-ending`,
 `lint-code-detect-private-key` jobs use it with `types: text`, and the `lint-code-check-executables-have-shebangs` job
 with `types: text executable`.
 
+### lint-pre-commit-hook
+
+`.github/actions/lint-pre-commit-hook` runs one read-only check from the `pre-commit-hooks` PyPI package, installed
+through `lint-pre-commit-hooks-install` (see below), on the files in `files`, a NUL-separated list as `select-files`
+or `filter-file-types` writes it, from the workspace root. `hook` names the check (the global pre-commit hook's
+`entry`), and must be one of `check-executables-have-shebangs`, `check-json`, `check-shebang-scripts-are-executable`,
+`check-toml`, `check-xml`, `check-yaml` or `detect-private-key`; any other name fails the step before anything is
+installed, so a fixer, which would change the checkout, or any other program cannot be run through it. `args` holds
+extra arguments, separated by spaces and never expanded by a shell, given before the files. The virtual environment
+lives in a folder named after the hook under the runner's temporary folder, and is removed when the action ends.
+
+<!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
+
+- `lint-code-check-executables-have-shebangs` runs `check-executables-have-shebangs`.
+- `lint-code-check-json` runs `check-json`.
+- `lint-code-check-shebang-scripts-are-executable` runs `check-shebang-scripts-are-executable`.
+- `lint-code-check-toml` runs `check-toml`.
+- `lint-code-check-xml` runs `check-xml`.
+- `lint-code-check-yaml` runs `check-yaml` with `args: --unsafe`.
+- `lint-code-detect-private-key` runs `detect-private-key`.
+
 ### lint-pre-commit-hooks-fixer
 
-`.github/actions/lint-pre-commit-hooks-fixer` runs one fixer from the `pre-commit-hooks` PyPI package (its `version`
-input, pinned like every other tool) without changing the checkout. It copies the files in `files`, a NUL-separated
-list as `filter-file-types` writes it, to a scratch folder under the runner's temporary folder, runs the fixer named
-in `fixer` (the global pre-commit hook's `entry`) on the copies with no arguments, as the hook gives it none, and
-fails, listing each file the fixer changed with the `problem` text, when it changed any. The scratch folder and the
-fixer are removed when the action ends.
+`.github/actions/lint-pre-commit-hooks-fixer` runs one fixer from the `pre-commit-hooks` PyPI package, installed
+through `lint-pre-commit-hooks-install` (see below), without changing the checkout. It copies the files in `files`,
+a NUL-separated list as `filter-file-types` writes it, to a scratch folder under the runner's temporary folder, runs
+the fixer named in `fixer` (the global pre-commit hook's `entry`) on the copies with no arguments, as the hook gives it
+none, and fails, listing each file the fixer changed with the `problem` text, when it changed any. The scratch folder
+and the fixer are removed when the action ends.
 
 <!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
 
 - `lint-code-check-end-of-file` runs `end-of-file-fixer`.
 - `lint-code-check-mixed-line-ending` runs `mixed-line-ending`.
 - `lint-code-check-trailing-whitespace` runs `trailing-whitespace-fixer`.
+
+### lint-pre-commit-hooks-install
+
+`.github/actions/lint-pre-commit-hooks-install` holds the repository's only pin of the `pre-commit-hooks` PyPI package,
+in its `version` input default, which the linter version updates (see below) bump like every other pin. It installs
+that version into a virtual environment in the folder under the runner's temporary folder named by `folder`, fails
+unless `folder` and `hook` are bare names of lower-case letters and hyphens and the package installed `hook`, and
+returns the virtual environment's `bin` folder in its `bin` output. `lint-pre-commit-hook` and
+`lint-pre-commit-hooks-fixer` install the package through it and remove the folder themselves. Their own `version`
+input is empty by default and, when given, is passed on as `version-override`, which takes the place of the pin.
 
 ### lint-check-compose-volumes
 
