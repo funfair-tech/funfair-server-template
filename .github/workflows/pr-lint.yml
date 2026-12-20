@@ -1515,6 +1515,40 @@ jobs:
           files: "${{steps.select-files.outputs.files}}"
 
   # @@required: merge
+  lint-code-check-zone-files:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-source
+
+      # The path pattern is the global pre-commit hook's files: regex, \.db$, which is case sensitive, as the :(glob)
+      # pathspec, which select-files needs at least one of, is too; the pathspec names only files that regex takes.
+      # Symlinks are left out, as the hook's default types: [file] does: identify tags a symlink only as a symlink. Which
+      # of these files are zone files is decided by the check itself, from each file's first line, as the hook does.
+      - name: "Select *.db files"
+        id: select-files
+        uses: ./.github/actions/select-files
+        with:
+          pathspecs: |
+            :(glob)**/*.db
+          path-patterns: |
+            \.db$
+          regular-files: "true"
+
+      - *install-python-for-select-files
+
+      - name: "Run check-zone-files"
+        if: steps.select-files.outputs.count != '0'
+        uses: ./.github/actions/lint-check-zone-files
+        with:
+          files: "${{steps.select-files.outputs.files}}"
+
+  # @@required: merge
   lint-code-composite-action-lint:
     if: *lint-code-if
     runs-on: *check-runner
