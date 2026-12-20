@@ -23,11 +23,6 @@ inputs:
       check-yaml or detect-private-key. The fixers change the files they are given, so they run through
       lint-pre-commit-hooks-fixer instead
     required: true
-  version:
-    description: >-
-      pre-commit-hooks version to install from PyPI; empty installs the version lint-pre-commit-hooks-install pins
-    required: false
-    default: ""
 
 runs:
   using: composite
@@ -65,7 +60,6 @@ runs:
       with:
         folder: "${{steps.hook.outputs.folder}}"
         hook: "${{inputs.hook}}"
-        version-override: "${{inputs.version}}"
 
     # The checks only read the files, so they run from the workspace root, where git finds the checkout and the paths
     # select-files gives open as given. The -- only ends the options, so a file name cannot be read as one.
