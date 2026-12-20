@@ -929,36 +929,35 @@ jobs:
             echo "ACTIVE_USER=$USER"
           } >> "$GITHUB_ENV"
 
-      - &checkout-full-history
+      - &checkout-source
         name: "Checkout Source"
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: true
-          fetch-depth: 0
+          fetch-depth: 1
           persist-credentials: false
 
       # Symlinks are left out, as the global pre-commit hook's default types: [file] does: identify tags a symlink only as
       # a symlink.
-      - name: "Select changed workflow files"
-        id: changed-files
-        uses: ./.github/actions/changed-files
+      - name: "Select workflow files"
+        id: select-files
+        uses: ./.github/actions/select-files
         with:
-          base-ref: "${{github.base_ref}}"
           pathspecs: |
             :(glob).github/workflows/*.yml
             :(glob).github/workflows/*.yaml
           regular-files: "true"
 
-      - &install-python-for-changed-files
+      - &install-python-for-select-files
         name: "Install Python"
-        if: steps.changed-files.outputs.count != '0'
+        if: steps.select-files.outputs.count != '0'
         uses: ./.github/actions/python-install
 
       - name: "Run actionlint"
-        if: steps.changed-files.outputs.count != '0'
+        if: steps.select-files.outputs.count != '0'
         uses: ./.github/actions/lint-actionlint
         with:
-          files: "${{steps.changed-files.outputs.files}}"
+          files: "${{steps.select-files.outputs.files}}"
 
   # @@required: merge
   lint-code-ansible-lint:
@@ -1018,18 +1017,17 @@ jobs:
 
       - *set-active-environment
 
-      - *checkout-full-history
+      - *checkout-source
 
       # A template is a regular file with a .json, .template, .yaml or .yml extension and a top-level CloudFormation
       # format version key: a quoted JSON key, or a YAML key at the start of a line. ?* keeps a file named only by the
       # extension out, as it has no extension to Node's path.extname. The patterns split the key name with [F] so this
       # file is not itself taken for a template by tools that search for the plain key name.
       # Sort order: alphabetical, ascending, case-insensitive
-      - name: "Select changed CloudFormation templates"
-        id: changed-files
-        uses: ./.github/actions/changed-files
+      - name: "Select CloudFormation templates"
+        id: select-files
+        uses: ./.github/actions/select-files
         with:
-          base-ref: "${{github.base_ref}}"
           pathspecs: |
             :(glob,icase)**/?*.json
             :(glob,icase)**/?*.template
@@ -1041,13 +1039,13 @@ jobs:
             "AWSTemplate[F]ormatVersion"[ \t\r\n]*:
             ^AWSTemplate[F]ormatVersion[ \t]*:
 
-      - *install-python-for-changed-files
+      - *install-python-for-select-files
 
       - name: "Run cfn-lint"
-        if: steps.changed-files.outputs.count != '0'
+        if: steps.select-files.outputs.count != '0'
         uses: ./.github/actions/lint-cfn-lint
         with:
-          files: "${{steps.changed-files.outputs.files}}"
+          files: "${{steps.select-files.outputs.files}}"
 
   # @@required: merge
   lint-code-check-json:
@@ -1059,18 +1057,17 @@ jobs:
 
       - *set-active-environment
 
-      - *checkout-full-history
+      - *checkout-source
 
       # As in the global pre-commit hooks (types: [json]), JSON files are the regular files with the extensions and file
       # names pre-commit's identify 2.6.20 tags as json; identify tags a symlink only as a symlink. Extensions match in
       # any case, but file names match exactly. ?* keeps a file named only by the extension out, as it has no extension
       # to Python's os.path.splitext, which identify uses.
       # Sort order: alphabetical, ascending, case-insensitive
-      - name: "Select changed JSON files"
-        id: changed-files
-        uses: ./.github/actions/changed-files
+      - name: "Select JSON files"
+        id: select-files
+        uses: ./.github/actions/select-files
         with:
-          base-ref: "${{github.base_ref}}"
           pathspecs: |
             :(glob)**/.babelrc
             :(glob)**/.bowerrc
@@ -1087,13 +1084,13 @@ jobs:
             :(glob,icase)**/?*.xctestplan
           regular-files: "true"
 
-      - *install-python-for-changed-files
+      - *install-python-for-select-files
 
       - name: "Run check-json"
-        if: steps.changed-files.outputs.count != '0'
+        if: steps.select-files.outputs.count != '0'
         uses: ./.github/actions/lint-check-json
         with:
-          files: "${{steps.changed-files.outputs.files}}"
+          files: "${{steps.select-files.outputs.files}}"
 
   # @@required: merge
   lint-code-check-xml:
@@ -1105,18 +1102,17 @@ jobs:
 
       - *set-active-environment
 
-      - *checkout-full-history
+      - *checkout-source
 
       # As in the global pre-commit hooks (types: [xml]), XML files are the regular files with the extensions pre-commit's
       # identify 2.6.20 tags as xml; identify tags a symlink only as a symlink. ?* keeps a file named only by the
       # extension out, as it has no extension to Python's os.path.splitext, which identify uses.
       # Sort order: alphabetical, ascending, case-insensitive
-      - &select-changed-xml-files
-        name: "Select changed XML files"
-        id: changed-files
-        uses: ./.github/actions/changed-files
+      - &select-xml-files
+        name: "Select XML files"
+        id: select-files
+        uses: ./.github/actions/select-files
         with:
-          base-ref: "${{github.base_ref}}"
           pathspecs: |
             :(glob,icase)**/?*.csproj
             :(glob,icase)**/?*.fsproj
@@ -1156,13 +1152,13 @@ jobs:
             :(glob,icase)**/?*.zcml
           regular-files: "true"
 
-      - *install-python-for-changed-files
+      - *install-python-for-select-files
 
       - name: "Run check-xml"
-        if: steps.changed-files.outputs.count != '0'
+        if: steps.select-files.outputs.count != '0'
         uses: ./.github/actions/lint-check-xml
         with:
-          files: "${{steps.changed-files.outputs.files}}"
+          files: "${{steps.select-files.outputs.files}}"
 
   # @@required: merge
   lint-code-check-yaml:
@@ -1174,29 +1170,28 @@ jobs:
 
       - *set-active-environment
 
-      - *checkout-full-history
+      - *checkout-source
 
       # As in the global pre-commit hooks (types: [yaml]), YAML files are regular files, as identify tags a symlink only
       # as a symlink. ?* keeps a file named only by the extension out, as it has no extension to Python's
       # os.path.splitext, which identify uses.
-      - &select-changed-yaml-files
-        name: "Select changed YAML files"
-        id: changed-files
-        uses: ./.github/actions/changed-files
+      - &select-yaml-files
+        name: "Select YAML files"
+        id: select-files
+        uses: ./.github/actions/select-files
         with:
-          base-ref: "${{github.base_ref}}"
           pathspecs: |
             :(glob,icase)**/?*.yml
             :(glob,icase)**/?*.yaml
           regular-files: "true"
 
-      - *install-python-for-changed-files
+      - *install-python-for-select-files
 
       - name: "Run check-yaml"
-        if: steps.changed-files.outputs.count != '0'
+        if: steps.select-files.outputs.count != '0'
         uses: ./.github/actions/lint-check-yaml
         with:
-          files: "${{steps.changed-files.outputs.files}}"
+          files: "${{steps.select-files.outputs.files}}"
 
   # @@required: merge
   lint-code-composite-action-lint:
@@ -1208,25 +1203,24 @@ jobs:
 
       - *set-active-environment
 
-      - *checkout-full-history
+      - *checkout-source
 
       # Symlinks are left out, as the global pre-commit hook's default types: [file] does: identify tags a symlink only as
       # a symlink.
-      - name: "Select changed composite actions"
-        id: changed-files
-        uses: ./.github/actions/changed-files
+      - name: "Select composite actions"
+        id: select-files
+        uses: ./.github/actions/select-files
         with:
-          base-ref: "${{github.base_ref}}"
           pathspecs: |
             :(glob).github/actions/**/action.yml
             :(glob).github/actions/**/action.yaml
           regular-files: "true"
 
       - name: "Run composite-action-lint"
-        if: steps.changed-files.outputs.count != '0'
+        if: steps.select-files.outputs.count != '0'
         uses: ./.github/actions/lint-composite-action-lint
         with:
-          files: "${{steps.changed-files.outputs.files}}"
+          files: "${{steps.select-files.outputs.files}}"
 
   # @@required: merge
   lint-code-dotenv-linter:
@@ -1238,25 +1232,24 @@ jobs:
 
       - *set-active-environment
 
-      - *checkout-full-history
+      - *checkout-source
 
       # Symlinks are left out, as the global pre-commit hook's default types: [file] does: identify tags a symlink only as
       # a symlink.
-      - name: "Select changed .env files"
-        id: changed-files
-        uses: ./.github/actions/changed-files
+      - name: "Select .env files"
+        id: select-files
+        uses: ./.github/actions/select-files
         with:
-          base-ref: "${{github.base_ref}}"
           pathspecs: |
             :(glob)**/.env
             :(glob)**/.env.*
           regular-files: "true"
 
       - name: "Run dotenv-linter"
-        if: steps.changed-files.outputs.count != '0'
+        if: steps.select-files.outputs.count != '0'
         uses: ./.github/actions/lint-dotenv-linter
         with:
-          files: "${{steps.changed-files.outputs.files}}"
+          files: "${{steps.select-files.outputs.files}}"
 
   # @@required: merge
   lint-code-eslint:
@@ -1268,17 +1261,16 @@ jobs:
 
       - *set-active-environment
 
-      - *checkout-full-history
+      - *checkout-source
 
       # Symlinks are left out. Whether the root or only src has an ESLint flat config is the lint action's concern, as it
-      # depends on the repository rather than on the changed files. ?* keeps a file named only by the extension out, as
+      # depends on the repository rather than on the selected files. ?* keeps a file named only by the extension out, as
       # it has no extension to Node's path.extname.
       # Sort order: alphabetical, ascending, case-insensitive
-      - name: "Select changed JavaScript and TypeScript files"
-        id: changed-files
-        uses: ./.github/actions/changed-files
+      - name: "Select JavaScript and TypeScript files"
+        id: select-files
+        uses: ./.github/actions/select-files
         with:
-          base-ref: "${{github.base_ref}}"
           pathspecs: |
             :(glob,icase)**/?*.js
             :(glob,icase)**/?*.jsx
@@ -1288,15 +1280,15 @@ jobs:
 
       - &setup-npm-cache
         name: "Setup npm Cache"
-        if: env.IS_FORK_PR != 'true' && steps.changed-files.outputs.count != '0'
+        if: env.IS_FORK_PR != 'true' && steps.select-files.outputs.count != '0'
         uses: ./.github/actions/setup-build-cache
         with:
           use-nuget-cache: "${{vars.USE_NUGET_CACHE}}"
           npm-cache: "${{vars.NPM_CACHE}}"
 
-      - &install-npm-for-changed-files
+      - &install-npm-for-select-files
         name: "Install npm"
-        if: steps.changed-files.outputs.count != '0'
+        if: steps.select-files.outputs.count != '0'
         uses: ./.github/actions/npm-install
         with:
           # Fork code must not get the internal npm registry or its certificate, and a GitHub-hosted runner cannot reach
@@ -1310,10 +1302,10 @@ jobs:
             || ''}}
 
       - name: "Run ESLint"
-        if: steps.changed-files.outputs.count != '0'
+        if: steps.select-files.outputs.count != '0'
         uses: ./.github/actions/lint-eslint
         with:
-          files: "${{steps.changed-files.outputs.files}}"
+          files: "${{steps.select-files.outputs.files}}"
 
   # @@required: merge
   lint-code-flake8:
@@ -1325,7 +1317,7 @@ jobs:
 
       - *set-active-environment
 
-      - *checkout-full-history
+      - *checkout-source
 
       # As in the global pre-commit hooks (types: [python]), a Python file is what pre-commit's identify 2.6.20 tags as
       # python: a regular file (identify tags a symlink as a symlink) with a python extension or file name, or else an
@@ -1336,12 +1328,11 @@ jobs:
       # the first word that does not start with -, so "#!/usr/bin/env -S python3 -u" names python3, and accepts python,
       # python2 or python3 with any .x suffix, as identify drops trailing .x parts until a name matches.
       # Sort order: alphabetical, ascending, case-insensitive
-      - &select-changed-python-files
-        name: "Select changed Python files"
-        id: changed-files
-        uses: ./.github/actions/changed-files
+      - &select-python-files
+        name: "Select Python files"
+        id: select-files
+        uses: ./.github/actions/select-files
         with:
-          base-ref: "${{github.base_ref}}"
           pathspecs: |
             :(glob)**/*.wscript
             :(glob)**/*.wscript.*
@@ -1359,13 +1350,13 @@ jobs:
           first-line-patterns: |
             :(executable)^#!\s*(?:[^ \t]*/)?(?:env/*(?:[ \t]+-[^ \t]*)*[ \t]+(?:(?:[^ \t-][^ \t]*)?/)?)?python[23]?(?:\.[^ \t/\r\u2028\u2029]*)?/*(?:[ \t]|\s*$)
 
-      - *install-python-for-changed-files
+      - *install-python-for-select-files
 
       - name: "Run flake8"
-        if: steps.changed-files.outputs.count != '0'
+        if: steps.select-files.outputs.count != '0'
         uses: ./.github/actions/lint-flake8
         with:
-          files: "${{steps.changed-files.outputs.files}}"
+          files: "${{steps.select-files.outputs.files}}"
 
   # @@required: merge
   lint-code-hadolint:
@@ -1377,16 +1368,15 @@ jobs:
 
       - *set-active-environment
 
-      - *checkout-full-history
+      - *checkout-source
 
       # Dockerfile* also matches files that are not Dockerfiles and that Hadolint cannot parse: BuildKit's per-Dockerfile
       # ignore files, such as Dockerfile.dockerignore, and notes, such as Dockerfile.md. Symlinks are left out, as the
       # global pre-commit hook's default types: [file] does: identify tags a symlink only as a symlink.
-      - name: "Select changed Dockerfiles"
-        id: changed-files
-        uses: ./.github/actions/changed-files
+      - name: "Select Dockerfiles"
+        id: select-files
+        uses: ./.github/actions/select-files
         with:
-          base-ref: "${{github.base_ref}}"
           pathspecs: |
             :(glob)**/Dockerfile*
             :(exclude,glob,icase)**/*.dockerignore
@@ -1394,10 +1384,10 @@ jobs:
           regular-files: "true"
 
       - name: "Run Hadolint"
-        if: steps.changed-files.outputs.count != '0'
+        if: steps.select-files.outputs.count != '0'
         uses: ./.github/actions/lint-hadolint
         with:
-          files: "${{steps.changed-files.outputs.files}}"
+          files: "${{steps.select-files.outputs.files}}"
 
   # @@required: merge
   lint-code-markdownlint:
@@ -1409,17 +1399,16 @@ jobs:
 
       - *set-active-environment
 
-      - *checkout-full-history
+      - *checkout-source
 
       # As in the global pre-commit hooks (types: [markdown]), Markdown files are regular files, as identify tags a
       # symlink only as a symlink. ?* keeps a file named only by the extension out, as it has no extension to Python's
       # os.path.splitext, which identify uses. CHANGELOG.md is written by the changelog tool in its own compact style, so
       # it is not linted.
-      - name: "Select changed Markdown files"
-        id: changed-files
-        uses: ./.github/actions/changed-files
+      - name: "Select Markdown files"
+        id: select-files
+        uses: ./.github/actions/select-files
         with:
-          base-ref: "${{github.base_ref}}"
           pathspecs: |
             :(glob,icase)**/?*.md
             :(exclude)CHANGELOG.md
@@ -1427,13 +1416,13 @@ jobs:
 
       - *setup-npm-cache
 
-      - *install-npm-for-changed-files
+      - *install-npm-for-select-files
 
       - name: "Run markdownlint"
-        if: steps.changed-files.outputs.count != '0'
+        if: steps.select-files.outputs.count != '0'
         uses: ./.github/actions/lint-markdownlint
         with:
-          files: "${{steps.changed-files.outputs.files}}"
+          files: "${{steps.select-files.outputs.files}}"
 
   # @@required: merge
   lint-code-package-lock:
@@ -1445,21 +1434,20 @@ jobs:
 
       - *set-active-environment
 
-      - *checkout-full-history
+      - *checkout-source
 
-      - name: "Select changed package-lock.json files"
-        id: changed-files
-        uses: ./.github/actions/changed-files
+      - name: "Select package-lock.json files"
+        id: select-files
+        uses: ./.github/actions/select-files
         with:
-          base-ref: "${{github.base_ref}}"
           pathspecs: |
             :(glob)**/package-lock.json
 
       - name: "Check package-lock.json registry"
-        if: steps.changed-files.outputs.count != '0'
+        if: steps.select-files.outputs.count != '0'
         uses: ./.github/actions/lint-package-lock
         with:
-          files: "${{steps.changed-files.outputs.files}}"
+          files: "${{steps.select-files.outputs.files}}"
 
   # @@required: merge
   lint-code-pylint:
@@ -1471,17 +1459,17 @@ jobs:
 
       - *set-active-environment
 
-      - *checkout-full-history
+      - *checkout-source
 
-      - *select-changed-python-files
+      - *select-python-files
 
-      - *install-python-for-changed-files
+      - *install-python-for-select-files
 
       - name: "Run Pylint"
-        if: steps.changed-files.outputs.count != '0'
+        if: steps.select-files.outputs.count != '0'
         uses: ./.github/actions/lint-pylint
         with:
-          files: "${{steps.changed-files.outputs.files}}"
+          files: "${{steps.select-files.outputs.files}}"
 
   # @@required: merge
   lint-code-shellcheck:
@@ -1493,7 +1481,7 @@ jobs:
 
       - *set-active-environment
 
-      - *checkout-full-history
+      - *checkout-source
 
       # As in the global pre-commit hooks, a shell script is a regular file found by its extension (in any case) or its
       # shebang, and an extensionless library by a first-line "# shellcheck shell=..." directive. ?* keeps a file named
@@ -1501,11 +1489,10 @@ jobs:
       # The shebang pattern takes the interpreter's base name from the first word of the shebang or, after env, from the
       # first word that does not start with -, so "#!/usr/bin/env -S bash -e" and "#!/bin/bash -e" both name bash.
       # Sort order: alphabetical, ascending, case-insensitive
-      - name: "Select changed shell scripts"
-        id: changed-files
-        uses: ./.github/actions/changed-files
+      - name: "Select shell scripts"
+        id: select-files
+        uses: ./.github/actions/select-files
         with:
-          base-ref: "${{github.base_ref}}"
           pathspecs: |
             :(glob,icase)**/?*.bash
             :(glob,icase)**/?*.bats
@@ -1517,13 +1504,13 @@ jobs:
             ^#!\s*(?:[^ \t]*/)?(?:env/*(?:[ \t]+-[^ \t]*)*[ \t]+(?:(?:[^ \t-][^ \t]*)?/)?)?(?:bash|bats|dash|ksh|sh)/*(?:[ \t]|\s*$)
             :(extensionless)^#[ \t]*shellcheck[ \t]+(.*[ \t])?shell=
 
-      - *install-python-for-changed-files
+      - *install-python-for-select-files
 
       - name: "Run ShellCheck"
-        if: steps.changed-files.outputs.count != '0'
+        if: steps.select-files.outputs.count != '0'
         uses: ./.github/actions/lint-shellcheck
         with:
-          files: "${{steps.changed-files.outputs.files}}"
+          files: "${{steps.select-files.outputs.files}}"
 
   # @@required: merge
   lint-code-sqlfluff:
@@ -1535,23 +1522,22 @@ jobs:
 
       - *set-active-environment
 
-      - *checkout-full-history
+      - *checkout-source
 
-      - name: "Select changed SQL files"
-        id: changed-files
-        uses: ./.github/actions/changed-files
+      - name: "Select SQL files"
+        id: select-files
+        uses: ./.github/actions/select-files
         with:
-          base-ref: "${{github.base_ref}}"
           pathspecs: |
             :(glob,icase)**/*.sql
 
-      - *install-python-for-changed-files
+      - *install-python-for-select-files
 
       - name: "Run SQLFluff"
-        if: steps.changed-files.outputs.count != '0'
+        if: steps.select-files.outputs.count != '0'
         uses: ./.github/actions/lint-sqlfluff
         with:
-          files: "${{steps.changed-files.outputs.files}}"
+          files: "${{steps.select-files.outputs.files}}"
 
   # @@required: merge
   lint-code-stylelint:
@@ -1563,28 +1549,27 @@ jobs:
 
       - *set-active-environment
 
-      - *checkout-full-history
+      - *checkout-source
 
       # Symlinks are left out, as the global pre-commit hook's default types: [file] does: identify tags a symlink only as
       # a symlink.
-      - name: "Select changed CSS files"
-        id: changed-files
-        uses: ./.github/actions/changed-files
+      - name: "Select CSS files"
+        id: select-files
+        uses: ./.github/actions/select-files
         with:
-          base-ref: "${{github.base_ref}}"
           pathspecs: |
             :(glob,icase)**/*.css
           regular-files: "true"
 
       - *setup-npm-cache
 
-      - *install-npm-for-changed-files
+      - *install-npm-for-select-files
 
       - name: "Run Stylelint"
-        if: steps.changed-files.outputs.count != '0'
+        if: steps.select-files.outputs.count != '0'
         uses: ./.github/actions/lint-stylelint
         with:
-          files: "${{steps.changed-files.outputs.files}}"
+          files: "${{steps.select-files.outputs.files}}"
 
   # @@required: merge
   lint-code-xmllint:
@@ -1596,15 +1581,15 @@ jobs:
 
       - *set-active-environment
 
-      - *checkout-full-history
+      - *checkout-source
 
-      - *select-changed-xml-files
+      - *select-xml-files
 
       - name: "Run xmllint"
-        if: steps.changed-files.outputs.count != '0'
+        if: steps.select-files.outputs.count != '0'
         uses: ./.github/actions/lint-xmllint
         with:
-          files: "${{steps.changed-files.outputs.files}}"
+          files: "${{steps.select-files.outputs.files}}"
 
   # @@required: merge
   lint-code-yamllint:
@@ -1616,17 +1601,17 @@ jobs:
 
       - *set-active-environment
 
-      - *checkout-full-history
+      - *checkout-source
 
-      - *select-changed-yaml-files
+      - *select-yaml-files
 
-      - *install-python-for-changed-files
+      - *install-python-for-select-files
 
       - name: "Run yamllint"
-        if: steps.changed-files.outputs.count != '0'
+        if: steps.select-files.outputs.count != '0'
         uses: ./.github/actions/lint-yamllint
         with:
-          files: "${{steps.changed-files.outputs.files}}"
+          files: "${{steps.select-files.outputs.files}}"
 
   # @@required: merge
   lint-code-poutine:

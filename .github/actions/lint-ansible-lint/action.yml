@@ -30,7 +30,7 @@ runs:
         VERSION: "${{inputs.version}}"
 
     # Super-Linter linted the whole ANSIBLE_DIRECTORY whenever it existed, so the directory is passed rather than the
-    # changed files; ansible-lint runs from the workspace root so the root .ansible-lint configuration still applies.
+    # selected files; ansible-lint runs from the workspace root so the root .ansible-lint configuration still applies.
     - name: "Run ansible-lint"
       shell: bash
       run: |

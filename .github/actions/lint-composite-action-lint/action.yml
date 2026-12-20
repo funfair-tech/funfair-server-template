@@ -5,7 +5,7 @@ description: "Builds a pinned composite-action-lint with go install and lints th
 
 inputs:
   files:
-    description: "Path of a file that holds the composite action files to lint, each followed by a NUL, as changed-files writes it"
+    description: "Path of a file that holds the composite action files to lint, each followed by a NUL, as select-files writes it"
     required: true
   # version-source: go-module:github.com/bettermarks/composite-action-lint
   version:

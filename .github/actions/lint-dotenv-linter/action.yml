@@ -5,7 +5,7 @@ description: "Installs a pinned dotenv-linter release binary, verified against S
 
 inputs:
   files:
-    description: "Path of a file that holds the .env files to lint, each followed by a NUL, as changed-files writes it"
+    description: "Path of a file that holds the .env files to lint, each followed by a NUL, as select-files writes it"
     required: true
   # version-source: github-release:dotenv-linter/dotenv-linter
   version:

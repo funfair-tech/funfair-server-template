@@ -7,7 +7,7 @@ description: >-
 
 inputs:
   files:
-    description: "Path of a file that holds the CloudFormation templates to lint, each followed by a NUL, as changed-files writes it"
+    description: "Path of a file that holds the CloudFormation templates to lint, each followed by a NUL, as select-files writes it"
     required: true
   # version-source: pypi:cfn-lint
   version:
@@ -37,11 +37,11 @@ runs:
         cfn_lint="$RUNNER_TEMP/lint-cfn-lint/venv/bin/cfn-lint"
         if ! templates="$(xargs -0 -r -a "$FILES" -- "$cfn_lint" --list-templates -- < /dev/null)"; then
           echo "$templates"
-          echo "::error::❌ cfn-lint could not list the changed CloudFormation templates"
+          echo "::error::❌ cfn-lint could not list the selected CloudFormation templates"
           exit 1
         fi
         if [ "$(sort -u <<< "$templates")" = "None" ]; then
-          echo "ℹ️ The cfn-lint configuration ignores every changed CloudFormation template; skipping cfn-lint"
+          echo "ℹ️ The cfn-lint configuration ignores every selected CloudFormation template; skipping cfn-lint"
           exit 0
         fi
         grep -vxF None <<< "$templates" | xargs -d '\n' -- "$cfn_lint" --
