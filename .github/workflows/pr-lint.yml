@@ -1071,6 +1071,49 @@ jobs:
           problem: "must end in exactly one line break, or be empty"
 
   # @@required: merge
+  lint-code-check-executables-have-shebangs:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-source
+
+      # As in the global pre-commit hook (types: [text, executable]), the files are the ones pre-commit's identify 2.6.20
+      # tags as both text and executable, which filter-file-types decides with identify itself; identify tags a symlink
+      # only as a symlink, so select-files keeps regular files only. The hook has no exclude. identify takes executable
+      # from os.access(X_OK) on the file on disk, and the checkout sets that from the index's 100755 mode, so it is the
+      # tracked executable bit. The checker's core.fileMode=false branch, which reads the mode from git ls-files instead,
+      # finds the same files here, because every file it is given is already executable on disk.
+      - name: "Select files"
+        id: select-files
+        uses: ./.github/actions/select-files
+        with:
+          pathspecs: |
+            .
+          regular-files: "true"
+
+      - *install-python-for-select-files
+
+      - name: "Keep executable text files"
+        id: filter-file-types
+        if: steps.select-files.outputs.count != '0'
+        uses: ./.github/actions/filter-file-types
+        with:
+          files: "${{steps.select-files.outputs.files}}"
+          types: "text executable"
+
+      # A skipped filter step leaves its count empty
+      - name: "Run check-executables-have-shebangs"
+        if: steps.filter-file-types.outputs.count != '0' && steps.filter-file-types.outputs.count != ''
+        uses: ./.github/actions/lint-check-executables-have-shebangs
+        with:
+          files: "${{steps.filter-file-types.outputs.files}}"
+
+  # @@required: merge
   lint-code-check-json:
     if: *lint-code-if
     runs-on: *check-runner

@@ -192,6 +192,7 @@ under the runner's temporary folder and removed when the job ends:
 | `lint-code-ansible-lint` | `ansible-lint` from PyPI | The whole repository except `.github` on every pull request, as the global pre-commit hook's `ansible-lint -v --force-color --exclude .github` does |
 | `lint-code-cfn-lint` | `cfn-lint` from PyPI | `*.yaml/yml/json/template` (in that case) whose content contains `AWSTemplateFormatVersion` |
 | `lint-code-check-end-of-file` | `end-of-file-fixer` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hooks-fixer` action (see below), so it only reports the files it would change and never changes the checkout | Text files, as pre-commit's `identify` tags them (see `filter-file-types` below), except the root `CHANGELOG.md`, as the global pre-commit hook's `exclude` does |
+| `lint-code-check-executables-have-shebangs` | `check-executables-have-shebangs` from the `pre-commit-hooks` PyPI package | Executable text files, as pre-commit's `identify` tags them (see `filter-file-types` below), with no exclusions, because the global pre-commit hook has no `exclude` |
 | `lint-code-check-json` | `check-json` from the `pre-commit-hooks` PyPI package | JSON files, by the extensions and file names pre-commit's `identify` tags as `json` (see below) |
 | `lint-code-check-mixed-line-ending` | `mixed-line-ending` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hooks-fixer` action (see below) with no arguments, as the global pre-commit hook gives it none, so it uses its default `--fix=auto` and fails a file whose lines do not all end the same way (LF, CRLF or CR) | Text files, as pre-commit's `identify` tags them (see `filter-file-types` below), including `CHANGELOG.md`, because the global pre-commit hook has no `exclude` |
 | `lint-code-check-toml` | `check-toml` from the `pre-commit-hooks` PyPI package | TOML files, by the extension and file names pre-commit's `identify` tags as `toml` (see below) |
@@ -241,7 +242,9 @@ the `lint-code-check-json`, `lint-code-check-toml`, `lint-code-check-xml` (which
 `lint-code-pylint` reuses) and `lint-code-shellcheck` jobs in `.github/workflows/pr-lint.yml`, with the Python and
 shell shebang patterns. `lint-code-check-end-of-file`, `lint-code-check-mixed-line-ending`,
 `lint-code-check-trailing-whitespace` and `lint-code-detect-private-key`, whose hooks have `types: [text]`, ask `identify` itself through `filter-file-types`
-(see below), because `identify` reads a file's content to tell text from binary when the name gives no answer. The other jobs match their hook's `files` regular
+(see below), because `identify` reads a file's content to tell text from binary when the name gives no answer.
+`lint-code-check-executables-have-shebangs`, whose hook has `types: [text, executable]`, asks `identify` the same way,
+which also tags a file `executable` from its mode on disk, set by the checkout from the tracked `100755` mode. The other jobs match their hook's `files` regular
 expression, which is case-sensitive, so for example `lint-code-eslint` takes `a.js` but not `a.JS`.
 
 Like those hooks, the `identify` jobs leave out symlinks, which `identify` tags only as `symlink`, and a name with no
@@ -298,7 +301,8 @@ there. The shared id lets the jobs reuse the same gated "Install Python" and "In
 
 <!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
 
-The `lint-code-actionlint`, `lint-code-cfn-lint`, `lint-code-check-end-of-file`, `lint-code-check-json`,
+The `lint-code-actionlint`, `lint-code-cfn-lint`, `lint-code-check-end-of-file`,
+`lint-code-check-executables-have-shebangs`, `lint-code-check-json`,
 `lint-code-check-mixed-line-ending`, `lint-code-check-toml`, `lint-code-check-trailing-whitespace`, `lint-code-check-xml`, `lint-code-check-yaml`,
 `lint-code-composite-action-lint`,
 `lint-code-detect-private-key`, `lint-code-dotenv-linter`, `lint-code-eslint`, `lint-code-flake8`,
@@ -312,6 +316,8 @@ it, each with the files in the table above:
 - `lint-code-check-end-of-file` keeps regular files and leaves out the hook's `exclude`, `^CHANGELOG\.md$`, with a
   `:(exclude,glob)` pathspec that matches only the root file, then passes the list to `filter-file-types` with
   `types: text`.
+- `lint-code-check-executables-have-shebangs` keeps regular files, with no `exclude`, as its hook has none, then
+  passes the list to `filter-file-types` with `types: text executable`.
 - `lint-code-check-mixed-line-ending` keeps regular files, with no `exclude`, as its hook has none, then passes the
   list to `filter-file-types` with `types: text`.
 - `lint-code-check-toml` keeps regular files and adds names with a `Pipfile` part (`path-patterns`), except a file
@@ -364,7 +370,8 @@ gates its lint step on this action's `count`, which is empty when the step was s
 <!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
 
 The `lint-code-check-end-of-file`, `lint-code-check-mixed-line-ending`, `lint-code-check-trailing-whitespace` and
-`lint-code-detect-private-key` jobs use it with `types: text`.
+`lint-code-detect-private-key` jobs use it with `types: text`, and the `lint-code-check-executables-have-shebangs` job
+with `types: text executable`.
 
 ### lint-pre-commit-hooks-fixer
 
@@ -432,7 +439,7 @@ registry by default.
 job. There is no pip registry or cache to configure. A job calls it as a step before the action that runs Python.
 
 The `lint-code-actionlint`, `lint-code-ansible-lint`, `lint-code-cfn-lint`, `lint-code-check-end-of-file`,
-`lint-code-check-json`, `lint-code-check-mixed-line-ending`, `lint-code-check-toml`,
+`lint-code-check-executables-have-shebangs`, `lint-code-check-json`, `lint-code-check-mixed-line-ending`, `lint-code-check-toml`,
 `lint-code-check-trailing-whitespace`, `lint-code-check-xml`, `lint-code-check-yaml`, `lint-code-detect-private-key`, `lint-code-flake8`, `lint-code-pylint`, `lint-code-shellcheck`, `lint-code-sqlfluff`
 and `lint-code-yamllint` jobs use it; their `lint-*` actions no longer set up Python themselves.
 In the jobs that use `select-files` the step runs only when it found a matching file. In `lint-code-ansible-lint` it
