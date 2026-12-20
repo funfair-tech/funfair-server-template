@@ -4,7 +4,6 @@
 # Every composite action input that pins a tool version carries a comment on the line directly above it, in the form
 #   # version-source: <kind>:<identifier>
 # where <kind> is one of:
-#   crates:<crate>                              crates.io max_stable_version
 #   github-release:<owner>/<repo>               latest GitHub release tag, without a leading v
 #   github-tag:<owner>/<repo>[:<tag-prefix>]    highest stable X.Y.Z tag after removing the prefix (for example go)
 #   go-module:<module path>                     Go module proxy @latest, without the leading v
@@ -323,10 +322,6 @@ jobs:
 
             // Sort order: alphabetical by source kind, ascending, case-insensitive
             const resolvers = {
-              crates: async name => {
-                const data = await fetchJson(`https://crates.io/api/v1/crates/${encodeURIComponent(name)}`);
-                return { version: data?.crate?.max_stable_version };
-              },
               'github-release': async repository => {
                 const { data } = await retry(`${repository} latest release`, () => github.rest.repos.getLatestRelease(splitRepository(repository)));
                 return { version: withoutPrefix(data.tag_name, 'v'), release: data };
