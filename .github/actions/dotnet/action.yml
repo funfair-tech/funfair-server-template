@@ -65,11 +65,6 @@ inputs:
     description: "Folder where SQL Files live"
     required: false
 
-  # GENERAL
-  github-token:
-    description: "Github Token"
-    required: true
-
   # DEPLOYMENT
   project-to-publish:
     description: "Package (root) to deploy"
