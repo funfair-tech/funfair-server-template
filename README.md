@@ -210,6 +210,9 @@ PyPI tools are installed into a Python 3.13 virtual environment and npm tools wi
 `lint-code-trufflehog`, `lint-code-poutine` and `lint-code-zizmor` jobs keep their own actions. These versions can
 differ from the tools installed on a developer's host by `credfeto-global-pre-commit`.
 
+PowerShell is deliberately not linted: Super-Linter's `VALIDATE_POWERSHELL` has no replacement job, because PowerShell
+is being phased out.
+
 On a self-hosted runner, the `lint-code-eslint`, `lint-code-markdownlint` and `lint-code-stylelint` jobs choose their
 npm registry only from the npm cache: `NPM_CACHE` when `USE_NUGET_CACHE` is `true` (both repository variables), with
 `NPM_CACHE_CERT` as that cache's certificate. When both the registry and the certificate are set, npm trusts only that
