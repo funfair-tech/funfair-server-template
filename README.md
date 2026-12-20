@@ -344,7 +344,7 @@ it, each with the files in the table above:
   list to `filter-file-types` with `types: text`.
 - `lint-code-check-zone-files` keeps regular files matching the hook's `files` regular expression, `\.db$`
   (`path-patterns`), with a case-sensitive `:(glob)` pathspec for the same extension. Which of them are zone files is
-  decided by the check itself, from each file's content, as the hook decides it.
+  decided inside the action, from each file's content, as the hook decides it (see `lint-check-zone-files` below).
 - `lint-code-detect-private-key` keeps regular files and leaves out the hook's `exclude`,
   `^certs/([^/]*\.local|localhost)\.(pem|key)$`, with `:(exclude,glob)` pathspecs, then passes the list to
   `filter-file-types` with `types: text`.
@@ -486,7 +486,9 @@ The step fails when any check fails. The differences from the hook:
 - the hook skips the `named-checkzone` syntax check with a notice when `named-checkzone` is not installed; the action
   installs it first (the runner's own, or the `bind9-utils` apt package, whose version is the runner distribution's
   and is not pinned) and fails if it cannot, so the check is never weaker than on a machine that has it. It installs
-  it whenever any `*.db` file is selected, even when none of them turns out to be a zone file.
+  it only when at least one selected `*.db` file is a zone file: a first step applies the zone-file rule above, with a
+  copy of the hook's own `zone_origin` function kept in step with it, and when no file is a zone file the install and
+  the check are both skipped and the action passes.
 - the hook checks the staged files; the job checks every tracked `*.db` file, as `pre-commit run --all-files` does.
 - `check-zone-names` runs on the Python that `python-install` sets up (3.13) rather than the host's `python3`.
 - failures are printed in the step log with the hook's `✗` lines rather than as error annotations; the lines from

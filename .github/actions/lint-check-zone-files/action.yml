@@ -4,8 +4,8 @@ name: "Lint: check-zone-files"
 description: >-
   Checks the given *.db files that are BIND zone files (the first line that is not blank or a ; comment is a $ORIGIN or
   $TTL directive) with named-checkzone, installing it with apt when the runner has none, and checks the zone files in each
-  folder together with the check-zone-names linter. Other *.db files are left alone. Needs Python from an earlier
-  python-install step (or a runner that has it)
+  folder together with the check-zone-names linter. Other *.db files are left alone, and when none of the files is a
+  zone file nothing is installed or checked. Needs Python from an earlier python-install step (or a runner that has it)
 
 inputs:
   files:
@@ -16,11 +16,64 @@ runs:
   using: composite
   # Sort order: execution order
   steps:
+    # Finds whether any selected file is a zone file before anything is installed, so a repository whose *.db files are
+    # all something else, such as a SQLite fixture, needs no named-checkzone and the rest of the action is skipped.
+    # zone_origin is a verbatim copy of the function of that name in the check-zone-files script below, because the
+    # vendored scripts have no way to run the zone-file test on its own; keep the two in step.
+    - name: "Find zone files"
+      id: zone-files
+      shell: bash
+      run: |
+        # zone_origin <file>
+        # Prints the file's $ORIGIN (nothing when it has none) and succeeds when the
+        # file is a zone file; fails without printing anything otherwise.
+        zone_origin() {
+            awk '
+                { sub(/\r$/, "") }
+                /^[ \t]*(;.*)?$/ { next }
+                !started {
+                    started = 1
+                    directive = toupper($1)
+                    if (directive != "$ORIGIN" && directive != "$TTL") {
+                        status = 1
+                        exit
+                    }
+                }
+                toupper($1) == "$ORIGIN" { print $2; exit }
+                $1 !~ /^\$/ { exit }
+                END {
+                    if (!started) {
+                        status = 1
+                    }
+                    exit status
+                }
+            ' "$1"
+        }
+
+        found=false
+        mapfile -d '' -t selected < "$FILES"
+        for file in "${selected[@]}"; do
+          if [ -f "$file" ] && zone_origin "$file" > /dev/null; then
+            found=true
+            break
+          fi
+        done
+
+        if [ "$found" = true ]; then
+          echo "ℹ️ Found a BIND zone file among the selected *.db files"
+        else
+          echo "✅ None of the selected *.db files is a BIND zone file; nothing to check"
+        fi
+        echo "found=$found" >> "$GITHUB_OUTPUT"
+      env:
+        FILES: "${{inputs.files}}"
+
     # The hook skips the syntax check with a notice when named-checkzone is missing; CI installs it instead, so the check
     # is never weaker than on a machine that has it. The runner's own named-checkzone is used when it has one, so only a
     # runner without it, such as a GitHub-hosted one, needs apt and sudo. Either way the version comes from the runner's
     # distribution, so it is not pinned.
     - name: "Install named-checkzone"
+      if: steps.zone-files.outputs.found == 'true'
       shell: bash
       run: |
         if ! command -v named-checkzone; then
@@ -37,6 +90,7 @@ runs:
     # heredoc delimiters are quoted, so the shell expands nothing in them. xargs passes the files in as few runs as the
     # command line allows, as pre-commit does.
     - name: "Check zone files"
+      if: steps.zone-files.outputs.found == 'true'
       shell: bash
       run: |
         dir="$RUNNER_TEMP/lint-check-zone-files"
