@@ -1,0 +1,79 @@
+--- # Keep the listed files whose identify tags match the given file types, as pre-commit's types do
+# Maintain in repo: funfair-server-template
+name: "Filter File Types"
+description: >-
+  Installs pinned identify from PyPI into a virtual environment and keeps the listed files whose tags match types,
+  types-or and exclude-types as a pre-commit hook's types, types_or and exclude_types do, writing them NUL-separated to
+  a new scratch file under the runner's temporary folder. Needs Python from an earlier python-install step (or a runner
+  that has it)
+
+inputs:
+  files:
+    description: "Path of a file that holds the files to filter, each followed by a NUL, as select-files writes it"
+    required: true
+  types:
+    description: >-
+      identify tags, separated by spaces, that a file must all have, as a hook's types; pre-commit's default is file
+    required: false
+    default: "file"
+  types-or:
+    description: "identify tags, separated by spaces, of which a file must have at least one when any is given"
+    required: false
+    default: ""
+  exclude-types:
+    description: "identify tags, separated by spaces, none of which a file may have"
+    required: false
+    default: ""
+  # version-source: pypi:identify
+  version:
+    description: "identify version to install from PyPI"
+    required: false
+    default: "2.6.20"
+
+outputs:
+  count:
+    description: "Number of files kept"
+    value: "${{steps.filter.outputs.count}}"
+  files:
+    description: "Path of the scratch file that holds the kept files, each followed by a NUL"
+    value: "${{steps.filter.outputs.files}}"
+
+runs:
+  using: composite
+  # Sort order: execution order
+  steps:
+    - name: "Install identify"
+      shell: bash
+      run: |
+        python -m venv "$RUNNER_TEMP/filter-file-types/venv"
+        "$RUNNER_TEMP/filter-file-types/venv/bin/pip" install --quiet --disable-pip-version-check "identify==$VERSION"
+        echo "ℹ️ Installed identify $VERSION"
+      env:
+        VERSION: "${{inputs.version}}"
+
+    # The output goes in the select-files scratch folder, so it outlives the venv removed below. -I keeps the script
+    # folder, PYTHONPATH and the user site out of the module path.
+    - name: "Filter files by type"
+      id: filter
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/select-files"
+        files="$(mktemp "$RUNNER_TEMP/select-files/files.XXXXXXXXXX")"
+        "$RUNNER_TEMP/filter-file-types/venv/bin/python" -I "$GITHUB_ACTION_PATH/filter_file_types.py" \
+          --types "$TYPES" --types-or "$TYPES_OR" --exclude-types "$EXCLUDE_TYPES" -- "$FILES" "$files"
+        count="$(tr -cd '\0' < "$files" | wc -c)"
+        echo "ℹ️ $count file(s) match the types"
+        {
+          echo "count=$count"
+          echo "files=$files"
+        } >> "$GITHUB_OUTPUT"
+      env:
+        EXCLUDE_TYPES: "${{inputs.exclude-types}}"
+        FILES: "${{inputs.files}}"
+        TYPES: "${{inputs.types}}"
+        TYPES_OR: "${{inputs.types-or}}"
+
+    - name: "Remove identify"
+      if: always()
+      shell: bash
+      run: rm -rf "$RUNNER_TEMP/filter-file-types"

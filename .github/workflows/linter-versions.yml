@@ -38,6 +38,7 @@ on:
       - ".github/workflows/linter-versions.yml"
       - ".github/actions/cfn-lint/**"
       - ".github/actions/commit/**"
+      - ".github/actions/filter-file-types/**"
       - ".github/actions/lint-*/**"
   # Sort order: alphabetical, ascending, case-insensitive
   schedule:
