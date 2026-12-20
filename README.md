@@ -174,9 +174,9 @@ Each PR linter runs in its own required `lint-code-<tool>` job; Super-Linter is 
 triggers follow the "Super-linter equivalent" table of `credfeto-global-pre-commit`. Each job calls a composite action
 at `.github/actions/lint-<tool>/action.yml` that holds its logic inline (the npm jobs take their Node and npm
 setup from the `npm-install` action, and the Python jobs their Python from the `python-install` action, both described
-below). Every job except `lint-code-ansible-lint`, which runs on every pull request, lists the files changed against the
-merge base with the pull request's base branch with the `changed-files` action (described below), skips with an `ℹ️`
-message when none match, and otherwise installs the tool and lints only those files with the repository's
+below). Every job except `lint-code-ansible-lint`, which lints the whole `ansible` directory, lists the files changed
+against the merge base with the pull request's base branch with the `changed-files` action (described below), skips with
+an `ℹ️` message when none match, and otherwise installs the tool and lints only those files with the repository's
 configuration. Nothing runs in a container.
 
 Each action pins its tool to an exact version in its `version` input default; callers pass none. Tools are installed
@@ -187,7 +187,7 @@ under the runner's temporary folder and removed when the job ends:
 | Job | Tool and source | Files |
 | --- | --- | --- |
 | `lint-code-actionlint` | actionlint release binary, verified against the SHA-256 inputs pinned in the action, with ShellCheck from the `shellcheck-py` PyPI package for `run:` scripts | `.github/workflows/*.yml/yaml` |
-| `lint-code-ansible-lint` | `ansible-lint` from PyPI | Every pull request; scans the repository, excluding `.github` |
+| `lint-code-ansible-lint` | `ansible-lint` from PyPI | The whole `ansible` directory on every pull request, as Super-Linter's default `ANSIBLE_DIRECTORY` was; skipped with an `ℹ️` message when the directory does not exist |
 | `lint-code-cfn-lint` | `cfn-lint` from PyPI | `*.yaml/yml/json/template` with a top-level `AWSTemplateFormatVersion` key |
 | `lint-code-check-json` | `check-json` from the `pre-commit-hooks` PyPI package | `*.json` |
 | `lint-code-check-xml` | `check-xml` from the `pre-commit-hooks` PyPI package | XML files, by the extensions pre-commit's `identify` tags as `xml` (see below) |
@@ -338,7 +338,7 @@ The `lint-code-actionlint`, `lint-code-ansible-lint`, `lint-code-cfn-lint`, `lin
 `lint-code-check-xml`, `lint-code-check-yaml`, `lint-code-flake8`, `lint-code-pylint`, `lint-code-shellcheck`,
 `lint-code-sqlfluff` and `lint-code-yamllint` jobs use it; their `lint-*` actions no longer set up Python themselves.
 In the jobs that use `changed-files` the step runs only when it found a matching file. In `lint-code-ansible-lint` it
-always runs, because ansible-lint checks every pull request.
+runs only when the `ansible` directory exists.
 
 The deployment's `cfn-lint` action no longer sets up Python either: `deploy.yml` calls `python-install` before it. The
 `sql` action, which runs `lint-sqlfluff` in SQL builds, calls `python-install` itself before that step.

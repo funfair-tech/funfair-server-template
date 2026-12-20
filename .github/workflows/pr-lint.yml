@@ -974,12 +974,36 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      # Runs on every pull request, because ansible-lint scans the whole repository.
+      # Super-Linter's VALIDATE_ANSIBLE linted only its default ANSIBLE_DIRECTORY, ansible in the workspace, on every
+      # pull request when that directory existed, so this job does the same and skips when there is none.
+      - name: "Find Ansible directory"
+        id: ansible-directory
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          DIRECTORY: "ansible"
+        with:
+          script: |
+            const fs = require('node:fs');
+
+            const directory = process.env.DIRECTORY;
+            // stat follows a symlinked directory, as Super-Linter's [ -d ] test did.
+            if (fs.statSync(directory, { throwIfNoEntry: false })?.isDirectory() === true) {
+              core.info(`ℹ️ Found the Ansible directory ${directory}; running ansible-lint on it`);
+              core.setOutput('count', '1');
+            } else {
+              core.info(`ℹ️ No Ansible directory ${directory}; skipping ansible-lint`);
+              core.setOutput('count', '0');
+            }
+
       - name: "Install Python"
+        if: steps.ansible-directory.outputs.count != '0'
         uses: ./.github/actions/python-install
 
       - name: "Run ansible-lint"
+        if: steps.ansible-directory.outputs.count != '0'
         uses: ./.github/actions/lint-ansible-lint
+        with:
+          directory: "ansible"
 
   # @@required: merge
   lint-code-cfn-lint:
