@@ -196,6 +196,7 @@ under the runner's temporary folder and removed when the job ends:
 | `lint-code-check-executables-have-shebangs` | `check-executables-have-shebangs` from the `pre-commit-hooks` PyPI package | Executable text files, as pre-commit's `identify` tags them (see `filter-file-types` below), with no exclusions, because the global pre-commit hook has no `exclude` |
 | `lint-code-check-json` | `check-json` from the `pre-commit-hooks` PyPI package | JSON files, by the extensions and file names pre-commit's `identify` tags as `json` (see below) |
 | `lint-code-check-mixed-line-ending` | `mixed-line-ending` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hooks-fixer` action (see below) with no arguments, as the global pre-commit hook gives it none, so it uses its default `--fix=auto` and fails a file whose lines do not all end the same way (LF, CRLF or CR) | Text files, as pre-commit's `identify` tags them (see `filter-file-types` below), including `CHANGELOG.md`, because the global pre-commit hook has no `exclude` |
+| `lint-code-check-msbuild-path-separator` | `actions/github-script`, with the check inline in `.github/actions/lint-check-msbuild-path-separator` (see below) | `*.props`, `*.targets`, `*.csproj` and `*.slnx` (in that case), as the global pre-commit hook's `files` regular expression takes them, so `.sln` is not checked |
 | `lint-code-check-shebang-scripts-are-executable` | `check-shebang-scripts-are-executable` from the `pre-commit-hooks` PyPI package, which fails a file that starts with `#!` but whose mode in the git index is not executable | Text files, as pre-commit's `identify` tags them (see `filter-file-types` below), including `CHANGELOG.md`, because the global pre-commit hook has no `exclude` |
 | `lint-code-check-toml` | `check-toml` from the `pre-commit-hooks` PyPI package | TOML files, by the extension and file names pre-commit's `identify` tags as `toml` (see below) |
 | `lint-code-check-trailing-whitespace` | `trailing-whitespace-fixer` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hooks-fixer` action (see below) with no arguments, as the global pre-commit hook gives it none, so it strips every trailing whitespace character and keeps no Markdown two-space line break | Text files, as pre-commit's `identify` tags them (see `filter-file-types` below), including `CHANGELOG.md`, because the global pre-commit hook has no `exclude` |
@@ -308,7 +309,8 @@ there. The shared id lets the jobs reuse the same gated "Install Python" and "In
 
 The `lint-code-actionlint`, `lint-code-cfn-lint`, `lint-code-check-compose-volumes`, `lint-code-check-end-of-file`,
 `lint-code-check-executables-have-shebangs`, `lint-code-check-json`,
-`lint-code-check-mixed-line-ending`, `lint-code-check-shebang-scripts-are-executable`, `lint-code-check-toml`,
+`lint-code-check-mixed-line-ending`, `lint-code-check-msbuild-path-separator`,
+`lint-code-check-shebang-scripts-are-executable`, `lint-code-check-toml`,
 `lint-code-check-trailing-whitespace`, `lint-code-check-xml`, `lint-code-check-yaml`,
 `lint-code-composite-action-lint`,
 `lint-code-detect-private-key`, `lint-code-dotenv-linter`, `lint-code-eslint`, `lint-code-flake8`,
@@ -330,6 +332,9 @@ it, each with the files in the table above:
   passes the list to `filter-file-types` with `types: text executable`.
 - `lint-code-check-mixed-line-ending` keeps regular files, with no `exclude`, as its hook has none, then passes the
   list to `filter-file-types` with `types: text`.
+- `lint-code-check-msbuild-path-separator` keeps regular files matching the hook's `files` regular expression,
+  `\.(props|targets|csproj|slnx)$` (`path-patterns`), with case-sensitive `:(glob)` pathspecs for the same four
+  extensions. `.sln` is left out, as the hook leaves it out.
 - `lint-code-check-shebang-scripts-are-executable` keeps regular files, with no `exclude`, as its hook has none, then
   passes the list to `filter-file-types` with `types: text`.
 - `lint-code-check-toml` keeps regular files and adds names with a `Pipfile` part (`path-patterns`), except a file
@@ -425,6 +430,29 @@ The script's `[[:space:]]` is matched as the ASCII space characters only, so in 
 line where the script would take another Unicode space as a space can be judged differently, and a file the script's
 `grep` takes for binary is read as text. The check runs in `actions/github-script`, so it installs no tool and needs
 no Node setup.
+
+### lint-check-msbuild-path-separator
+
+`.github/actions/lint-check-msbuild-path-separator` fails when an MSBuild file uses a literal backslash as a path
+separator, as in `$(MSBuildThisFileDirectory)..\LICENSE`. A backslash is a legal file name character on Linux rather
+than a separator, so such a path looks right on Windows but never resolves on a Linux runner; a forward slash works on
+every OS. The `lint-code-check-msbuild-path-separator` job passes it the `files` list from `select-files`. It ports
+the global pre-commit hook's `check-msbuild-path-separator` script, which reads each file line by line rather than
+parsing it as XML, so it reports the same lines the script does:
+
+- XML comments (`<!-- ... -->`) are removed first, including one that spans several lines, and the text either side
+  of a comment is joined with nothing between, so a real path on the same line as a comment is still checked.
+- a line is reported when what is left has a backslash with a letter, digit, `.`, `_` or `-` on either side, a `)`
+  before it or a `$` after it, so `packages\Foo`, `..\`, `$(A)\$(B)` and `\$(SolutionDir)` are caught, while a
+  backslash between quotes, such as the NuGet `PackagePath="\"` root marker, is not.
+- each reported line is an error annotation, once however many backslashes it has, with the script's message,
+  `<file>:<line>: literal backslash used as a path separator; use / instead`, and the step fails when there is any. A
+  file that cannot be read is skipped with a warning.
+
+As in the script, a `<!--` inside a `CDATA` section is taken as the start of a comment, an unclosed `<!--` turns the
+check off for the rest of that file, and a backslash next to a path character in a value that is not a path, such as a
+regular expression, is reported. The check runs in `actions/github-script`, so it installs no tool and needs no Node
+setup.
 
 ### lint-package-lock
 

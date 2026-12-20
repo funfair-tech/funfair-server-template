@@ -1241,6 +1241,43 @@ jobs:
           problem: "mixes more than one kind of line ending (LF, CRLF or CR)"
 
   # @@required: merge
+  lint-code-check-msbuild-path-separator:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-source
+
+      # The path pattern is the global pre-commit hook's files: regex, \.(props|targets|csproj|slnx)$, which is case
+      # sensitive, as the :(glob) pathspecs, which select-files needs at least one of, are too; each pathspec names only
+      # files that regex takes. .sln is left out, as the hook leaves it out: dotnet sln writes backslash paths into it on
+      # every OS. Symlinks are left out, as the hook's default types: [file] does: identify tags a symlink only as a
+      # symlink.
+      # Sort order: alphabetical, ascending, case-insensitive
+      - name: "Select MSBuild files"
+        id: select-files
+        uses: ./.github/actions/select-files
+        with:
+          pathspecs: |
+            :(glob)**/*.csproj
+            :(glob)**/*.props
+            :(glob)**/*.slnx
+            :(glob)**/*.targets
+          path-patterns: |
+            \.(props|targets|csproj|slnx)$
+          regular-files: "true"
+
+      - name: "Run check-msbuild-path-separator"
+        if: steps.select-files.outputs.count != '0'
+        uses: ./.github/actions/lint-check-msbuild-path-separator
+        with:
+          files: "${{steps.select-files.outputs.files}}"
+
+  # @@required: merge
   lint-code-check-shebang-scripts-are-executable:
     if: *lint-code-if
     runs-on: *check-runner
