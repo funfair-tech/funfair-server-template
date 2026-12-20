@@ -1156,6 +1156,50 @@ jobs:
         with:
           files: "${{steps.select-files.outputs.files}}"
 
+  # Mirrors the global pre-commit trailing-whitespace hook, but only reports: the fixer runs on copies of the files.
+  # @@required: merge
+  lint-code-check-trailing-whitespace:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-source
+
+      # As in the global pre-commit hook (types: [text]), the files are the ones pre-commit's identify 2.6.20 tags as
+      # text, which filter-file-types decides with identify itself; identify tags a symlink only as a symlink, so
+      # select-files keeps regular files only. The hook has no exclude, so CHANGELOG.md is checked too.
+      - name: "Select files"
+        id: select-files
+        uses: ./.github/actions/select-files
+        with:
+          pathspecs: |
+            .
+          regular-files: "true"
+
+      - *install-python-for-select-files
+
+      - name: "Keep text files"
+        id: filter-file-types
+        if: steps.select-files.outputs.count != '0'
+        uses: ./.github/actions/filter-file-types
+        with:
+          files: "${{steps.select-files.outputs.files}}"
+          types: "text"
+
+      # A skipped filter step leaves its count empty. The hook passes trailing-whitespace-fixer no arguments, so it
+      # strips every trailing whitespace character, and keeps no Markdown two-space line break.
+      - name: "Check trailing whitespace"
+        if: steps.filter-file-types.outputs.count != '0' && steps.filter-file-types.outputs.count != ''
+        uses: ./.github/actions/lint-pre-commit-hooks-fixer
+        with:
+          files: "${{steps.filter-file-types.outputs.files}}"
+          fixer: "trailing-whitespace-fixer"
+          problem: "has whitespace at the end of a line"
+
   # @@required: merge
   lint-code-check-xml:
     if: *lint-code-if
