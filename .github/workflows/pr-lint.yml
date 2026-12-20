@@ -1126,7 +1126,8 @@ jobs:
       # from os.access(X_OK) on the file on disk, and the checkout sets that from the index's 100755 mode, so it is the
       # tracked executable bit. The checker's core.fileMode=false branch, which reads the mode from git ls-files instead,
       # finds the same files here, because every file it is given is already executable on disk.
-      - name: "Select files"
+      - &select-all-regular-files
+        name: "Select files"
         id: select-files
         uses: ./.github/actions/select-files
         with:
@@ -1212,13 +1213,7 @@ jobs:
       # As in the global pre-commit hook (types: [text]), the files are the ones pre-commit's identify 2.6.20 tags as
       # text, which filter-file-types decides with identify itself; identify tags a symlink only as a symlink, so
       # select-files keeps regular files only. The hook has no exclude, so CHANGELOG.md is checked too.
-      - name: "Select files"
-        id: select-files
-        uses: ./.github/actions/select-files
-        with:
-          pathspecs: |
-            .
-          regular-files: "true"
+      - *select-all-regular-files
 
       - *install-python-for-select-files
 
@@ -1289,13 +1284,7 @@ jobs:
       # select-files keeps regular files only. The hook has no exclude. The checker never looks at core.fileMode or the
       # mode on disk: it takes each file's mode from git ls-files --stage, so it judges the tracked mode in the index,
       # which the checkout sets from the pull request's commit, as pre-commit run --all-files does on a Linux host.
-      - name: "Select files"
-        id: select-files
-        uses: ./.github/actions/select-files
-        with:
-          pathspecs: |
-            .
-          regular-files: "true"
+      - *select-all-regular-files
 
       - *install-python-for-select-files
 
@@ -1365,13 +1354,7 @@ jobs:
       # As in the global pre-commit hook (types: [text]), the files are the ones pre-commit's identify 2.6.20 tags as
       # text, which filter-file-types decides with identify itself; identify tags a symlink only as a symlink, so
       # select-files keeps regular files only. The hook has no exclude, so CHANGELOG.md is checked too.
-      - name: "Select files"
-        id: select-files
-        uses: ./.github/actions/select-files
-        with:
-          pathspecs: |
-            .
-          regular-files: "true"
+      - *select-all-regular-files
 
       - *install-python-for-select-files
 
