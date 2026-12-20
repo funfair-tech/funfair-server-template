@@ -227,6 +227,10 @@ extensions are in those of the `lint-code-check-xml` job, which `lint-code-xmlli
 file names and shebang pattern are in the `changed-files` step of the `lint-code-flake8` job, which
 `lint-code-pylint` reuses.
 
+Like those hooks, the JSON, XML, YAML, Markdown and Python jobs leave out symlinks, which `identify` tags only as
+`symlink`, and a file named only by the extension, such as `.json`, which has no extension to `identify`. Every other
+job whose hook is in that configuration leaves out symlinks too, because pre-commit's default `types: [file]` does.
+
 ### changed-files
 
 `.github/actions/changed-files` lists the files a pull request changed that match a set of git pathspecs. A job calls
