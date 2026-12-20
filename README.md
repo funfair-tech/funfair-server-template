@@ -202,6 +202,7 @@ under the runner's temporary folder and removed when the job ends:
 | `lint-code-check-trailing-whitespace` | `trailing-whitespace-fixer` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hooks-fixer` action (see below) with no arguments, as the global pre-commit hook gives it none, so it strips every trailing whitespace character and keeps no Markdown two-space line break | Text files, as pre-commit's `identify` tags them (see `filter-file-types` below), including `CHANGELOG.md`, because the global pre-commit hook has no `exclude` |
 | `lint-code-check-xml` | `check-xml` from the `pre-commit-hooks` PyPI package | XML files, by the extensions pre-commit's `identify` tags as `xml` (see below) |
 | `lint-code-check-yaml` | `check-yaml` from the `pre-commit-hooks` PyPI package | YAML files, by the extensions and file names pre-commit's `identify` tags as `yaml` (see below) |
+| `lint-code-check-zone-files` | the global pre-commit hook's own `check-zone-files`, `check-zone-names` and `zone_files.py` scripts, carried unchanged inside `.github/actions/lint-check-zone-files` (see below), with `named-checkzone` provided by the runner, or from the `bind9-utils` apt package when the runner has none | `*.db` (in that case), as the global pre-commit hook's `files` regular expression takes them; the check itself then keeps only the BIND zone files among them |
 | `lint-code-composite-action-lint` | `composite-action-lint` built with a pinned `go install` | `*.yml/yaml` anywhere under `.github/actions` |
 | `lint-code-detect-private-key` | `detect-private-key` from the `pre-commit-hooks` PyPI package | Text files, as pre-commit's `identify` tags them (see `filter-file-types` below), except `certs/<name>.local.pem/key` and `certs/localhost.pem/key`, as the global pre-commit hook's `exclude` does |
 | `lint-code-dotenv-linter` | dotenv-linter release binary, verified against the SHA-256 inputs pinned in the action | `.env` / `.env.<suffix>` |
@@ -312,7 +313,7 @@ The `lint-code-actionlint`, `lint-code-cfn-lint`, `lint-code-check-compose-volum
 `lint-code-check-mixed-line-ending`, `lint-code-check-msbuild-path-separator`,
 `lint-code-check-shebang-scripts-are-executable`, `lint-code-check-toml`,
 `lint-code-check-trailing-whitespace`, `lint-code-check-xml`, `lint-code-check-yaml`,
-`lint-code-composite-action-lint`,
+`lint-code-check-zone-files`, `lint-code-composite-action-lint`,
 `lint-code-detect-private-key`, `lint-code-dotenv-linter`, `lint-code-eslint`, `lint-code-flake8`,
 `lint-code-hadolint`, `lint-code-markdownlint`, `lint-code-package-lock`, `lint-code-pylint`, `lint-code-shellcheck`,
 `lint-code-sqlfluff`, `lint-code-stylelint`, `lint-code-trivy`, `lint-code-xmllint` and `lint-code-yamllint` jobs use
@@ -341,6 +342,9 @@ it, each with the files in the table above:
   named exactly `Pipfile.lock`, which `identify` tags only as `json`.
 - `lint-code-check-trailing-whitespace` keeps regular files, with no `exclude`, as its hook has none, then passes the
   list to `filter-file-types` with `types: text`.
+- `lint-code-check-zone-files` keeps regular files matching the hook's `files` regular expression, `\.db$`
+  (`path-patterns`), with a case-sensitive `:(glob)` pathspec for the same extension. Which of them are zone files is
+  decided by the check itself, from each file's content, as the hook decides it.
 - `lint-code-detect-private-key` keeps regular files and leaves out the hook's `exclude`,
   `^certs/([^/]*\.local|localhost)\.(pem|key)$`, with `:(exclude,glob)` pathspecs, then passes the list to
   `filter-file-types` with `types: text`.
@@ -453,6 +457,41 @@ As in the script, a `<!--` inside a `CDATA` section is taken as the start of a c
 check off for the rest of that file, and a backslash next to a path character in a value that is not a path, such as a
 regular expression, is reported. The check runs in `actions/github-script`, so it installs no tool and needs no Node
 setup.
+
+### lint-check-zone-files
+
+`.github/actions/lint-check-zone-files` checks the BIND zone files among the `*.db` files the
+`lint-code-check-zone-files` job passes it from `select-files`. Rather than rewrite the global pre-commit hook's
+scripts, it carries them unchanged: `check-zone-files`, and `check-zone-names` and `zone_files.py`, which that hook
+vendors from `credfeto/credfeto-dns`. They are written out under the runner's temporary folder from quoted heredocs in
+`action.yml`, because only `action.yml` is carried to other repositories, and removed when the action ends. They run
+as the hook runs them, so the files they take and their messages are the hook's own:
+
+- a `*.db` file is a zone file when its first line that is not blank or only a `;` comment starts with a `$ORIGIN` or
+  `$TTL` directive (in any case, after a trailing CR is dropped); any other `*.db` file, such as a SQLite database, is
+  left alone.
+- the zone name is the file's `$ORIGIN`, if one comes before the first record, or else the file name minus `.db`, with
+  one trailing dot dropped and in lower case. A name with any character other than `a-z`, `0-9`, `.`, `_` or `-`
+  fails the file and skips its other checks.
+- each zone file is checked with `named-checkzone <zone> <file>`, and its output is shown when it rejects the file.
+- two zone files in the same folder that define the same zone fail, naming both; the second is still checked with
+  `named-checkzone`, but only the first goes on to `check-zone-names`.
+- the zone files in each folder are then checked together with `check-zone-names`, which fails a forward-zone name
+  more than one label below its zone, a name outside its zone, a parent-zone name for a sub-zone host that is not
+  exactly one CNAME to that host, a CNAME name that holds any other record, and any record in the `internal.` sink
+  zone other than its apex SOA and NS.
+
+The step fails when any check fails. The differences from the hook:
+
+- the hook skips the `named-checkzone` syntax check with a notice when `named-checkzone` is not installed; the action
+  installs it first (the runner's own, or the `bind9-utils` apt package, whose version is the runner distribution's
+  and is not pinned) and fails if it cannot, so the check is never weaker than on a machine that has it. It installs
+  it whenever any `*.db` file is selected, even when none of them turns out to be a zone file.
+- the hook checks the staged files; the job checks every tracked `*.db` file, as `pre-commit run --all-files` does.
+- `check-zone-names` runs on the Python that `python-install` sets up (3.13) rather than the host's `python3`.
+- failures are printed in the step log with the hook's `✗` lines rather than as error annotations; the lines from
+  `check-zone-files` are coloured, but `check-zone-names` colours only on a terminal, so its lines are plain.
+- the script exits 1 on a failure, but `xargs`, which runs it, exits 123, which fails the step.
 
 ### lint-package-lock
 
