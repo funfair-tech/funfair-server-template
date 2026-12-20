@@ -7,7 +7,7 @@ description: >-
 
 inputs:
   files:
-    description: "Path of a file that holds the Python files to lint, each followed by a NUL, as changed-files writes it"
+    description: "Path of a file that holds the Python files to lint, each followed by a NUL, as select-files writes it"
     required: true
   # version-source: pypi:pylint
   version:

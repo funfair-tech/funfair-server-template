@@ -9,7 +9,7 @@ description: >-
 inputs:
   files:
     description: >-
-      Path of a file that holds the JavaScript and TypeScript files to lint, each followed by a NUL, as changed-files
+      Path of a file that holds the JavaScript and TypeScript files to lint, each followed by a NUL, as select-files
       writes it
     required: true
   # ESLint must stay inside @typescript-eslint/parser's ESLint peer range, which the newest ESLint release can be outside.
@@ -41,7 +41,7 @@ runs:
   using: composite
   # Sort order: execution order
   steps:
-    # The files come from changed-files; this step only applies the repository's ESLint configuration to them. ESLint is
+    # The files come from select-files; this step only applies the repository's ESLint configuration to them. ESLint is
     # skipped only when neither the root nor src has an ESLint flat config; no package.json is needed, because the action
     # installs ESLint and the parser itself.
     - name: "Find ESLint configuration"
@@ -79,7 +79,7 @@ runs:
           const sources = fs.readFileSync(process.env.FILES, 'utf8').split('\0').filter(file =>
             file.length > 0 && file.startsWith(lintedPrefix));
           if (sources.length === 0) {
-            skip('ℹ️ No changed JavaScript or TypeScript files in src, which has the only ESLint flat config; skipping ESLint');
+            skip('ℹ️ No selected JavaScript or TypeScript files in src, which has the only ESLint flat config; skipping ESLint');
             return;
           }
 

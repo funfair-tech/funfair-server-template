@@ -8,7 +8,7 @@ description: >-
 
 inputs:
   files:
-    description: "Path of a file that holds the CSS files to lint, each followed by a NUL, as changed-files writes it"
+    description: "Path of a file that holds the CSS files to lint, each followed by a NUL, as select-files writes it"
     required: true
   # Stylelint must stay inside stylelint-config-standard's Stylelint peer range, which the newest Stylelint release can be
   # outside.

@@ -5,7 +5,7 @@ description: "Installs a pinned Hadolint release binary, verified against SHA-25
 
 inputs:
   files:
-    description: "Path of a file that holds the Dockerfiles to lint, each followed by a NUL, as changed-files writes it"
+    description: "Path of a file that holds the Dockerfiles to lint, each followed by a NUL, as select-files writes it"
     required: true
   # version-source: github-release:hadolint/hadolint
   version:
