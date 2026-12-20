@@ -1069,6 +1069,47 @@ jobs:
           files: "${{steps.select-files.outputs.files}}"
 
   # @@required: merge
+  lint-code-check-toml:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-source
+
+      # As in the global pre-commit hooks (types: [toml]), TOML files are the regular files with the extension and file
+      # names pre-commit's identify 2.6.20 tags as toml; identify tags a symlink only as a symlink. The extension matches
+      # in any case, but file names match exactly. *[!.]* keeps out a name with no extension to Python's
+      # os.path.splitext, which identify uses: one made only of dots and the extension, such as .toml or ..toml.
+      # Pipfile also counts as a dot-separated part of the name, but identify takes only the first part that is one of
+      # its dotless file names, so the path pattern leaves out a name such as README.Pipfile, where an earlier part is
+      # another of them. identify tries the whole name first, so Pipfile.lock is tagged only as json and is left out.
+      # Sort order: alphabetical, ascending, case-insensitive
+      - name: "Select TOML files"
+        id: select-files
+        uses: ./.github/actions/select-files
+        with:
+          pathspecs: |
+            :(glob)**/Cargo.lock
+            :(glob)**/poetry.lock
+            :(glob)**/uv.lock
+            :(glob,icase)**/*[!.]*.toml
+          path-patterns: |
+            (?:^|/)(?!Pipfile\.lock$)(?:(?!(?:AUTHORS|Brewfile|BUILD|CHANGELOG|Containerfile|CONTRIBUTING|COPYING|direnvrc|Dockerfile|Fastfile|Gemfile|GNUmakefile|Jenkinsfile|LICENSE|MAINTAINERS|Makefile|makefile|NEWS|NOTICE|PATENTS|PKGBUILD|pylintrc|Rakefile|README|SConscript|SConstruct|SCsub|Tiltfile|Vagrantfile|WORKSPACE|wscript)\.)[^/.]*\.)*Pipfile(?:\.[^/]*)?$
+          regular-files: "true"
+
+      - *install-python-for-select-files
+
+      - name: "Run check-toml"
+        if: steps.select-files.outputs.count != '0'
+        uses: ./.github/actions/lint-check-toml
+        with:
+          files: "${{steps.select-files.outputs.files}}"
+
+  # @@required: merge
   lint-code-check-xml:
     if: *lint-code-if
     runs-on: *check-runner

@@ -191,6 +191,7 @@ under the runner's temporary folder and removed when the job ends:
 | `lint-code-ansible-lint` | `ansible-lint` from PyPI | The whole repository except `.github` on every pull request, as the global pre-commit hook's `ansible-lint -v --force-color --exclude .github` does |
 | `lint-code-cfn-lint` | `cfn-lint` from PyPI | `*.yaml/yml/json/template` (in that case) whose content contains `AWSTemplateFormatVersion` |
 | `lint-code-check-json` | `check-json` from the `pre-commit-hooks` PyPI package | JSON files, by the extensions and file names pre-commit's `identify` tags as `json` (see below) |
+| `lint-code-check-toml` | `check-toml` from the `pre-commit-hooks` PyPI package | TOML files, by the extension and file names pre-commit's `identify` tags as `toml` (see below) |
 | `lint-code-check-xml` | `check-xml` from the `pre-commit-hooks` PyPI package | XML files, by the extensions pre-commit's `identify` tags as `xml` (see below) |
 | `lint-code-check-yaml` | `check-yaml` from the `pre-commit-hooks` PyPI package | YAML files, by the extensions and file names pre-commit's `identify` tags as `yaml` (see below) |
 | `lint-code-composite-action-lint` | `composite-action-lint` built with a pinned `go install` | `*.yml/yaml` anywhere under `.github/actions` |
@@ -225,15 +226,15 @@ Each job selects the files its global pre-commit hook selects under `pre-commit 
 exceptions: a shebang is tested on every executable regular file, where `identify` reads one only when the file name
 gives it no tags; a quoted or escaped shebang, a `nix-shell` shebang and a first line longer than 512 bytes are not
 matched as `identify` and the hook read them; and the CloudFormation and `package-lock.json` checks follow symlinks
-in the hook but not, or not in the same way, in `select-files`. The JSON,
+in the hook but not, or not in the same way, in `select-files`. The JSON, TOML,
 XML, YAML, Markdown, Python and shell jobs select files as that repository's pre-commit hooks do (`types: [json]`,
-`types: [xml]`, `types: [yaml]`, `types: [markdown]`, `types: [python]` and `types: [shell]`), using the tags from
-pre-commit's `identify` 2.6.20. The exact extensions and file names are in the `select-files` step of the
-`lint-code-check-json`, `lint-code-check-xml` (which `lint-code-xmllint` reuses), `lint-code-check-yaml` (which
-`lint-code-yamllint` reuses), `lint-code-markdownlint`, `lint-code-flake8` (which `lint-code-pylint` reuses) and
-`lint-code-shellcheck` jobs in `.github/workflows/pr-lint.yml`, with the Python and shell shebang patterns. The other
-jobs match their hook's `files` regular expression, which is case-sensitive, so for example `lint-code-eslint` takes
-`a.js` but not `a.JS`.
+`types: [toml]`, `types: [xml]`, `types: [yaml]`, `types: [markdown]`, `types: [python]` and `types: [shell]`), using
+the tags from pre-commit's `identify` 2.6.20. The exact extensions and file names are in the `select-files` step of
+the `lint-code-check-json`, `lint-code-check-toml`, `lint-code-check-xml` (which `lint-code-xmllint` reuses),
+`lint-code-check-yaml` (which `lint-code-yamllint` reuses), `lint-code-markdownlint`, `lint-code-flake8` (which
+`lint-code-pylint` reuses) and `lint-code-shellcheck` jobs in `.github/workflows/pr-lint.yml`, with the Python and
+shell shebang patterns. The other jobs match their hook's `files` regular expression, which is case-sensitive, so for
+example `lint-code-eslint` takes `a.js` but not `a.JS`.
 
 Like those hooks, the `identify` jobs leave out symlinks, which `identify` tags only as `symlink`, and a name with no
 extension to `identify`, one made only of dots and the extension, such as `.json` or `..json`. Every other job whose
@@ -289,15 +290,17 @@ there. The shared id lets the jobs reuse the same gated "Install Python" and "In
 
 <!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
 
-The `lint-code-actionlint`, `lint-code-cfn-lint`, `lint-code-check-json`, `lint-code-check-xml`,
-`lint-code-check-yaml`, `lint-code-composite-action-lint`, `lint-code-dotenv-linter`, `lint-code-eslint`,
-`lint-code-flake8`, `lint-code-hadolint`, `lint-code-markdownlint`, `lint-code-package-lock`, `lint-code-pylint`,
-`lint-code-shellcheck`, `lint-code-sqlfluff`, `lint-code-stylelint`, `lint-code-xmllint` and `lint-code-yamllint` jobs
-use it, each with the files in the table above:
+The `lint-code-actionlint`, `lint-code-cfn-lint`, `lint-code-check-json`, `lint-code-check-toml`,
+`lint-code-check-xml`, `lint-code-check-yaml`, `lint-code-composite-action-lint`, `lint-code-dotenv-linter`,
+`lint-code-eslint`, `lint-code-flake8`, `lint-code-hadolint`, `lint-code-markdownlint`, `lint-code-package-lock`,
+`lint-code-pylint`, `lint-code-shellcheck`, `lint-code-sqlfluff`, `lint-code-stylelint`, `lint-code-xmllint` and
+`lint-code-yamllint` jobs use it, each with the files in the table above:
 
 <!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
 
 - `lint-code-cfn-lint` keeps regular files whose content contains `AWSTemplateFormatVersion` (`content-patterns`).
+- `lint-code-check-toml` keeps regular files and adds names with a `Pipfile` part (`path-patterns`), except a file
+  named exactly `Pipfile.lock`, which `identify` tags only as `json`.
 - `lint-code-eslint` keeps regular files only. Its lint action then skips when neither the root nor `src` has an
   ESLint flat config, and keeps only the files under `src` when the root has none, because that depends on the
   repository rather than on the selected files.
@@ -362,8 +365,9 @@ registry by default.
 job. There is no pip registry or cache to configure. A job calls it as a step before the action that runs Python.
 
 The `lint-code-actionlint`, `lint-code-ansible-lint`, `lint-code-cfn-lint`, `lint-code-check-json`,
-`lint-code-check-xml`, `lint-code-check-yaml`, `lint-code-flake8`, `lint-code-pylint`, `lint-code-shellcheck`,
-`lint-code-sqlfluff` and `lint-code-yamllint` jobs use it; their `lint-*` actions no longer set up Python themselves.
+`lint-code-check-toml`, `lint-code-check-xml`, `lint-code-check-yaml`, `lint-code-flake8`, `lint-code-pylint`,
+`lint-code-shellcheck`, `lint-code-sqlfluff` and `lint-code-yamllint` jobs use it; their `lint-*` actions no longer set
+up Python themselves.
 In the jobs that use `select-files` the step runs only when it found a matching file. In `lint-code-ansible-lint` it
 always runs.
 
