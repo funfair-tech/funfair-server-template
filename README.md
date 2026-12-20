@@ -189,7 +189,7 @@ under the runner's temporary folder and removed when the job ends:
 | `lint-code-actionlint` | actionlint release binary, verified against the SHA-256 inputs pinned in the action, with ShellCheck from the `shellcheck-py` PyPI package for `run:` scripts | `.github/workflows/*.yml/yaml` |
 | `lint-code-ansible-lint` | `ansible-lint` from PyPI | The whole `ansible` directory on every pull request, as Super-Linter's default `ANSIBLE_DIRECTORY` was; skipped with an `ℹ️` message when the directory does not exist |
 | `lint-code-cfn-lint` | `cfn-lint` from PyPI | `*.yaml/yml/json/template` with a top-level `AWSTemplateFormatVersion` key |
-| `lint-code-check-json` | `check-json` from the `pre-commit-hooks` PyPI package | `*.json` |
+| `lint-code-check-json` | `check-json` from the `pre-commit-hooks` PyPI package | JSON files, by the extensions and file names pre-commit's `identify` tags as `json` (see below) |
 | `lint-code-check-xml` | `check-xml` from the `pre-commit-hooks` PyPI package | XML files, by the extensions pre-commit's `identify` tags as `xml` (see below) |
 | `lint-code-check-yaml` | `check-yaml` from the `pre-commit-hooks` PyPI package | `*.yml/yaml` |
 | `lint-code-composite-action-lint` | `composite-action-lint` built with a pinned `go install` | `.github/actions/**/action.yml/yaml` |
@@ -220,11 +220,12 @@ certificate, because every request then goes to that registry; with the registry
 store. Without the registry, and always on a GitHub-hosted runner or for a fork pull request, they use the public
 registry `https://registry.npmjs.org/` with npm's default trust store, as the `npm-install` section below describes.
 
-The XML and Python jobs select files as that repository's pre-commit hooks do (`types: [xml]` and
-`types: [python]`), using the tags from pre-commit's `identify`. The exact XML extensions are in the `changed-files`
-pathspecs of the `lint-code-check-xml` job in `.github/workflows/pr-lint.yml`, which `lint-code-xmllint` reuses, and
-the Python extensions, file names and shebang pattern are in the `changed-files` step of the `lint-code-flake8` job,
-which `lint-code-pylint` reuses.
+The JSON, XML and Python jobs select files as that repository's pre-commit hooks do (`types: [json]`, `types: [xml]`
+and `types: [python]`), using the tags from pre-commit's `identify`. The exact JSON extensions and file names are in
+the `changed-files` pathspecs of the `lint-code-check-json` job in `.github/workflows/pr-lint.yml`, the exact XML
+extensions are in those of the `lint-code-check-xml` job, which `lint-code-xmllint` reuses, and the Python extensions,
+file names and shebang pattern are in the `changed-files` step of the `lint-code-flake8` job, which
+`lint-code-pylint` reuses.
 
 ### changed-files
 

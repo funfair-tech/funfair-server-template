@@ -1058,13 +1058,28 @@ jobs:
 
       - *checkout-full-history
 
+      # As in the global pre-commit hooks (types: [json]), JSON files are the extensions and file names pre-commit's
+      # identify 2.6.20 tags as json. Extensions match in any case, but file names match exactly.
+      # Sort order: alphabetical, ascending, case-insensitive
       - name: "Select changed JSON files"
         id: changed-files
         uses: ./.github/actions/changed-files
         with:
           base-ref: "${{github.base_ref}}"
           pathspecs: |
+            :(glob)**/.babelrc
+            :(glob)**/.bowerrc
+            :(glob)**/.csslintrc
+            :(glob)**/.jshintrc
+            :(glob)**/.mention-bot
+            :(glob)**/Pipfile.lock
+            :(glob,icase)**/*.ejson
+            :(glob,icase)**/*.geojson
+            :(glob,icase)**/*.ipynb
             :(glob,icase)**/*.json
+            :(glob,icase)**/*.jsonld
+            :(glob,icase)**/*.piskel
+            :(glob,icase)**/*.xctestplan
 
       - *install-python-for-changed-files
 
