@@ -206,6 +206,7 @@ under the runner's temporary folder and removed when the job ends:
 | `lint-code-shellcheck` | ShellCheck from the `shellcheck-py` PyPI package | Shell scripts, as pre-commit's `identify` tags them (see below), and dotless files whose first line is a `# shellcheck shell=...` directive |
 | `lint-code-sqlfluff` | `sqlfluff` from PyPI | `*.sql` |
 | `lint-code-stylelint` | `stylelint` and `stylelint-config-standard` from npm | `*.css` |
+| `lint-code-trivy` | Trivy release binary, verified against the SHA-256 inputs pinned in the action | The whole repository, scanned once for HIGH and CRITICAL dependency vulnerabilities, when any `package-lock.json`, `packages.lock.json`, `go.sum`, `requirements*.txt`, `Gemfile.lock`, `poetry.lock` or `Pipfile.lock` is tracked, as the global pre-commit hook does |
 | `lint-code-xmllint` | `xmllint` provided by the runner, or from the `libxml2-utils` apt package when the runner has none | XML files, by the extensions pre-commit's `identify` tags as `xml` (see below) |
 | `lint-code-yamllint` | `yamllint` from PyPI | YAML files, as for `lint-code-check-yaml` |
 
@@ -297,7 +298,7 @@ The `lint-code-actionlint`, `lint-code-cfn-lint`, `lint-code-check-json`, `lint-
 `lint-code-check-xml`, `lint-code-check-yaml`, `lint-code-composite-action-lint`, `lint-code-detect-private-key`,
 `lint-code-dotenv-linter`, `lint-code-eslint`, `lint-code-flake8`, `lint-code-hadolint`, `lint-code-markdownlint`,
 `lint-code-package-lock`, `lint-code-pylint`, `lint-code-shellcheck`, `lint-code-sqlfluff`, `lint-code-stylelint`,
-`lint-code-xmllint` and `lint-code-yamllint` jobs use it, each with the files in the table above:
+`lint-code-trivy`, `lint-code-xmllint` and `lint-code-yamllint` jobs use it, each with the files in the table above:
 
 <!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
 
@@ -315,6 +316,11 @@ The `lint-code-actionlint`, `lint-code-cfn-lint`, `lint-code-check-json`, `lint-
 - `lint-code-shellcheck` keeps regular files, adds names with a `direnvrc` or `PKGBUILD` part (`path-patterns`), and
   adds executable files whose shebang names a shell (an `:(executable)` first-line pattern) and dotless files whose
   first line is a `# shellcheck shell=...` directive (an `:(extensionless)` first-line pattern).
+- `lint-code-trivy` keeps regular files matching the hook's `files` regular expression (`path-patterns`, with
+  pathspecs naming the same files) and uses only `count`: like the hook, which has `pass_filenames: false`, it runs
+  once when any file matches and then scans the whole working folder, so it passes no `files` to its lint action.
+  Trivy's vulnerability database cache is kept under the action's folder in the runner's temporary folder (the one
+  difference from the hook's command), so it is removed with the install and a self-hosted runner keeps nothing.
 
 In the `identify` jobs the extension pathspecs are written `**/*[!.]*.<extension>`, so a name made only of dots and the
 extension (such as `.sh` or `..sh`) does not match: Python's `os.path.splitext`, which `identify` uses, gives it no
@@ -432,8 +438,8 @@ SHA-256 is pinned as an input and linked to the version input with a comment dir
 When that version is bumped, the workflow takes each linked asset's SHA-256 from the `digest` GitHub records for it in
 the new `github-release` release, downloading and hashing the asset only when that digest is missing or invalid, and
 writes it in the same commit; if an asset is missing or a download or hash fails, the version is not bumped and the
-failure is reported. `lint-actionlint`, `lint-dotenv-linter` and `lint-hadolint` use this for their `sha256-x86_64`
-and `sha256-aarch64` inputs.
+failure is reported. `lint-actionlint`, `lint-dotenv-linter`, `lint-hadolint` and `lint-trivy` use this for their
+`sha256-x86_64` and `sha256-aarch64` inputs.
 This covers every action under `.github/actions`, not only the `lint-*` ones: the deployment's `cfn-lint` action
 carries the same annotated cfn-lint `version` as `lint-cfn-lint`, so both are bumped together.
 An npm package that must fit another input of the same action uses `npm-peer:<package>:fits:<input>`: the newest
