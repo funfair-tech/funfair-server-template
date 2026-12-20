@@ -382,20 +382,19 @@ it, each with the files in the table above:
 ### filter-file-types
 
 `.github/actions/filter-file-types` narrows a `select-files` list to the files whose `identify` tags match a hook's
-`types`, `types_or` and `exclude_types`, so a job selects files by type exactly as pre-commit does, without copying
-`identify`'s tables of extensions, file names and shebangs, and for a type `select-files` cannot decide from the path
-alone, such as `types: [text]`, where `identify` reads a file's first 1024 bytes when its name gives no text or binary
-tag. It installs `identify` (its pinned `version` input, kept up to date like the other linter versions) into a virtual
-environment under the runner's temporary folder, and runs a Python script embedded in `action.yml`, which calls
-`identify`'s `tags_from_path` for each file as pre-commit does. The script is written out beside the virtual
-environment, because only `action.yml` is carried to other repositories, and both are removed when the action ends. It needs Python, so the job runs `python-install` before it.
+`types`, so a job selects files by type exactly as pre-commit does, without copying `identify`'s tables of
+extensions, file names and shebangs, and for a type `select-files` cannot decide from the path alone, such as
+`types: [text]`, where `identify` reads a file's first 1024 bytes when its name gives no text or binary tag. It installs
+`identify` (its pinned `version` input, kept up to date like the other linter versions) into a virtual environment
+under the runner's temporary folder, and runs a Python script embedded in `action.yml`, which calls `identify`'s
+`tags_from_path` for each file as pre-commit does. The script is written out beside the virtual environment, because
+only `action.yml` is carried to other repositories, and both are removed when the action ends. It needs Python, so the
+job runs `python-install` before it.
 
 <!-- Sort order: input order in the action -->
 
 - `files`: the path of a NUL-separated list, as `select-files` writes it.
 - `types`: tags, separated by spaces, that a file must all have (`file` by default, as in pre-commit).
-- `types-or`: tags, separated by spaces, of which a file must have at least one, when any is given.
-- `exclude-types`: tags, separated by spaces, none of which a file may have.
 
 A tag `identify` does not know fails the step, as pre-commit refuses it in a hook. A listed path that no longer exists
 is left out, as pre-commit does. The outputs have the same shape as `select-files`: `count`, the number of files kept,
@@ -411,7 +410,7 @@ with `types: text executable`, the `lint-code-check-json` job with `types: json`
 `types: toml`, the `lint-code-check-xml` and `lint-code-xmllint` jobs with `types: xml`, the `lint-code-check-yaml`
 and `lint-code-yamllint` jobs with `types: yaml`, the `lint-code-flake8` and `lint-code-pylint` jobs with
 `types: python`, the `lint-code-markdownlint` job with `types: markdown` and the `lint-code-shellcheck` job with
-`types: shell`. No job passes `types-or` or `exclude-types`.
+`types: shell`.
 
 ### cfn-lint-install
 
