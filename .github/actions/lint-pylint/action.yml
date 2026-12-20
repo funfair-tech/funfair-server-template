@@ -28,9 +28,16 @@ runs:
       env:
         VERSION: "${{inputs.version}}"
 
+    # Pylint is called once with every selected file rather than through xargs, which could split the list over several
+    # runs, so duplicate-code (R0801) and cyclic-import (R0401), which compare modules within one run, would miss
+    # problems across the split. Nothing is run when no file was selected.
     - name: "Run Pylint"
       shell: bash
-      run: xargs -0 -r -a "$FILES" -- "$RUNNER_TEMP/lint-pylint/venv/bin/pylint" --
+      run: |
+        mapfile -d '' -t selected < "$FILES"
+        if [ "${#selected[@]}" -ne 0 ]; then
+          "$RUNNER_TEMP/lint-pylint/venv/bin/pylint" -- "${selected[@]}"
+        fi
       env:
         FILES: "${{inputs.files}}"
 
