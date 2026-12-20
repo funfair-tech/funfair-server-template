@@ -1678,6 +1678,44 @@ jobs:
           files: "${{steps.select-files.outputs.files}}"
 
   # @@required: merge
+  lint-code-trivy:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-source
+
+      # The global pre-commit hook has pass_filenames: false, so under pre-commit run --all-files it runs once when any
+      # tracked file matches its files: regex, and then scans the whole working folder. The selection here only decides
+      # whether to run: the path pattern is the hook's regex, and the pathspecs, which select-files needs at least one
+      # of, name the same files. Symlinks are left out, as the hook's default types: [file] does: identify tags a symlink
+      # only as a symlink.
+      # Sort order: alphabetical, ascending, case-insensitive
+      - name: "Select dependency lock files"
+        id: select-files
+        uses: ./.github/actions/select-files
+        with:
+          pathspecs: |
+            :(glob)**/Gemfile.lock
+            :(glob)**/go.sum
+            :(glob)**/package-lock.json
+            :(glob)**/packages.lock.json
+            :(glob)**/Pipfile.lock
+            :(glob)**/poetry.lock
+            :(glob)**/requirements*.txt
+          path-patterns: |
+            (^|/)(package-lock\.json|packages\.lock\.json|go\.sum|requirements[^/]*\.txt|Gemfile\.lock|poetry\.lock|Pipfile\.lock)$
+          regular-files: "true"
+
+      - name: "Run Trivy"
+        if: steps.select-files.outputs.count != '0'
+        uses: ./.github/actions/lint-trivy
+
+  # @@required: merge
   lint-code-xmllint:
     if: *lint-code-if
     runs-on: *check-runner
