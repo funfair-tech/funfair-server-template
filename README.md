@@ -190,7 +190,7 @@ installed under the runner's temporary folder and removed when the job ends:
 
 | Job | Tool and source | Files |
 | --- | --- | --- |
-| `lint-code-actionlint` | actionlint release binary, verified against the SHA-256 inputs pinned in the action, with ShellCheck from the `shellcheck-py` PyPI package for `run:` scripts, run through the shared `run-shellcheck-wrapper` action (see below) under the global `run-shellcheck` script's memory and time caps, as the global hook's `actionlint -shellcheck=run-shellcheck` does | `*.yml/yaml` anywhere under `.github/workflows` |
+| `lint-code-actionlint` | actionlint release binary, installed by the shared `install-release-binary` action (see below) and verified against the SHA-256 inputs pinned in the action, with ShellCheck from the `shellcheck-py` PyPI package for `run:` scripts, run through the shared `run-shellcheck-wrapper` action (see below) under the global `run-shellcheck` script's memory and time caps, as the global hook's `actionlint -shellcheck=run-shellcheck` does | `*.yml/yaml` anywhere under `.github/workflows` |
 | `lint-code-ansible-lint` | `ansible-lint` from PyPI | The whole repository except `.github` on every pull request, as the global pre-commit hook's `ansible-lint -v --force-color --exclude .github` does |
 | `lint-code-cfn-lint` | `cfn-lint` from PyPI | `*.yaml/yml/json/template` (in that case) whose content contains `AWSTemplateFormatVersion` |
 | `lint-code-check-compose-volumes` | `actions/github-script`, with the check inline in `.github/actions/lint-check-compose-volumes` (see below) | `compose.yml/yaml`, `docker-compose.yml/yaml` and `[docker-]compose.<suffix>.yml/yaml`, as the global pre-commit hook's `files` regular expression takes them |
@@ -207,17 +207,17 @@ installed under the runner's temporary folder and removed when the job ends:
 | `lint-code-check-zone-files` | the global pre-commit hook's own `check-zone-files`, `check-zone-names` and `zone_files.py` scripts, carried unchanged inside `.github/actions/lint-check-zone-files` (see below), with `named-checkzone` provided by the runner, or from the `bind9-utils` apt package when the runner has none | `*.db` (in that case), as the global pre-commit hook's `files` regular expression takes them; the check itself then keeps only the BIND zone files among them |
 | `lint-code-composite-action-lint` | `composite-action-lint` built with a pinned `go install` | `*.yml/yaml` anywhere under `.github/actions` |
 | `lint-code-detect-private-key` | `detect-private-key` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hook` action (see below) | Text files, as pre-commit's `identify` tags them (see `filter-file-types` below), except `certs/<name>.local.pem/key` and `certs/localhost.pem/key`, as the global pre-commit hook's `exclude` does |
-| `lint-code-dotenv-linter` | dotenv-linter release binary, verified against the SHA-256 inputs pinned in the action | `.env` / `.env.<suffix>` |
+| `lint-code-dotenv-linter` | dotenv-linter release binary, installed by the shared `install-release-binary` action (see below) and verified against the SHA-256 inputs pinned in the action | `.env` / `.env.<suffix>` |
 | `lint-code-eslint` | `eslint`, `@typescript-eslint/parser`, `typescript` and `jiti` from npm | `*.js/jsx/ts/tsx`; skipped without an `eslint.config.*` flat config in the root or `src`; only `src` is linted when the root has none |
 | `lint-code-flake8` | `flake8` from PyPI | Python files, as pre-commit's `identify` tags them (see below) |
-| `lint-code-hadolint` | Hadolint release binary, verified against the SHA-256 inputs pinned in the action | `Dockerfile*` |
+| `lint-code-hadolint` | Hadolint release binary, installed by the shared `install-release-binary` action (see below) and verified against the SHA-256 inputs pinned in the action | `Dockerfile*` |
 | `lint-code-markdownlint` | `markdownlint-cli` from npm | `*.md/markdown`, except the root `CHANGELOG.md` |
 | `lint-code-package-lock` | `actions/github-script`, with the check inline in `.github/actions/lint-package-lock` (see below) | `package-lock.json` |
 | `lint-code-pylint` | `pylint` from PyPI | Python files, as pre-commit's `identify` tags them (see below) |
 | `lint-code-shellcheck` | ShellCheck from the `shellcheck-py` PyPI package, run through the shared `run-shellcheck-wrapper` action (see below), a port of the global `run-shellcheck` script: one process per file, under its memory and time caps; it fails with exit 1 for findings and 2 when a file could not be checked | Shell scripts, as pre-commit's `identify` tags them (see below), and dotless files whose first line is a `# shellcheck shell=...` directive |
 | `lint-code-sqlfluff` | `sqlfluff` from PyPI | `*.sql` |
 | `lint-code-stylelint` | `stylelint` and `stylelint-config-standard` from npm | `*.css` |
-| `lint-code-trivy` | Trivy release binary, verified against the SHA-256 inputs pinned in the action | The whole repository, scanned once for HIGH and CRITICAL dependency vulnerabilities, when any `package-lock.json`, `packages.lock.json`, `go.sum`, `requirements*.txt`, `Gemfile.lock`, `poetry.lock` or `Pipfile.lock` is tracked, as the global pre-commit hook does |
+| `lint-code-trivy` | Trivy release binary, installed by the shared `install-release-binary` action (see below) and verified against the SHA-256 inputs pinned in the action | The whole repository, scanned once for HIGH and CRITICAL dependency vulnerabilities, when any `package-lock.json`, `packages.lock.json`, `go.sum`, `requirements*.txt`, `Gemfile.lock`, `poetry.lock` or `Pipfile.lock` is tracked, as the global pre-commit hook does |
 | `lint-code-xmllint` | `xmllint` provided by the runner, or from the `libxml2-utils` apt package when the runner has none | XML files, by the extensions pre-commit's `identify` tags as `xml` (see below) |
 | `lint-code-yamllint` | `yamllint` from PyPI | YAML files, as for `lint-code-check-yaml` |
 
@@ -396,6 +396,35 @@ The `lint-code-check-end-of-file`, `lint-code-check-mixed-line-ending`,
 `lint-code-check-shebang-scripts-are-executable`, `lint-code-check-trailing-whitespace` and
 `lint-code-detect-private-key` jobs use it with `types: text`, and the `lint-code-check-executables-have-shebangs` job
 with `types: text executable`.
+
+### install-release-binary
+
+`.github/actions/install-release-binary` downloads one asset of a pinned GitHub release for the runner's architecture
+(`X64` or `ARM64`; any other architecture fails the step), fails the step unless the asset matches the pinned SHA-256,
+and installs the binary it holds as `bin/<binary>` in a folder under the runner's temporary folder. The download uses
+`curl --fail --retry 3` from `https://github.com/<repository>/releases/download/v<version>/<asset>`, and the check uses
+`sha256sum --check --strict`. It holds no pins itself: each calling action keeps its own annotated `version`,
+`sha256-aarch64` and `sha256-x86_64` inputs, which `linter-versions.yml` bumps (see Linter version updates below), and
+removes the folder when it has finished.
+
+<!-- Sort order: input order in the action -->
+
+- `repository`: the repository that publishes the release, as `owner/repo`.
+- `version`: the release version, without the leading `v`; two to four dot-separated numbers.
+- `asset-aarch64` and `asset-x86_64`: the asset file names, where `{version}` is replaced by `version`, written exactly
+  as the caller's `# version-checksum:` annotations name them, so the two can be compared by eye.
+- `sha256-aarch64` and `sha256-x86_64`: the lower-case hex SHA-256 of each asset.
+- `archive`: `tar.gz` when the asset is an archive holding the binary at its root, which is extracted with
+  `--no-same-owner`; `none` when the asset is the binary itself, which is installed with mode `0755`.
+- `binary`: the binary's name, both the archive member and the installed name.
+- `folder`: the name of the folder under the runner's temporary folder, lower-case letters and hyphens only.
+
+Each name is checked before anything is downloaded: the repository must be `owner/repo`, and the asset (after
+`{version}` is replaced) and binary must be bare file names with no `/` or `..`, so no input can write outside the
+folder. Its `path` output is the installed binary's absolute path.
+
+The `lint-actionlint`, `lint-dotenv-linter`, `lint-hadolint` and `lint-trivy` actions use it, each into its own
+`lint-<tool>` folder, so their later steps find the binary where they did before.
 
 ### lint-pre-commit-hook
 
@@ -639,7 +668,8 @@ When that version is bumped, the workflow takes each linked asset's SHA-256 from
 the new `github-release` release, downloading and hashing the asset only when that digest is missing or invalid, and
 writes it in the same commit; if an asset is missing or a download or hash fails, the version is not bumped and the
 failure is reported. `lint-actionlint`, `lint-dotenv-linter`, `lint-hadolint` and `lint-trivy` use this for their
-`sha256-x86_64` and `sha256-aarch64` inputs.
+`sha256-x86_64` and `sha256-aarch64` inputs, which they pass to the shared `install-release-binary` action; that action
+carries no annotations of its own, so the pins and their links stay in each tool's action.
 This covers every action under `.github/actions`, not only the `lint-*` ones: the deployment's `cfn-lint` action
 carries the same annotated cfn-lint `version` as `lint-cfn-lint`, so both are bumped together.
 An npm package that must fit another input of the same action uses `npm-peer:<package>:fits:<input>`: the newest
