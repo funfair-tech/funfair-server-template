@@ -28,30 +28,25 @@ runs:
   # Sort order: execution order
   steps:
     # Each asset's SHA-256 is pinned as an input, which linter-versions.yml refreshes whenever it bumps the version, so a
-    # release whose assets were replaced after pinning fails here.
+    # release whose assets were replaced after pinning fails here. The asset names match the version-checksum
+    # annotations above, and each asset is the bare hadolint binary.
     - name: "Install Hadolint"
+      uses: ./.github/actions/install-release-binary
+      with:
+        repository: "hadolint/hadolint"
+        version: "${{inputs.version}}"
+        asset-aarch64: "hadolint-linux-arm64"
+        asset-x86_64: "hadolint-linux-x86_64"
+        sha256-aarch64: "${{inputs.sha256-aarch64}}"
+        sha256-x86_64: "${{inputs.sha256-x86_64}}"
+        archive: "none"
+        binary: "hadolint"
+        folder: "lint-hadolint"
+
+    - name: "Show Hadolint version"
       shell: bash
       run: |
-        mkdir -p "$RUNNER_TEMP/lint-hadolint"
-        cd "$RUNNER_TEMP/lint-hadolint" || exit 1
-        case "$RUNNER_ARCH" in
-          X64) asset=hadolint-linux-x86_64; sha256="$SHA256_X86_64" ;;
-          ARM64) asset=hadolint-linux-arm64; sha256="$SHA256_AARCH64" ;;
-          *) echo "::error::❌ Hadolint has no release binary for runner architecture $RUNNER_ARCH"; exit 1 ;;
-        esac
-        curl --fail --silent --show-error --location --retry 3 --output "$asset" \
-          "https://github.com/hadolint/hadolint/releases/download/v${VERSION}/$asset"
-        if ! echo "$sha256  $asset" | sha256sum --check --strict -; then
-          echo "::error::❌ $asset does not match the pinned SHA-256 for Hadolint $VERSION"
-          exit 1
-        fi
-        mkdir bin
-        install -m 0755 "$asset" bin/hadolint
-        bin/hadolint --version
-      env:
-        VERSION: "${{inputs.version}}"
-        SHA256_AARCH64: "${{inputs.sha256-aarch64}}"
-        SHA256_X86_64: "${{inputs.sha256-x86_64}}"
+        "$RUNNER_TEMP/lint-hadolint/bin/hadolint" --version
 
     # Hadolint reads the repository's .hadolint.yaml from the working folder.
     - name: "Run Hadolint"

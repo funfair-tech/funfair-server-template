@@ -27,31 +27,25 @@ runs:
   # Sort order: execution order
   steps:
     # Each asset's SHA-256 is pinned as an input, which linter-versions.yml refreshes whenever it bumps the version, so a
-    # release whose assets were replaced after pinning fails here. The archive holds the trivy binary at its root.
+    # release whose assets were replaced after pinning fails here. The asset names match the version-checksum
+    # annotations above, and the archive holds the trivy binary at its root.
     - name: "Install Trivy"
+      uses: ./.github/actions/install-release-binary
+      with:
+        repository: "aquasecurity/trivy"
+        version: "${{inputs.version}}"
+        asset-aarch64: "trivy_{version}_Linux-ARM64.tar.gz"
+        asset-x86_64: "trivy_{version}_Linux-64bit.tar.gz"
+        sha256-aarch64: "${{inputs.sha256-aarch64}}"
+        sha256-x86_64: "${{inputs.sha256-x86_64}}"
+        archive: "tar.gz"
+        binary: "trivy"
+        folder: "lint-trivy"
+
+    - name: "Show Trivy version"
       shell: bash
       run: |
-        mkdir -p "$RUNNER_TEMP/lint-trivy"
-        cd "$RUNNER_TEMP/lint-trivy" || exit 1
-        case "$RUNNER_ARCH" in
-          X64) arch=64bit; sha256="$SHA256_X86_64" ;;
-          ARM64) arch=ARM64; sha256="$SHA256_AARCH64" ;;
-          *) echo "::error::❌ Trivy has no release binary for runner architecture $RUNNER_ARCH"; exit 1 ;;
-        esac
-        asset="trivy_${VERSION}_Linux-${arch}.tar.gz"
-        curl --fail --silent --show-error --location --retry 3 --output "$asset" \
-          "https://github.com/aquasecurity/trivy/releases/download/v${VERSION}/$asset"
-        if ! echo "$sha256  $asset" | sha256sum --check --strict -; then
-          echo "::error::❌ $asset does not match the pinned SHA-256 for Trivy $VERSION"
-          exit 1
-        fi
-        mkdir bin
-        tar -xzf "$asset" -C bin --no-same-owner trivy
-        bin/trivy --version
-      env:
-        VERSION: "${{inputs.version}}"
-        SHA256_AARCH64: "${{inputs.sha256-aarch64}}"
-        SHA256_X86_64: "${{inputs.sha256-x86_64}}"
+        "$RUNNER_TEMP/lint-trivy/bin/trivy" --version
 
     # The same command as the global pre-commit hook, which scans the whole working folder rather than a file list
     # because trivy fs takes a directory, and reads the repository's trivy.yaml from the working folder, as the hook

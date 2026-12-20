@@ -36,31 +36,25 @@ runs:
   # Sort order: execution order
   steps:
     # Each asset's SHA-256 is pinned as an input, which linter-versions.yml refreshes whenever it bumps the version, so a
-    # release whose assets were replaced after pinning fails here.
+    # release whose assets were replaced after pinning fails here. The asset names match the version-checksum
+    # annotations above, and the archive holds the actionlint binary at its root.
     - name: "Install actionlint"
+      uses: ./.github/actions/install-release-binary
+      with:
+        repository: "rhysd/actionlint"
+        version: "${{inputs.version}}"
+        asset-aarch64: "actionlint_{version}_linux_arm64.tar.gz"
+        asset-x86_64: "actionlint_{version}_linux_amd64.tar.gz"
+        sha256-aarch64: "${{inputs.sha256-aarch64}}"
+        sha256-x86_64: "${{inputs.sha256-x86_64}}"
+        archive: "tar.gz"
+        binary: "actionlint"
+        folder: "lint-actionlint"
+
+    - name: "Show actionlint version"
       shell: bash
       run: |
-        mkdir -p "$RUNNER_TEMP/lint-actionlint"
-        cd "$RUNNER_TEMP/lint-actionlint" || exit 1
-        case "$RUNNER_ARCH" in
-          X64) arch=amd64; sha256="$SHA256_X86_64" ;;
-          ARM64) arch=arm64; sha256="$SHA256_AARCH64" ;;
-          *) echo "::error::❌ actionlint has no release binary for runner architecture $RUNNER_ARCH"; exit 1 ;;
-        esac
-        asset="actionlint_${VERSION}_linux_${arch}.tar.gz"
-        curl --fail --silent --show-error --location --retry 3 --output "$asset" \
-          "https://github.com/rhysd/actionlint/releases/download/v${VERSION}/$asset"
-        if ! echo "$sha256  $asset" | sha256sum --check --strict -; then
-          echo "::error::❌ $asset does not match the pinned SHA-256 for actionlint $VERSION"
-          exit 1
-        fi
-        mkdir bin
-        tar -xzf "$asset" -C bin --no-same-owner actionlint
-        bin/actionlint -version
-      env:
-        VERSION: "${{inputs.version}}"
-        SHA256_AARCH64: "${{inputs.sha256-aarch64}}"
-        SHA256_X86_64: "${{inputs.sha256-x86_64}}"
+        "$RUNNER_TEMP/lint-actionlint/bin/actionlint" -version
 
     # The paths are output from here, as the shell sees $RUNNER_TEMP, so the wrapper is given the same ShellCheck this
     # step installed.
