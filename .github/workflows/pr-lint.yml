@@ -937,6 +937,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # Symlinks are left out, as the global pre-commit hook's default types: [file] does: identify tags a symlink only as
+      # a symlink.
       - name: "Select changed workflow files"
         id: changed-files
         uses: ./.github/actions/changed-files
@@ -945,6 +947,7 @@ jobs:
           pathspecs: |
             :(glob).github/workflows/*.yml
             :(glob).github/workflows/*.yaml
+          regular-files: "true"
 
       - &install-python-for-changed-files
         name: "Install Python"
@@ -1058,8 +1061,10 @@ jobs:
 
       - *checkout-full-history
 
-      # As in the global pre-commit hooks (types: [json]), JSON files are the extensions and file names pre-commit's
-      # identify 2.6.20 tags as json. Extensions match in any case, but file names match exactly.
+      # As in the global pre-commit hooks (types: [json]), JSON files are the regular files with the extensions and file
+      # names pre-commit's identify 2.6.20 tags as json; identify tags a symlink only as a symlink. Extensions match in
+      # any case, but file names match exactly. ?* keeps a file named only by the extension out, as it has no extension
+      # to Python's os.path.splitext, which identify uses.
       # Sort order: alphabetical, ascending, case-insensitive
       - name: "Select changed JSON files"
         id: changed-files
@@ -1073,13 +1078,14 @@ jobs:
             :(glob)**/.jshintrc
             :(glob)**/.mention-bot
             :(glob)**/Pipfile.lock
-            :(glob,icase)**/*.ejson
-            :(glob,icase)**/*.geojson
-            :(glob,icase)**/*.ipynb
-            :(glob,icase)**/*.json
-            :(glob,icase)**/*.jsonld
-            :(glob,icase)**/*.piskel
-            :(glob,icase)**/*.xctestplan
+            :(glob,icase)**/?*.ejson
+            :(glob,icase)**/?*.geojson
+            :(glob,icase)**/?*.ipynb
+            :(glob,icase)**/?*.json
+            :(glob,icase)**/?*.jsonld
+            :(glob,icase)**/?*.piskel
+            :(glob,icase)**/?*.xctestplan
+          regular-files: "true"
 
       - *install-python-for-changed-files
 
@@ -1101,7 +1107,9 @@ jobs:
 
       - *checkout-full-history
 
-      # As in the global pre-commit hooks (types: [xml]), XML files are the extensions pre-commit's identify 2.6.20 tags as xml.
+      # As in the global pre-commit hooks (types: [xml]), XML files are the regular files with the extensions pre-commit's
+      # identify 2.6.20 tags as xml; identify tags a symlink only as a symlink. ?* keeps a file named only by the
+      # extension out, as it has no extension to Python's os.path.splitext, which identify uses.
       # Sort order: alphabetical, ascending, case-insensitive
       - &select-changed-xml-files
         name: "Select changed XML files"
@@ -1110,42 +1118,43 @@ jobs:
         with:
           base-ref: "${{github.base_ref}}"
           pathspecs: |
-            :(glob,icase)**/*.csproj
-            :(glob,icase)**/*.fsproj
-            :(glob,icase)**/*.gpx
-            :(glob,icase)**/*.inx
-            :(glob,icase)**/*.kml
-            :(glob,icase)**/*.lpi
-            :(glob,icase)**/*.mscx
-            :(glob,icase)**/*.pom
-            :(glob,icase)**/*.props
-            :(glob,icase)**/*.pyproj
-            :(glob,icase)**/*.resx
-            :(glob,icase)**/*.rng
-            :(glob,icase)**/*.slnx
-            :(glob,icase)**/*.svg
-            :(glob,icase)**/*.targets
-            :(glob,icase)**/*.urdf
-            :(glob,icase)**/*.vbproj
-            :(glob,icase)**/*.vcxproj
-            :(glob,icase)**/*.wixproj
-            :(glob,icase)**/*.wsdl
-            :(glob,icase)**/*.wxi
-            :(glob,icase)**/*.wxl
-            :(glob,icase)**/*.wxs
-            :(glob,icase)**/*.xacro
-            :(glob,icase)**/*.xaml
-            :(glob,icase)**/*.xcscheme
-            :(glob,icase)**/*.xcworkspacedata
-            :(glob,icase)**/*.xhtml
-            :(glob,icase)**/*.xlf
-            :(glob,icase)**/*.xliff
-            :(glob,icase)**/*.xml
-            :(glob,icase)**/*.xsd
-            :(glob,icase)**/*.xsl
-            :(glob,icase)**/*.xslt
-            :(glob,icase)**/*.yin
-            :(glob,icase)**/*.zcml
+            :(glob,icase)**/?*.csproj
+            :(glob,icase)**/?*.fsproj
+            :(glob,icase)**/?*.gpx
+            :(glob,icase)**/?*.inx
+            :(glob,icase)**/?*.kml
+            :(glob,icase)**/?*.lpi
+            :(glob,icase)**/?*.mscx
+            :(glob,icase)**/?*.pom
+            :(glob,icase)**/?*.props
+            :(glob,icase)**/?*.pyproj
+            :(glob,icase)**/?*.resx
+            :(glob,icase)**/?*.rng
+            :(glob,icase)**/?*.slnx
+            :(glob,icase)**/?*.svg
+            :(glob,icase)**/?*.targets
+            :(glob,icase)**/?*.urdf
+            :(glob,icase)**/?*.vbproj
+            :(glob,icase)**/?*.vcxproj
+            :(glob,icase)**/?*.wixproj
+            :(glob,icase)**/?*.wsdl
+            :(glob,icase)**/?*.wxi
+            :(glob,icase)**/?*.wxl
+            :(glob,icase)**/?*.wxs
+            :(glob,icase)**/?*.xacro
+            :(glob,icase)**/?*.xaml
+            :(glob,icase)**/?*.xcscheme
+            :(glob,icase)**/?*.xcworkspacedata
+            :(glob,icase)**/?*.xhtml
+            :(glob,icase)**/?*.xlf
+            :(glob,icase)**/?*.xliff
+            :(glob,icase)**/?*.xml
+            :(glob,icase)**/?*.xsd
+            :(glob,icase)**/?*.xsl
+            :(glob,icase)**/?*.xslt
+            :(glob,icase)**/?*.yin
+            :(glob,icase)**/?*.zcml
+          regular-files: "true"
 
       - *install-python-for-changed-files
 
@@ -1167,6 +1176,9 @@ jobs:
 
       - *checkout-full-history
 
+      # As in the global pre-commit hooks (types: [yaml]), YAML files are regular files, as identify tags a symlink only
+      # as a symlink. ?* keeps a file named only by the extension out, as it has no extension to Python's
+      # os.path.splitext, which identify uses.
       - &select-changed-yaml-files
         name: "Select changed YAML files"
         id: changed-files
@@ -1174,8 +1186,9 @@ jobs:
         with:
           base-ref: "${{github.base_ref}}"
           pathspecs: |
-            :(glob,icase)**/*.yml
-            :(glob,icase)**/*.yaml
+            :(glob,icase)**/?*.yml
+            :(glob,icase)**/?*.yaml
+          regular-files: "true"
 
       - *install-python-for-changed-files
 
@@ -1197,6 +1210,8 @@ jobs:
 
       - *checkout-full-history
 
+      # Symlinks are left out, as the global pre-commit hook's default types: [file] does: identify tags a symlink only as
+      # a symlink.
       - name: "Select changed composite actions"
         id: changed-files
         uses: ./.github/actions/changed-files
@@ -1205,6 +1220,7 @@ jobs:
           pathspecs: |
             :(glob).github/actions/**/action.yml
             :(glob).github/actions/**/action.yaml
+          regular-files: "true"
 
       - name: "Run composite-action-lint"
         if: steps.changed-files.outputs.count != '0'
@@ -1224,6 +1240,8 @@ jobs:
 
       - *checkout-full-history
 
+      # Symlinks are left out, as the global pre-commit hook's default types: [file] does: identify tags a symlink only as
+      # a symlink.
       - name: "Select changed .env files"
         id: changed-files
         uses: ./.github/actions/changed-files
@@ -1232,6 +1250,7 @@ jobs:
           pathspecs: |
             :(glob)**/.env
             :(glob)**/.env.*
+          regular-files: "true"
 
       - name: "Run dotenv-linter"
         if: steps.changed-files.outputs.count != '0'
@@ -1361,7 +1380,8 @@ jobs:
       - *checkout-full-history
 
       # Dockerfile* also matches files that are not Dockerfiles and that Hadolint cannot parse: BuildKit's per-Dockerfile
-      # ignore files, such as Dockerfile.dockerignore, and notes, such as Dockerfile.md.
+      # ignore files, such as Dockerfile.dockerignore, and notes, such as Dockerfile.md. Symlinks are left out, as the
+      # global pre-commit hook's default types: [file] does: identify tags a symlink only as a symlink.
       - name: "Select changed Dockerfiles"
         id: changed-files
         uses: ./.github/actions/changed-files
@@ -1371,6 +1391,7 @@ jobs:
             :(glob)**/Dockerfile*
             :(exclude,glob,icase)**/*.dockerignore
             :(exclude,glob,icase)**/*.md
+          regular-files: "true"
 
       - name: "Run Hadolint"
         if: steps.changed-files.outputs.count != '0'
@@ -1390,15 +1411,19 @@ jobs:
 
       - *checkout-full-history
 
-      # CHANGELOG.md is written by the changelog tool in its own compact style, so it is not linted.
+      # As in the global pre-commit hooks (types: [markdown]), Markdown files are regular files, as identify tags a
+      # symlink only as a symlink. ?* keeps a file named only by the extension out, as it has no extension to Python's
+      # os.path.splitext, which identify uses. CHANGELOG.md is written by the changelog tool in its own compact style, so
+      # it is not linted.
       - name: "Select changed Markdown files"
         id: changed-files
         uses: ./.github/actions/changed-files
         with:
           base-ref: "${{github.base_ref}}"
           pathspecs: |
-            :(glob,icase)**/*.md
+            :(glob,icase)**/?*.md
             :(exclude)CHANGELOG.md
+          regular-files: "true"
 
       - *setup-npm-cache
 
@@ -1540,6 +1565,8 @@ jobs:
 
       - *checkout-full-history
 
+      # Symlinks are left out, as the global pre-commit hook's default types: [file] does: identify tags a symlink only as
+      # a symlink.
       - name: "Select changed CSS files"
         id: changed-files
         uses: ./.github/actions/changed-files
@@ -1547,6 +1574,7 @@ jobs:
           base-ref: "${{github.base_ref}}"
           pathspecs: |
             :(glob,icase)**/*.css
+          regular-files: "true"
 
       - *setup-npm-cache
 
