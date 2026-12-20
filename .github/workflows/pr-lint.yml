@@ -1074,7 +1074,8 @@ jobs:
       # The [d] keeps git from also excluding the files under a folder of that name, as it does for a pathspec with no
       # wildcard.
       # Sort order: alphabetical, ascending, case-insensitive
-      - name: "Select files"
+      - &select-regular-files-except-changelog
+        name: "Select files"
         id: select-files
         uses: ./.github/actions/select-files
         with:
@@ -1161,38 +1162,26 @@ jobs:
 
       - *checkout-source
 
-      # As in the global pre-commit hooks (types: [json]), JSON files are the regular files with the extensions and file
-      # names pre-commit's identify 2.6.20 tags as json; identify tags a symlink only as a symlink. Extensions match in
-      # any case, but file names match exactly. *[!.]* keeps out a name with no extension to Python's os.path.splitext,
-      # which identify uses: one made only of dots and the extension, such as .json or ..json.
-      # Sort order: alphabetical, ascending, case-insensitive
-      - name: "Select JSON files"
-        id: select-files
-        uses: ./.github/actions/select-files
-        with:
-          pathspecs: |
-            :(glob)**/.babelrc
-            :(glob)**/.bowerrc
-            :(glob)**/.csslintrc
-            :(glob)**/.jshintrc
-            :(glob)**/.mention-bot
-            :(glob)**/Pipfile.lock
-            :(glob,icase)**/*[!.]*.ejson
-            :(glob,icase)**/*[!.]*.geojson
-            :(glob,icase)**/*[!.]*.ipynb
-            :(glob,icase)**/*[!.]*.json
-            :(glob,icase)**/*[!.]*.jsonld
-            :(glob,icase)**/*[!.]*.piskel
-            :(glob,icase)**/*[!.]*.xctestplan
-          regular-files: "true"
+      # As in the global pre-commit hooks (types: [json]), the files are the ones pre-commit's identify tags as json,
+      # which filter-file-types decides with identify itself, as the hooks do; select-files keeps regular files only.
+      - *select-all-regular-files
 
       - *install-python-for-select-files
 
-      - name: "Run check-json"
+      - name: "Keep JSON files"
+        id: filter-file-types
         if: steps.select-files.outputs.count != '0'
-        uses: ./.github/actions/lint-pre-commit-hook
+        uses: ./.github/actions/filter-file-types
         with:
           files: "${{steps.select-files.outputs.files}}"
+          types: "json"
+
+      # A skipped filter step leaves its count empty
+      - name: "Run check-json"
+        if: steps.filter-file-types.outputs.count != '0' && steps.filter-file-types.outputs.count != ''
+        uses: ./.github/actions/lint-pre-commit-hook
+        with:
+          files: "${{steps.filter-file-types.outputs.files}}"
           hook: "check-json"
 
   # Mirrors the global pre-commit mixed-line-ending hook, but only reports: the fixer runs on copies of the files.
@@ -1310,34 +1299,26 @@ jobs:
 
       - *checkout-source
 
-      # As in the global pre-commit hooks (types: [toml]), TOML files are the regular files with the extension and file
-      # names pre-commit's identify 2.6.20 tags as toml; identify tags a symlink only as a symlink. The extension matches
-      # in any case, but file names match exactly. *[!.]* keeps out a name with no extension to Python's
-      # os.path.splitext, which identify uses: one made only of dots and the extension, such as .toml or ..toml.
-      # Pipfile also counts as a dot-separated part of the name, but identify takes only the first part that is one of
-      # its dotless file names, so the path pattern leaves out a name such as README.Pipfile, where an earlier part is
-      # another of them. identify tries the whole name first, so Pipfile.lock is tagged only as json and is left out.
-      # Sort order: alphabetical, ascending, case-insensitive
-      - name: "Select TOML files"
-        id: select-files
-        uses: ./.github/actions/select-files
-        with:
-          pathspecs: |
-            :(glob)**/Cargo.lock
-            :(glob)**/poetry.lock
-            :(glob)**/uv.lock
-            :(glob,icase)**/*[!.]*.toml
-          path-patterns: |
-            (?:^|/)(?!Pipfile\.lock$)(?:(?!(?:AUTHORS|Brewfile|BUILD|CHANGELOG|Containerfile|CONTRIBUTING|COPYING|direnvrc|Dockerfile|Fastfile|Gemfile|GNUmakefile|Jenkinsfile|LICENSE|MAINTAINERS|Makefile|makefile|NEWS|NOTICE|PATENTS|PKGBUILD|pylintrc|Rakefile|README|SConscript|SConstruct|SCsub|Tiltfile|Vagrantfile|WORKSPACE|wscript)\.)[^/.]*\.)*Pipfile(?:\.[^/]*)?$
-          regular-files: "true"
+      # As in the global pre-commit hooks (types: [toml]), the files are the ones pre-commit's identify tags as toml,
+      # which filter-file-types decides with identify itself, as the hooks do; select-files keeps regular files only.
+      - *select-all-regular-files
 
       - *install-python-for-select-files
 
-      - name: "Run check-toml"
+      - name: "Keep TOML files"
+        id: filter-file-types
         if: steps.select-files.outputs.count != '0'
-        uses: ./.github/actions/lint-pre-commit-hook
+        uses: ./.github/actions/filter-file-types
         with:
           files: "${{steps.select-files.outputs.files}}"
+          types: "toml"
+
+      # A skipped filter step leaves its count empty
+      - name: "Run check-toml"
+        if: steps.filter-file-types.outputs.count != '0' && steps.filter-file-types.outputs.count != ''
+        uses: ./.github/actions/lint-pre-commit-hook
+        with:
+          files: "${{steps.filter-file-types.outputs.files}}"
           hook: "check-toml"
 
   # Mirrors the global pre-commit trailing-whitespace hook, but only reports: the fixer runs on copies of the files.
@@ -1384,61 +1365,27 @@ jobs:
 
       - *checkout-source
 
-      # As in the global pre-commit hooks (types: [xml]), XML files are the regular files with the extensions pre-commit's
-      # identify 2.6.20 tags as xml; identify tags a symlink only as a symlink. ?* keeps a file named only by the
-      # extension out, as it has no extension to Python's os.path.splitext, which identify uses.
-      # Sort order: alphabetical, ascending, case-insensitive
-      - &select-xml-files
-        name: "Select XML files"
-        id: select-files
-        uses: ./.github/actions/select-files
-        with:
-          pathspecs: |
-            :(glob,icase)**/*[!.]*.csproj
-            :(glob,icase)**/*[!.]*.fsproj
-            :(glob,icase)**/*[!.]*.gpx
-            :(glob,icase)**/*[!.]*.inx
-            :(glob,icase)**/*[!.]*.kml
-            :(glob,icase)**/*[!.]*.lpi
-            :(glob,icase)**/*[!.]*.mscx
-            :(glob,icase)**/*[!.]*.pom
-            :(glob,icase)**/*[!.]*.props
-            :(glob,icase)**/*[!.]*.pyproj
-            :(glob,icase)**/*[!.]*.resx
-            :(glob,icase)**/*[!.]*.rng
-            :(glob,icase)**/*[!.]*.slnx
-            :(glob,icase)**/*[!.]*.svg
-            :(glob,icase)**/*[!.]*.targets
-            :(glob,icase)**/*[!.]*.urdf
-            :(glob,icase)**/*[!.]*.vbproj
-            :(glob,icase)**/*[!.]*.vcxproj
-            :(glob,icase)**/*[!.]*.wixproj
-            :(glob,icase)**/*[!.]*.wsdl
-            :(glob,icase)**/*[!.]*.wxi
-            :(glob,icase)**/*[!.]*.wxl
-            :(glob,icase)**/*[!.]*.wxs
-            :(glob,icase)**/*[!.]*.xacro
-            :(glob,icase)**/*[!.]*.xaml
-            :(glob,icase)**/*[!.]*.xcscheme
-            :(glob,icase)**/*[!.]*.xcworkspacedata
-            :(glob,icase)**/*[!.]*.xhtml
-            :(glob,icase)**/*[!.]*.xlf
-            :(glob,icase)**/*[!.]*.xliff
-            :(glob,icase)**/*[!.]*.xml
-            :(glob,icase)**/*[!.]*.xsd
-            :(glob,icase)**/*[!.]*.xsl
-            :(glob,icase)**/*[!.]*.xslt
-            :(glob,icase)**/*[!.]*.yin
-            :(glob,icase)**/*[!.]*.zcml
-          regular-files: "true"
+      # As in the global pre-commit hooks (types: [xml]), the files are the ones pre-commit's identify tags as xml,
+      # which filter-file-types decides with identify itself, as the hooks do; select-files keeps regular files only.
+      - *select-all-regular-files
 
       - *install-python-for-select-files
 
-      - name: "Run check-xml"
+      - &keep-xml-files
+        name: "Keep XML files"
+        id: filter-file-types
         if: steps.select-files.outputs.count != '0'
-        uses: ./.github/actions/lint-pre-commit-hook
+        uses: ./.github/actions/filter-file-types
         with:
           files: "${{steps.select-files.outputs.files}}"
+          types: "xml"
+
+      # A skipped filter step leaves its count empty
+      - name: "Run check-xml"
+        if: steps.filter-file-types.outputs.count != '0' && steps.filter-file-types.outputs.count != ''
+        uses: ./.github/actions/lint-pre-commit-hook
+        with:
+          files: "${{steps.filter-file-types.outputs.files}}"
           hook: "check-xml"
 
   # @@required: merge
@@ -1453,39 +1400,30 @@ jobs:
 
       - *checkout-source
 
-      # As in the global pre-commit hooks (types: [yaml]), YAML files are the regular files with the extensions and file
-      # names pre-commit's identify 2.6.20 tags as yaml; identify tags a symlink only as a symlink. Extensions match in
-      # any case, but file names match exactly. *[!.]* keeps out a name with no extension to Python's os.path.splitext,
-      # which identify uses: one made only of dots and the extension, such as .yml or ..yml.
-      # Sort order: alphabetical, ascending, case-insensitive
-      - &select-yaml-files
-        name: "Select YAML files"
-        id: select-files
-        uses: ./.github/actions/select-files
-        with:
-          pathspecs: |
-            :(glob)**/.ansible-lint
-            :(glob)**/.clang-format
-            :(glob)**/.clang-tidy
-            :(glob)**/.salt-lint
-            :(glob)**/.yamllint
-            :(glob,icase)**/*[!.]*.eyaml
-            :(glob,icase)**/*[!.]*.yaml
-            :(glob,icase)**/*[!.]*.yamlld
-            :(glob,icase)**/*[!.]*.yml
-          regular-files: "true"
+      # As in the global pre-commit hooks (types: [yaml]), the files are the ones pre-commit's identify tags as yaml,
+      # which filter-file-types decides with identify itself, as the hooks do; select-files keeps regular files only.
+      - *select-all-regular-files
 
       - *install-python-for-select-files
 
-      # --unsafe checks the syntax without loading the values, so valid custom tags such as CloudFormation's !Ref or
-      # Ansible's !vault are accepted; it also allows multiple documents. lint-yamllint reports the duplicate keys and
-      # undefined aliases it no longer finds.
-      - name: "Run check-yaml"
+      - &keep-yaml-files
+        name: "Keep YAML files"
+        id: filter-file-types
         if: steps.select-files.outputs.count != '0'
+        uses: ./.github/actions/filter-file-types
+        with:
+          files: "${{steps.select-files.outputs.files}}"
+          types: "yaml"
+
+      # A skipped filter step leaves its count empty. --unsafe checks the syntax without loading the values, so valid
+      # custom tags such as CloudFormation's !Ref or Ansible's !vault are accepted; it also allows multiple documents.
+      # lint-yamllint reports the duplicate keys and undefined aliases it no longer finds.
+      - name: "Run check-yaml"
+        if: steps.filter-file-types.outputs.count != '0' && steps.filter-file-types.outputs.count != ''
         uses: ./.github/actions/lint-pre-commit-hook
         with:
           args: "--unsafe"
-          files: "${{steps.select-files.outputs.files}}"
+          files: "${{steps.filter-file-types.outputs.files}}"
           hook: "check-yaml"
 
   # @@required: merge
@@ -1693,46 +1631,28 @@ jobs:
 
       - *checkout-source
 
-      # As in the global pre-commit hooks (types: [python]), a Python file is what pre-commit's identify 2.6.20 tags as
-      # python: a regular file (identify tags a symlink as a symlink) with a python extension or file name, or else an
-      # executable one whose shebang names a python interpreter. Extensions match in any case, but file names match
-      # exactly. *[!.]* keeps out a name with no extension to Python's os.path.splitext, which identify uses: one made
-      # only of dots and the extension, such as .py or ..py.
-      # wscript also counts as a dot-separated part of the name, but identify takes only the first part that is one of
-      # its dotless file names, so the path pattern leaves out a name such as README.wscript, where an earlier part is
-      # another of them.
-      # The first-line pattern follows identify's shebang parsing: the line must be printable ASCII, a leading
-      # /usr/bin/env or /usr/bin/env -S (exactly that path) is dropped, and the base name of the next word must be
-      # python, python2 or python3, with any .x suffix, as identify drops trailing .x parts until a name matches. Words
-      # are split on spaces, tabs and CRs, as shlex does.
-      # Sort order: alphabetical, ascending, case-insensitive
-      - &select-python-files
-        name: "Select Python files"
-        id: select-files
-        uses: ./.github/actions/select-files
-        with:
-          pathspecs: |
-            :(glob)**/.pdbrc
-            :(glob,icase)**/*[!.]*.gyp
-            :(glob,icase)**/*[!.]*.gypi
-            :(glob,icase)**/*[!.]*.py
-            :(glob,icase)**/*[!.]*.pyt
-            :(glob,icase)**/*[!.]*.pyw
-            :(glob,icase)**/*[!.]*.tac
-            :(glob,icase)**/*[!.]*.wsgi
-          path-patterns: |
-            (?:^|/)(?:(?!(?:AUTHORS|Brewfile|BUILD|CHANGELOG|Containerfile|CONTRIBUTING|COPYING|direnvrc|Dockerfile|Fastfile|Gemfile|GNUmakefile|Jenkinsfile|LICENSE|MAINTAINERS|Makefile|makefile|NEWS|NOTICE|PATENTS|Pipfile|PKGBUILD|pylintrc|Rakefile|README|SConscript|SConstruct|SCsub|Tiltfile|Vagrantfile|WORKSPACE)\.)[^/.]*\.)*wscript(?:\.[^/]*)?$
-          regular-files: "true"
-          first-line-patterns: |
-            :(executable)^#!(?=[\x20-\x7E\t\v\f\r]*$)[\t\v\f\r\x20]*(?:/usr/bin/env[\t\r\x20]+(?:-S[\t\r\x20]+)?)?(?:[^\t\r\x20"'\\]*/)?python[23]?(?:\.[^\t\r\x20"'\\/]*)?(?:[\t\r\x20]|[\v\f]*$)
+      # As in the global pre-commit hooks (types: [python]), the files are the ones pre-commit's identify tags as
+      # python, which filter-file-types decides with identify itself, as the hooks do, from the file name or else, for an
+      # executable file, its shebang; select-files keeps regular files only.
+      - *select-all-regular-files
 
       - *install-python-for-select-files
 
-      - name: "Run flake8"
+      - &keep-python-files
+        name: "Keep Python files"
+        id: filter-file-types
         if: steps.select-files.outputs.count != '0'
-        uses: ./.github/actions/lint-flake8
+        uses: ./.github/actions/filter-file-types
         with:
           files: "${{steps.select-files.outputs.files}}"
+          types: "python"
+
+      # A skipped filter step leaves its count empty
+      - name: "Run flake8"
+        if: steps.filter-file-types.outputs.count != '0' && steps.filter-file-types.outputs.count != ''
+        uses: ./.github/actions/lint-flake8
+        with:
+          files: "${{steps.filter-file-types.outputs.files}}"
 
   # @@required: merge
   lint-code-hadolint:
@@ -1776,32 +1696,55 @@ jobs:
 
       - *checkout-source
 
-      # As in the global pre-commit hooks (types: [markdown]), Markdown files are the regular files with the extensions
-      # pre-commit's identify 2.6.20 tags as markdown; identify tags a symlink only as a symlink. *[!.]* keeps out a name
-      # with no extension to Python's os.path.splitext, which identify uses: one made only of dots and the extension,
-      # such as .md or ..md. CHANGELOG.md is written by the changelog tool in its own compact style, so, as the hook's
-      # exclude: ^CHANGELOG\.md$ does, the root one is not linted; [d] makes that exclude a wildcard pathspec, which
-      # matches only that path and not the files under a folder of that name, as a literal pathspec would.
-      # Sort order: alphabetical, ascending, case-insensitive, then the exclude
-      - name: "Select Markdown files"
-        id: select-files
-        uses: ./.github/actions/select-files
-        with:
-          pathspecs: |
-            :(glob,icase)**/*[!.]*.markdown
-            :(glob,icase)**/*[!.]*.md
-            :(exclude,glob)CHANGELOG.m[d]
-          regular-files: "true"
+      # As in the global pre-commit hooks (types: [markdown]), the files are the ones pre-commit's identify tags as
+      # markdown, which filter-file-types decides with identify itself, as the hooks do; select-files keeps regular files
+      # only. CHANGELOG.md is written by the changelog tool in its own compact style, so, as the hook's
+      # exclude: ^CHANGELOG\.md$ does, the root one is not linted.
+      - *select-regular-files-except-changelog
 
-      - *setup-npm-cache
+      - *install-python-for-select-files
 
-      - *install-npm-for-select-files
-
-      - name: "Run markdownlint"
+      - name: "Keep Markdown files"
+        id: filter-file-types
         if: steps.select-files.outputs.count != '0'
-        uses: ./.github/actions/lint-markdownlint
+        uses: ./.github/actions/filter-file-types
         with:
           files: "${{steps.select-files.outputs.files}}"
+          types: "markdown"
+
+      # The same steps as the setup-npm-cache and install-npm-for-select-files anchors in lint-code-eslint, but gated on
+      # the Markdown files the filter kept, so npm is not installed when there are none; a skipped filter step leaves its
+      # count empty.
+      - name: "Setup npm Cache"
+        if: >-
+          env.IS_FORK_PR != 'true'
+          && steps.filter-file-types.outputs.count != '0'
+          && steps.filter-file-types.outputs.count != ''
+        uses: ./.github/actions/setup-build-cache
+        with:
+          use-nuget-cache: "${{vars.USE_NUGET_CACHE}}"
+          npm-cache: "${{vars.NPM_CACHE}}"
+
+      - name: "Install npm"
+        if: steps.filter-file-types.outputs.count != '0' && steps.filter-file-types.outputs.count != ''
+        uses: ./.github/actions/npm-install
+        with:
+          # Fork code must not get the internal npm registry or its certificate, and a GitHub-hosted runner cannot reach
+          # that registry. The internal registry comes only from the npm cache, which setup-build-cache puts in
+          # env.NPM_REGISTRY when the cache is in use, and NPM_CACHE_CERT is that cache's certificate.
+          npm-cache-cert: "${{env.IS_FORK_PR != 'true' && vars.NPM_CACHE_CERT || ''}}"
+          npm-registry: >-
+            ${{env.IS_FORK_PR != 'true'
+            && runner.environment == 'self-hosted'
+            && env.NPM_REGISTRY
+            || ''}}
+
+      # A skipped filter step leaves its count empty
+      - name: "Run markdownlint"
+        if: steps.filter-file-types.outputs.count != '0' && steps.filter-file-types.outputs.count != ''
+        uses: ./.github/actions/lint-markdownlint
+        with:
+          files: "${{steps.filter-file-types.outputs.files}}"
 
   # @@required: merge
   lint-code-package-lock:
@@ -1843,15 +1786,19 @@ jobs:
 
       - *checkout-source
 
-      - *select-python-files
+      # As lint-code-flake8 does
+      - *select-all-regular-files
 
       - *install-python-for-select-files
 
+      - *keep-python-files
+
+      # A skipped filter step leaves its count empty
       - name: "Run Pylint"
-        if: steps.select-files.outputs.count != '0'
+        if: steps.filter-file-types.outputs.count != '0' && steps.filter-file-types.outputs.count != ''
         uses: ./.github/actions/lint-pylint
         with:
-          files: "${{steps.select-files.outputs.files}}"
+          files: "${{steps.filter-file-types.outputs.files}}"
 
   # @@required: merge
   lint-code-shellcheck:
@@ -1865,54 +1812,59 @@ jobs:
 
       - *checkout-source
 
-      # As in the global pre-commit hooks, a shell script is what pre-commit's identify 2.6.20 tags as shell (the
-      # shellcheck hook's types: [shell]): a regular file (identify tags a symlink as a symlink) with a shell extension or
-      # file name, or else an executable one whose shebang names a shell. Extensions match in any case, but file names
-      # match exactly. *[!.]* keeps out a name with no extension to Python's os.path.splitext, which identify uses: one
-      # made only of dots and the extension, such as .sh or ..sh. The shellcheck-libraries hook adds a regular file whose
-      # name has no dot and whose first line is a "# shellcheck shell=..." directive.
-      # direnvrc and PKGBUILD also count as a dot-separated part of the name, but identify takes only the first part that
-      # is one of its dotless file names, so the path pattern leaves out a name such as README.PKGBUILD, where an earlier
-      # part is another of them.
-      # The shebang pattern follows identify's shebang parsing as the one in lint-code-flake8 does, for the shells
-      # identify knows. The directive pattern is the hook's, with [[:space:]] written out.
-      # Sort order: alphabetical, ascending, case-insensitive
-      - name: "Select shell scripts"
-        id: select-files
-        uses: ./.github/actions/select-files
-        with:
-          pathspecs: |
-            :(glob)**/.bash_aliases
-            :(glob)**/.bash_profile
-            :(glob)**/.bashrc
-            :(glob)**/.cshrc
-            :(glob)**/.envrc
-            :(glob)**/.profile
-            :(glob)**/.zlogin
-            :(glob)**/.zlogout
-            :(glob)**/.zprofile
-            :(glob)**/.zshenv
-            :(glob)**/.zshrc
-            :(glob,icase)**/*[!.]*.bash
-            :(glob,icase)**/*[!.]*.bats
-            :(glob,icase)**/*[!.]*.csh
-            :(glob,icase)**/*[!.]*.sh
-            :(glob,icase)**/*[!.]*.zsh
-          path-patterns: |
-            (?:^|/)(?:(?!(?:AUTHORS|Brewfile|BUILD|CHANGELOG|Containerfile|CONTRIBUTING|COPYING|Dockerfile|Fastfile|Gemfile|GNUmakefile|Jenkinsfile|LICENSE|MAINTAINERS|Makefile|makefile|NEWS|NOTICE|PATENTS|Pipfile|pylintrc|Rakefile|README|SConscript|SConstruct|SCsub|Tiltfile|Vagrantfile|WORKSPACE|wscript)\.)[^/.]*\.)*(?:direnvrc|PKGBUILD)(?:\.[^/]*)?$
-          regular-files: "true"
-          # Sort order: shebang first, then directive
-          first-line-patterns: |
-            :(executable)^#!(?=[\x20-\x7E\t\v\f\r]*$)[\t\v\f\r\x20]*(?:/usr/bin/env[\t\r\x20]+(?:-S[\t\r\x20]+)?)?(?:[^\t\r\x20"'\\]*/)?(?:ash|bash|bats|cbsd|csh|dash|ksh|sh|tcsh|zsh)(?:\.[^\t\r\x20"'\\/]*)?(?:[\t\r\x20]|[\v\f]*$)
-            :(extensionless)^#[\t\v\f\r\x20]*shellcheck[\t\v\f\r\x20]+(?:[^\n]*[\t\v\f\r\x20])?shell=
+      # As in the global pre-commit hooks, the shellcheck hook's files (types: [shell]) are the ones pre-commit's identify
+      # tags as shell, which filter-file-types decides with identify itself, as the hook does; select-files keeps regular
+      # files only.
+      - *select-all-regular-files
 
       - *install-python-for-select-files
 
-      - name: "Run ShellCheck"
+      - name: "Keep shell scripts"
+        id: filter-file-types
         if: steps.select-files.outputs.count != '0'
-        uses: ./.github/actions/lint-shellcheck
+        uses: ./.github/actions/filter-file-types
         with:
           files: "${{steps.select-files.outputs.files}}"
+          types: "shell"
+
+      # The shellcheck-libraries hook adds a regular file whose name has no dot and whose first line is a
+      # "# shellcheck shell=..." directive, which identify does not tag as shell. The exclude leaves out every name with a
+      # dot, and the content pattern is the hook's directive pattern, with [[:space:]] written out; (?<![\s\S]) anchors
+      # it to the start of the file, as the m flag makes ^ match at the start of every line.
+      - name: "Select ShellCheck libraries"
+        id: select-shellcheck-libraries
+        uses: ./.github/actions/select-files
+        with:
+          pathspecs: |
+            .
+            :(exclude,glob)**/*.*
+          regular-files: "true"
+          content-patterns: |
+            ^(?<![\s\S])#[\t\v\f\r\x20]*shellcheck[\t\v\f\r\x20]+(?:[^\n]*[\t\v\f\r\x20])?shell=
+
+      # Both hooks' files are linted, each once; a skipped filter step leaves its files empty.
+      - name: "Join shell scripts and ShellCheck libraries"
+        id: join-files
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/select-files"
+          files="$(mktemp "$RUNNER_TEMP/select-files/files.XXXXXXXXXX")"
+          cat -- "$LIBRARY_FILES" ${SHELL_FILES:+"$SHELL_FILES"} | sort -z -u > "$files"
+          count="$(tr -cd '\0' < "$files" | wc -c)"
+          echo "$count shell script(s) and ShellCheck library file(s) to lint"
+          {
+            echo "count=$count"
+            echo "files=$files"
+          } >> "$GITHUB_OUTPUT"
+        env:
+          LIBRARY_FILES: "${{steps.select-shellcheck-libraries.outputs.files}}"
+          SHELL_FILES: "${{steps.filter-file-types.outputs.files}}"
+
+      - name: "Run ShellCheck"
+        if: steps.join-files.outputs.count != '0'
+        uses: ./.github/actions/lint-shellcheck
+        with:
+          files: "${{steps.join-files.outputs.files}}"
 
   # @@required: merge
   lint-code-sqlfluff:
@@ -2025,13 +1977,19 @@ jobs:
 
       - *checkout-source
 
-      - *select-xml-files
+      # As lint-code-check-xml does
+      - *select-all-regular-files
 
+      - *install-python-for-select-files
+
+      - *keep-xml-files
+
+      # A skipped filter step leaves its count empty
       - name: "Run xmllint"
-        if: steps.select-files.outputs.count != '0'
+        if: steps.filter-file-types.outputs.count != '0' && steps.filter-file-types.outputs.count != ''
         uses: ./.github/actions/lint-xmllint
         with:
-          files: "${{steps.select-files.outputs.files}}"
+          files: "${{steps.filter-file-types.outputs.files}}"
 
   # @@required: merge
   lint-code-yamllint:
@@ -2045,15 +2003,19 @@ jobs:
 
       - *checkout-source
 
-      - *select-yaml-files
+      # As lint-code-check-yaml does
+      - *select-all-regular-files
 
       - *install-python-for-select-files
 
+      - *keep-yaml-files
+
+      # A skipped filter step leaves its count empty
       - name: "Run yamllint"
-        if: steps.select-files.outputs.count != '0'
+        if: steps.filter-file-types.outputs.count != '0' && steps.filter-file-types.outputs.count != ''
         uses: ./.github/actions/lint-yamllint
         with:
-          files: "${{steps.select-files.outputs.files}}"
+          files: "${{steps.filter-file-types.outputs.files}}"
 
   # @@required: merge
   lint-code-poutine:
