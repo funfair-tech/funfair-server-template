@@ -1140,12 +1140,14 @@ jobs:
           files: "${{steps.select-files.outputs.files}}"
           types: "text executable"
 
-      # A skipped filter step leaves its count empty
+      # A skipped filter step leaves its count empty. The check only reads: it opens each file to read its first two
+      # bytes and asks git for core.fileMode, so it runs from the workspace root, where git finds the checkout.
       - name: "Run check-executables-have-shebangs"
         if: steps.filter-file-types.outputs.count != '0' && steps.filter-file-types.outputs.count != ''
-        uses: ./.github/actions/lint-check-executables-have-shebangs
+        uses: ./.github/actions/lint-pre-commit-hook
         with:
           files: "${{steps.filter-file-types.outputs.files}}"
+          hook: "check-executables-have-shebangs"
 
   # @@required: merge
   lint-code-check-json:
@@ -1188,9 +1190,10 @@ jobs:
 
       - name: "Run check-json"
         if: steps.select-files.outputs.count != '0'
-        uses: ./.github/actions/lint-check-json
+        uses: ./.github/actions/lint-pre-commit-hook
         with:
           files: "${{steps.select-files.outputs.files}}"
+          hook: "check-json"
 
   # Mirrors the global pre-commit mixed-line-ending hook, but only reports: the fixer runs on copies of the files.
   # @@required: merge
@@ -1285,12 +1288,15 @@ jobs:
 
       - *keep-text-files
 
-      # A skipped filter step leaves its count empty
+      # A skipped filter step leaves its count empty. The check only reads: it takes each file's mode from git ls-files
+      # --stage (the index, whatever core.fileMode says) and opens each file to read its first two bytes, so it runs
+      # from the workspace root, where git finds the checkout and the paths git prints open as given.
       - name: "Run check-shebang-scripts-are-executable"
         if: steps.filter-file-types.outputs.count != '0' && steps.filter-file-types.outputs.count != ''
-        uses: ./.github/actions/lint-check-shebang-scripts-are-executable
+        uses: ./.github/actions/lint-pre-commit-hook
         with:
           files: "${{steps.filter-file-types.outputs.files}}"
+          hook: "check-shebang-scripts-are-executable"
 
   # @@required: merge
   lint-code-check-toml:
@@ -1329,9 +1335,10 @@ jobs:
 
       - name: "Run check-toml"
         if: steps.select-files.outputs.count != '0'
-        uses: ./.github/actions/lint-check-toml
+        uses: ./.github/actions/lint-pre-commit-hook
         with:
           files: "${{steps.select-files.outputs.files}}"
+          hook: "check-toml"
 
   # Mirrors the global pre-commit trailing-whitespace hook, but only reports: the fixer runs on copies of the files.
   # @@required: merge
@@ -1429,9 +1436,10 @@ jobs:
 
       - name: "Run check-xml"
         if: steps.select-files.outputs.count != '0'
-        uses: ./.github/actions/lint-check-xml
+        uses: ./.github/actions/lint-pre-commit-hook
         with:
           files: "${{steps.select-files.outputs.files}}"
+          hook: "check-xml"
 
   # @@required: merge
   lint-code-check-yaml:
@@ -1469,11 +1477,16 @@ jobs:
 
       - *install-python-for-select-files
 
+      # --unsafe checks the syntax without loading the values, so valid custom tags such as CloudFormation's !Ref or
+      # Ansible's !vault are accepted; it also allows multiple documents. lint-yamllint reports the duplicate keys and
+      # undefined aliases it no longer finds.
       - name: "Run check-yaml"
         if: steps.select-files.outputs.count != '0'
-        uses: ./.github/actions/lint-check-yaml
+        uses: ./.github/actions/lint-pre-commit-hook
         with:
+          args: "--unsafe"
           files: "${{steps.select-files.outputs.files}}"
+          hook: "check-yaml"
 
   # @@required: merge
   lint-code-check-zone-files:
@@ -1576,9 +1589,10 @@ jobs:
       # A skipped filter step leaves its count empty
       - name: "Run detect-private-key"
         if: steps.filter-file-types.outputs.count != '0' && steps.filter-file-types.outputs.count != ''
-        uses: ./.github/actions/lint-detect-private-key
+        uses: ./.github/actions/lint-pre-commit-hook
         with:
           files: "${{steps.filter-file-types.outputs.files}}"
+          hook: "detect-private-key"
 
   # @@required: merge
   lint-code-dotenv-linter:
