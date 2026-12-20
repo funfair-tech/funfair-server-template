@@ -1023,6 +1023,43 @@ jobs:
         with:
           files: "${{steps.select-files.outputs.files}}"
 
+  # @@required: merge
+  lint-code-check-compose-volumes:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-source
+
+      # The path pattern is the global pre-commit hook's files: regex, (^|/)(docker-)?compose(\.[^/]+)?\.ya?ml$, which
+      # also takes names such as compose.override.yml. The pathspecs, which select-files needs at least one of, name
+      # only files that regex takes too, because a glob such as compose.*.yml would also take compose..yml, which it
+      # does not. Symlinks are left out, as the hook's default types: [file] does: identify tags a symlink only as a
+      # symlink.
+      # Sort order: alphabetical, ascending, case-insensitive
+      - name: "Select compose files"
+        id: select-files
+        uses: ./.github/actions/select-files
+        with:
+          pathspecs: |
+            :(glob)**/compose.yaml
+            :(glob)**/compose.yml
+            :(glob)**/docker-compose.yaml
+            :(glob)**/docker-compose.yml
+          path-patterns: |
+            (^|/)(docker-)?compose(\.[^/]+)?\.ya?ml$
+          regular-files: "true"
+
+      - name: "Run check-compose-volumes"
+        if: steps.select-files.outputs.count != '0'
+        uses: ./.github/actions/lint-check-compose-volumes
+        with:
+          files: "${{steps.select-files.outputs.files}}"
+
   # Mirrors the global pre-commit end-of-file-fixer hook, but only reports: the fixer runs on copies of the files.
   # @@required: merge
   lint-code-check-end-of-file:
