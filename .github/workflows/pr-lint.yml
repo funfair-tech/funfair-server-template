@@ -970,12 +970,7 @@ jobs:
 
       - *set-active-environment
 
-      - name: "Checkout Source"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          clean: true
-          fetch-depth: 1
-          persist-credentials: false
+      - *checkout-source
 
       # As the global pre-commit hook does, ansible-lint lints the whole project except .github on every run.
       - name: "Install Python"
@@ -2110,12 +2105,7 @@ jobs:
 
       - *set-active-environment
 
-      - name: "Checkout Source"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          clean: true
-          fetch-depth: 1
-          persist-credentials: false
+      - *checkout-source
 
       # Findings are reported as annotations on the pull request and in the log rather than as SARIF: the
       # action's SARIF mode uploads to code scanning itself, which a private repository or a fork pull request
