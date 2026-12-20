@@ -1090,7 +1090,8 @@ jobs:
 
       - *install-python-for-select-files
 
-      - name: "Keep text files"
+      - &keep-text-files
+        name: "Keep text files"
         id: filter-file-types
         if: steps.select-files.outputs.count != '0'
         uses: ./.github/actions/filter-file-types
@@ -1221,13 +1222,7 @@ jobs:
 
       - *install-python-for-select-files
 
-      - name: "Keep text files"
-        id: filter-file-types
-        if: steps.select-files.outputs.count != '0'
-        uses: ./.github/actions/filter-file-types
-        with:
-          files: "${{steps.select-files.outputs.files}}"
-          types: "text"
+      - *keep-text-files
 
       # A skipped filter step leaves its count empty. The hook passes mixed-line-ending no arguments, so it uses its
       # default --fix=auto: a file whose lines all end the same way (all LF, all CRLF or all CR) passes, and a file
@@ -1304,13 +1299,7 @@ jobs:
 
       - *install-python-for-select-files
 
-      - name: "Keep text files"
-        id: filter-file-types
-        if: steps.select-files.outputs.count != '0'
-        uses: ./.github/actions/filter-file-types
-        with:
-          files: "${{steps.select-files.outputs.files}}"
-          types: "text"
+      - *keep-text-files
 
       # A skipped filter step leaves its count empty
       - name: "Run check-shebang-scripts-are-executable"
@@ -1386,13 +1375,7 @@ jobs:
 
       - *install-python-for-select-files
 
-      - name: "Keep text files"
-        id: filter-file-types
-        if: steps.select-files.outputs.count != '0'
-        uses: ./.github/actions/filter-file-types
-        with:
-          files: "${{steps.select-files.outputs.files}}"
-          types: "text"
+      - *keep-text-files
 
       # A skipped filter step leaves its count empty. The hook passes trailing-whitespace-fixer no arguments, so it
       # strips every trailing whitespace character, and keeps no Markdown two-space line break.
@@ -1610,13 +1593,7 @@ jobs:
 
       - *install-python-for-select-files
 
-      - name: "Keep text files"
-        id: filter-file-types
-        if: steps.select-files.outputs.count != '0'
-        uses: ./.github/actions/filter-file-types
-        with:
-          files: "${{steps.select-files.outputs.files}}"
-          types: "text"
+      - *keep-text-files
 
       # A skipped filter step leaves its count empty
       - name: "Run detect-private-key"
