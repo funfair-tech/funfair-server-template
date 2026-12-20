@@ -74,8 +74,9 @@ runs:
           }
 
           // ESLint uses the config nearest each file and fails on a file that has none, so without a root config only src is
-          // linted.
-          const lintedPrefix = hasFlatConfig('.') ? '' : 'src/';
+          // linted, against the src config.
+          const configProject = hasFlatConfig('.') ? '.' : 'src';
+          const lintedPrefix = configProject === '.' ? '' : 'src/';
           const sources = fs.readFileSync(process.env.FILES, 'utf8').split('\0').filter(file =>
             file.length > 0 && file.startsWith(lintedPrefix));
           if (sources.length === 0) {
@@ -86,16 +87,17 @@ runs:
           fs.mkdirSync(folder, { recursive: true });
           fs.writeFileSync(path.join(folder, 'files'), sources.map(file => `${file}\0`).join(''));
           core.setOutput('count', `${sources.length}`);
-          core.setOutput('npm-project', projects.find(project => isFile(path.join(project, 'package-lock.json'))) ?? '');
+          // The config resolves its plugins from its own project's node_modules, so only that project is installed.
+          core.setOutput('npm-project', isFile(path.join(configProject, 'package-lock.json')) ? configProject : '');
 
     # npm's registry, retries and certificate come from the job-wide configuration the npm-install action sets. The tool
     # install does not prefer npm's offline cache: it has no lock file, so an out-of-date cached package list makes it fail
     # on a newer version.
     # The flat config imports its plugins and shared configs from the repository's own node_modules, so those are
-    # installed first, from the committed lock file, when the root or src has one; as in the npm action, the root is
-    # used when both have one. A lock file must only resolve from registry.npmjs.org (developer machines enforce this
-    # through credfeto/credfeto-global-pre-commit#402), and npm redirects those URLs to the configured registry by
-    # default.
+    # installed first, from the committed lock file of the project whose flat config is used (the root when it has one,
+    # otherwise src), when that project has one. A lock file must only resolve from registry.npmjs.org (developer
+    # machines enforce this through credfeto/credfeto-global-pre-commit#402), and npm redirects those URLs to the
+    # configured registry by default.
     - name: "Install ESLint"
       if: steps.files.outputs.count != '0'
       shell: bash
