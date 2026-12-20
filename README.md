@@ -707,7 +707,6 @@ than the input's `default`, commits the new defaults to a `depends/linters/<hash
 
 <!-- Sort order: alphabetical by kind, ascending, case-insensitive -->
 
-- `crates:<crate>`: the crate's `max_stable_version` on crates.io.
 - `github-release:<owner>/<repo>`: the latest GitHub release tag, without a leading `v`.
 - `github-tag:<owner>/<repo>[:<tag-prefix>]`: the highest stable `X.Y.Z` tag once the prefix is removed (for
   example `github-tag:golang/go:go`).
