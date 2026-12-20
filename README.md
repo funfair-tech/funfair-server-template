@@ -447,7 +447,7 @@ removes the folder when it has finished.
 
 Each name is checked before anything is downloaded: the repository must be `owner/repo`, and the asset (after
 `{version}` is replaced) and binary must be bare file names with no `/` or `..`, so no input can write outside the
-folder. Its `path` output is the installed binary's absolute path.
+folder. It has no outputs.
 
 The `lint-actionlint`, `lint-dotenv-linter`, `lint-hadolint` and `lint-trivy` actions use it, each into its own
 `lint-<tool>` folder, so their later steps find the binary where they did before.

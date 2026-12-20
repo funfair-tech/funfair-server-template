@@ -41,11 +41,6 @@ inputs:
       hyphens only, so it cannot leave the temporary folder
     required: true
 
-outputs:
-  path:
-    description: "Absolute path of the installed binary"
-    value: "${{steps.install.outputs.path}}"
-
 runs:
   using: composite
   # Sort order: execution order
@@ -54,7 +49,6 @@ runs:
     # downloaded: a bare folder name, an owner/repo, a dotted version and asset and binary names with no / or .., so no
     # input can reach outside the folder. The asset must match the pinned SHA-256 before anything is extracted from it.
     - name: "Install release binary"
-      id: install
       shell: bash
       run: |
         case "$FOLDER" in
@@ -110,7 +104,6 @@ runs:
         else
           install -m 0755 "$asset" "bin/$BINARY"
         fi
-        echo "path=$directory/bin/$BINARY" >> "$GITHUB_OUTPUT"
       env:
         ARCHIVE: "${{inputs.archive}}"
         ASSET_AARCH64: "${{inputs.asset-aarch64}}"
