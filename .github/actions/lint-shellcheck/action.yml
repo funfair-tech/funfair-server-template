@@ -2,44 +2,34 @@
 # Maintain in repo: funfair-server-template
 name: "Lint: ShellCheck"
 description: >-
-  Installs a pinned ShellCheck (shellcheck-py) from PyPI into a virtual environment and lints the given shell scripts
-  through the shared run-shellcheck-wrapper action, one shellcheck process per file under the global run-shellcheck
-  script's memory and time caps. Needs Python from an earlier python-install step (or a runner that has it)
+  Installs the pinned ShellCheck (shellcheck-py) through the shared lint-shellcheck-install action and lints the given
+  shell scripts through the shared run-shellcheck-wrapper action, one shellcheck process per file under the global
+  run-shellcheck script's memory and time caps. Needs Python from an earlier python-install step (or a runner that has
+  it)
 
 inputs:
   files:
     description: "Path of a file that holds the shell scripts to lint, each followed by a NUL, as select-files writes it"
     required: true
-  # version-source: pypi:shellcheck-py
-  version:
-    description: "shellcheck-py version to install from PyPI (the ShellCheck version plus a packaging suffix)"
-    required: false
-    default: "0.12.0.1"
 
 runs:
   using: composite
   # Sort order: execution order
   steps:
-    # The paths are output from here, as the shell sees $RUNNER_TEMP, so the wrapper is given the same ShellCheck this
-    # step installed.
+    # The shared action holds the only pin of shellcheck-py, and outputs its paths as the shell sees $RUNNER_TEMP, so
+    # the wrapper is given the same ShellCheck it installed.
     - name: "Install ShellCheck"
       id: install
-      shell: bash
-      run: |
-        python -m venv "$RUNNER_TEMP/lint-shellcheck/venv"
-        "$RUNNER_TEMP/lint-shellcheck/venv/bin/pip" install --quiet --disable-pip-version-check "shellcheck-py==$VERSION"
-        "$RUNNER_TEMP/lint-shellcheck/venv/bin/shellcheck" --version
-        echo "bin=$RUNNER_TEMP/lint-shellcheck/bin" >> "$GITHUB_OUTPUT"
-        echo "shellcheck=$RUNNER_TEMP/lint-shellcheck/venv/bin/shellcheck" >> "$GITHUB_OUTPUT"
-      env:
-        VERSION: "${{inputs.version}}"
+      uses: ./.github/actions/lint-shellcheck-install
+      with:
+        folder: "lint-shellcheck"
 
     # The wrapper goes under this action's own folder, so the remove step below deletes it with the venv.
     - name: "Write run-shellcheck"
       id: run-shellcheck
       uses: ./.github/actions/run-shellcheck-wrapper
       with:
-        directory: "${{steps.install.outputs.bin}}"
+        directory: "${{steps.install.outputs.directory}}/bin"
         shellcheck: "${{steps.install.outputs.shellcheck}}"
 
     # -x and --check-sourced report findings in sourced files; --source-path=SCRIPTDIR resolves a relative source from the
