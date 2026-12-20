@@ -2,7 +2,8 @@
 # Maintain in repo: funfair-server-template
 name: "Lint: ShellCheck"
 description: >-
-  Installs a pinned ShellCheck (shellcheck-py) from PyPI into a virtual environment and lints the given shell scripts.
+  Installs a pinned ShellCheck (shellcheck-py) from PyPI into a virtual environment and lints the given shell scripts,
+  one shellcheck process per file under the global run-shellcheck script's memory and time caps.
   Needs Python from an earlier python-install step (or a runner that has it)
 
 inputs:
@@ -30,10 +31,135 @@ runs:
 
     # -x and --check-sourced report findings in sourced files; --source-path=SCRIPTDIR resolves a relative source from the
     # script's own folder, matching the global pre-commit hook.
+    # As the global run-shellcheck script does, each file gets its own shellcheck process under a memory cap
+    # (SHELLCHECK_MEMORY_LIMIT_BYTES, default 6 GiB, with prlimit --as, or ulimit -v when prlimit is not installed) and a
+    # time cap (SHELLCHECK_TIMEOUT_SECONDS, default 120, killed 10 s later), so a pathological file fails its own check
+    # instead of exhausting the runner's memory; 0 disables a cap. Exit 1 means findings, 2 a file that was not checked.
     - name: "Run ShellCheck"
       shell: bash
       run: |
-        xargs -0 -r -a "$FILES" -- "$RUNNER_TEMP/lint-shellcheck/venv/bin/shellcheck" -x --check-sourced --source-path=SCRIPTDIR --
+        DEFAULT_MEMORY_LIMIT_BYTES=6442450944
+        DEFAULT_TIMEOUT_SECONDS=120
+        KILL_AFTER_SECONDS=10
+
+        MEMORY_LIMIT_BYTES="${SHELLCHECK_MEMORY_LIMIT_BYTES:-$DEFAULT_MEMORY_LIMIT_BYTES}"
+        TIMEOUT_SECONDS="${SHELLCHECK_TIMEOUT_SECONDS:-$DEFAULT_TIMEOUT_SECONDS}"
+        SHELLCHECK="$RUNNER_TEMP/lint-shellcheck/venv/bin/shellcheck"
+        # Sort order: as the global pre-commit hook passes them
+        OPTIONS=(-x --check-sourced --source-path=SCRIPTDIR)
+
+        err() {
+          printf 'run-shellcheck: %s\n' "$*" >&2
+        }
+
+        die() {
+          err "$*"
+          exit 2
+        }
+
+        is_whole_number() {
+          case "$1" in
+            '' | *[!0-9]*) return 1 ;;
+          esac
+          return 0
+        }
+
+        is_whole_number "$MEMORY_LIMIT_BYTES" \
+          || die "SHELLCHECK_MEMORY_LIMIT_BYTES must be a whole number of bytes (0 disables the cap), got '$MEMORY_LIMIT_BYTES'"
+        is_whole_number "$TIMEOUT_SECONDS" \
+          || die "SHELLCHECK_TIMEOUT_SECONDS must be a whole number of seconds (0 disables the cap), got '$TIMEOUT_SECONDS'"
+        # Below 1 MiB no shellcheck can even load its shared libraries, so such a value is a unit mistake (KiB or MiB
+        # given as bytes), not a real cap.
+        if [ "$MEMORY_LIMIT_BYTES" -gt 0 ] && [ "$MEMORY_LIMIT_BYTES" -lt 1048576 ]; then
+          die "SHELLCHECK_MEMORY_LIMIT_BYTES is in bytes and must be at least 1048576 (1 MiB), got '$MEMORY_LIMIT_BYTES'"
+        fi
+
+        TIMEOUT_AVAILABLE=true
+        if [ "$TIMEOUT_SECONDS" -gt 0 ] && ! command -v timeout > /dev/null 2>&1; then
+          TIMEOUT_AVAILABLE=false
+          err "warning: timeout is not installed, so shellcheck runs without a time cap"
+        fi
+
+        USE_PRLIMIT=false
+        if command -v prlimit > /dev/null 2>&1; then
+          USE_PRLIMIT=true
+        fi
+
+        # Runs shellcheck on one file under the caps and returns its exit status (or the status timeout reports for it).
+        run_capped() {
+          local command=("$SHELLCHECK" "${OPTIONS[@]}" -- "$1")
+          if [ "$TIMEOUT_SECONDS" -gt 0 ] && $TIMEOUT_AVAILABLE; then
+            command=(timeout -k "$KILL_AFTER_SECONDS" "$TIMEOUT_SECONDS" "${command[@]}")
+          fi
+          if [ "$MEMORY_LIMIT_BYTES" -eq 0 ]; then
+            "${command[@]}"
+          elif $USE_PRLIMIT; then
+            prlimit --as="$MEMORY_LIMIT_BYTES" -- "${command[@]}"
+          else
+            # A subshell sets the limit so it stays out of this step's own process.
+            (
+              ulimit -v "$((MEMORY_LIMIT_BYTES / 1024))" || {
+                printf "run-shellcheck: could not set the memory cap with ulimit -v\n" >&2
+                exit 125
+              }
+              exec "${command[@]}"
+            )
+          fi
+        }
+
+        # Prints why <file> could not be checked, from shellcheck's exit <status>.
+        # Returns 0 for a clean file, 1 for lint findings and 2 for anything else.
+        classify() {
+          local file="$1"
+          local status="$2"
+          case "$status" in
+            0) return 0 ;;
+            # Results from shellcheck itself: findings (1), unreadable file (2), bad syntax (3), bad option (4).
+            1 | 2 | 3 | 4) return 1 ;;
+            251)
+              err "$file: shellcheck exceeded the memory cap of $MEMORY_LIMIT_BYTES bytes (SHELLCHECK_MEMORY_LIMIT_BYTES)" \
+                "and ran out of memory; the file was not checked"
+              ;;
+            124)
+              err "$file: shellcheck exceeded the time cap of ${TIMEOUT_SECONDS}s (SHELLCHECK_TIMEOUT_SECONDS) and was stopped;" \
+                "the file was not checked"
+              ;;
+            137)
+              err "$file: shellcheck was killed (exit 137): it exceeded the time cap of ${TIMEOUT_SECONDS}s" \
+                "(SHELLCHECK_TIMEOUT_SECONDS) and ignored the stop signal, or the system killed it for using too much memory;" \
+                "the file was not checked"
+              ;;
+            *)
+              err "$file: shellcheck did not complete (exit $status), possibly because it hit the memory cap of" \
+                "$MEMORY_LIMIT_BYTES bytes (SHELLCHECK_MEMORY_LIMIT_BYTES); the file was not checked"
+              ;;
+          esac
+          return 2
+        }
+
+        mapfile -d '' -t SCRIPTS < "$FILES"
+
+        RESULT=0
+        NOT_CHECKED=""
+        for file in "${SCRIPTS[@]}"; do
+          status=0
+          run_capped "$file" || status=$?
+          verdict=0
+          classify "$file" "$status" || verdict=$?
+          case "$verdict" in
+            1) [ "$RESULT" -ne 0 ] || RESULT=1 ;;
+            2)
+              RESULT=2
+              NOT_CHECKED="$NOT_CHECKED $file"
+              ;;
+          esac
+        done
+
+        if [ -n "$NOT_CHECKED" ]; then
+          err "not checked, shellcheck hit a cap or failed to run:$NOT_CHECKED"
+        fi
+
+        exit "$RESULT"
       env:
         FILES: "${{inputs.files}}"
 
