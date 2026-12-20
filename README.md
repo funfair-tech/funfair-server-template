@@ -373,8 +373,11 @@ it, each with the files in the table above:
 - `lint-code-trivy` keeps regular files matching the hook's `files` regular expression (`path-patterns`, with
   pathspecs naming the same files) and uses only `count`: like the hook, which has `pass_filenames: false`, it runs
   once when any file matches and then scans the whole working folder, so it passes no `files` to its lint action.
-  Trivy's vulnerability database cache is kept under the action's folder in the runner's temporary folder (the one
-  difference from the hook's command), so it is removed with the install and a self-hosted runner keeps nothing.
+  Trivy's vulnerability database cache is kept under the action's folder in the runner's temporary folder, so it is
+  removed with the install and a self-hosted runner keeps nothing. The action also passes `--format table` and
+  `--output ""`, which take precedence over the `format: json` and `output: result.json` that the shared `trivy.yaml`
+  sets for local use, so any findings are printed in the job log rather than written to a file nothing uploads. These
+  are the only differences from the hook's command.
 
 ### filter-file-types
 
