@@ -1023,6 +1023,51 @@ jobs:
         with:
           files: "${{steps.select-files.outputs.files}}"
 
+  # Mirrors the global pre-commit end-of-file-fixer hook, but only reports: the fixer runs on copies of the files.
+  # @@required: merge
+  lint-code-check-end-of-file:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-source
+
+      # As in the global pre-commit hook (types: [text]), the files are the ones pre-commit's identify 2.6.20 tags as
+      # text, which filter-file-types decides with identify itself; identify tags a symlink only as a symlink, so
+      # select-files keeps regular files only. The exclude is the hook's exclude: ^CHANGELOG\.md$, the root file only.
+      # The [d] keeps git from also excluding the files under a folder of that name, as it does for a pathspec with no
+      # wildcard.
+      # Sort order: alphabetical, ascending, case-insensitive
+      - name: "Select files"
+        id: select-files
+        uses: ./.github/actions/select-files
+        with:
+          pathspecs: |
+            .
+            :(exclude,glob)CHANGELOG.m[d]
+          regular-files: "true"
+
+      - *install-python-for-select-files
+
+      - name: "Keep text files"
+        id: filter-file-types
+        if: steps.select-files.outputs.count != '0'
+        uses: ./.github/actions/filter-file-types
+        with:
+          files: "${{steps.select-files.outputs.files}}"
+          types: "text"
+
+      # A skipped filter step leaves its count empty
+      - name: "Check end of files"
+        if: steps.filter-file-types.outputs.count != '0' && steps.filter-file-types.outputs.count != ''
+        uses: ./.github/actions/lint-check-end-of-file
+        with:
+          files: "${{steps.filter-file-types.outputs.files}}"
+
   # @@required: merge
   lint-code-check-json:
     if: *lint-code-if
