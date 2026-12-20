@@ -51,11 +51,15 @@ runs:
     # because trivy fs takes a directory, and reads the repository's trivy.yaml from the working folder, as the hook
     # does. Trivy downloads its vulnerability database from its default OCI repositories into a cache under the install
     # folder rather than the runner user's home, so the Remove step deletes it and a self-hosted runner keeps nothing.
+    # The shared trivy.yaml sets format json and output result.json for local use, so a finding would fail the job with
+    # an empty log and its report in a file nothing uploads; the command-line --format table and --output "" (an empty
+    # output writes to standard output) take precedence over the file and print the findings in the job log. --quiet
+    # hides only the progress bar and log lines, not the report.
     - name: "Run Trivy"
       shell: bash
       run: |
         "$RUNNER_TEMP/lint-trivy/bin/trivy" fs --cache-dir "$RUNNER_TEMP/lint-trivy/cache" \
-          --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --quiet .
+          --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --format table --output "" --quiet .
 
     - name: "Remove Trivy"
       if: always()
