@@ -372,9 +372,9 @@ extension. Such a file is still found by its first line where the job has a firs
 `types`, `types_or` and `exclude_types`, for a hook whose file type `select-files` cannot decide from the path alone,
 such as `types: [text]`, where `identify` reads a file's first 1024 bytes when its name gives no text or binary tag. It
 installs `identify` (its pinned `version` input, kept up to date like the other linter versions) into a virtual
-environment under the runner's temporary folder, and runs `filter_file_types.py` from the action folder, which calls
-`identify`'s `tags_from_path` for each file as pre-commit does. The virtual environment is removed when the action
-ends. It needs Python, so the job runs `python-install` before it.
+environment under the runner's temporary folder, and runs a Python script embedded in `action.yml`, which calls
+`identify`'s `tags_from_path` for each file as pre-commit does. The script is written out beside the virtual
+environment, because only `action.yml` is carried to other repositories, and both are removed when the action ends. It needs Python, so the job runs `python-install` before it.
 
 <!-- Sort order: input order in the action -->
 
