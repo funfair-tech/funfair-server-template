@@ -1250,6 +1250,53 @@ jobs:
           files: "${{steps.select-files.outputs.files}}"
 
   # @@required: merge
+  lint-code-detect-private-key:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-source
+
+      # As in the global pre-commit hook (types: [text]), the files are the ones pre-commit's identify 2.6.20 tags as
+      # text, which filter-file-types decides with identify itself; identify tags a symlink only as a symlink, so
+      # select-files keeps regular files only. The excludes are the hook's exclude:
+      # ^certs/([^/]*\.local|localhost)\.(pem|key)$. With glob magic * matches no /, so it matches [^/]*, and the [t]
+      # keeps git from also excluding the files under a folder of that name, as it does for a pathspec with no wildcard.
+      # Sort order: alphabetical, ascending, case-insensitive
+      - name: "Select files"
+        id: select-files
+        uses: ./.github/actions/select-files
+        with:
+          pathspecs: |
+            .
+            :(exclude,glob)certs/*.local.key
+            :(exclude,glob)certs/*.local.pem
+            :(exclude,glob)certs/localhos[t].key
+            :(exclude,glob)certs/localhos[t].pem
+          regular-files: "true"
+
+      - *install-python-for-select-files
+
+      - name: "Keep text files"
+        id: filter-file-types
+        if: steps.select-files.outputs.count != '0'
+        uses: ./.github/actions/filter-file-types
+        with:
+          files: "${{steps.select-files.outputs.files}}"
+          types: "text"
+
+      # A skipped filter step leaves its count empty
+      - name: "Run detect-private-key"
+        if: steps.filter-file-types.outputs.count != '0' && steps.filter-file-types.outputs.count != ''
+        uses: ./.github/actions/lint-detect-private-key
+        with:
+          files: "${{steps.filter-file-types.outputs.files}}"
+
+  # @@required: merge
   lint-code-dotenv-linter:
     if: *lint-code-if
     runs-on: *check-runner

@@ -195,6 +195,7 @@ under the runner's temporary folder and removed when the job ends:
 | `lint-code-check-xml` | `check-xml` from the `pre-commit-hooks` PyPI package | XML files, by the extensions pre-commit's `identify` tags as `xml` (see below) |
 | `lint-code-check-yaml` | `check-yaml` from the `pre-commit-hooks` PyPI package | YAML files, by the extensions and file names pre-commit's `identify` tags as `yaml` (see below) |
 | `lint-code-composite-action-lint` | `composite-action-lint` built with a pinned `go install` | `*.yml/yaml` anywhere under `.github/actions` |
+| `lint-code-detect-private-key` | `detect-private-key` from the `pre-commit-hooks` PyPI package | Text files, as pre-commit's `identify` tags them (see `filter-file-types` below), except `certs/<name>.local.pem/key` and `certs/localhost.pem/key`, as the global pre-commit hook's `exclude` does |
 | `lint-code-dotenv-linter` | dotenv-linter release binary, verified against the SHA-256 inputs pinned in the action | `.env` / `.env.<suffix>` |
 | `lint-code-eslint` | `eslint`, `@typescript-eslint/parser`, `typescript` and `jiti` from npm | `*.js/jsx/ts/tsx`; skipped without an `eslint.config.*` flat config in the root or `src`; only `src` is linted when the root has none |
 | `lint-code-flake8` | `flake8` from PyPI | Python files, as pre-commit's `identify` tags them (see below) |
@@ -233,8 +234,10 @@ the tags from pre-commit's `identify` 2.6.20. The exact extensions and file name
 the `lint-code-check-json`, `lint-code-check-toml`, `lint-code-check-xml` (which `lint-code-xmllint` reuses),
 `lint-code-check-yaml` (which `lint-code-yamllint` reuses), `lint-code-markdownlint`, `lint-code-flake8` (which
 `lint-code-pylint` reuses) and `lint-code-shellcheck` jobs in `.github/workflows/pr-lint.yml`, with the Python and
-shell shebang patterns. The other jobs match their hook's `files` regular expression, which is case-sensitive, so for
-example `lint-code-eslint` takes `a.js` but not `a.JS`.
+shell shebang patterns. `lint-code-detect-private-key`, whose hook has `types: [text]`, asks `identify` itself through
+`filter-file-types` (see below), because `identify` reads a file's content to tell text from binary when the name
+gives no answer. The other jobs match their hook's `files` regular expression, which is case-sensitive, so for example
+`lint-code-eslint` takes `a.js` but not `a.JS`.
 
 Like those hooks, the `identify` jobs leave out symlinks, which `identify` tags only as `symlink`, and a name with no
 extension to `identify`, one made only of dots and the extension, such as `.json` or `..json`. Every other job whose
@@ -291,16 +294,19 @@ there. The shared id lets the jobs reuse the same gated "Install Python" and "In
 <!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
 
 The `lint-code-actionlint`, `lint-code-cfn-lint`, `lint-code-check-json`, `lint-code-check-toml`,
-`lint-code-check-xml`, `lint-code-check-yaml`, `lint-code-composite-action-lint`, `lint-code-dotenv-linter`,
-`lint-code-eslint`, `lint-code-flake8`, `lint-code-hadolint`, `lint-code-markdownlint`, `lint-code-package-lock`,
-`lint-code-pylint`, `lint-code-shellcheck`, `lint-code-sqlfluff`, `lint-code-stylelint`, `lint-code-xmllint` and
-`lint-code-yamllint` jobs use it, each with the files in the table above:
+`lint-code-check-xml`, `lint-code-check-yaml`, `lint-code-composite-action-lint`, `lint-code-detect-private-key`,
+`lint-code-dotenv-linter`, `lint-code-eslint`, `lint-code-flake8`, `lint-code-hadolint`, `lint-code-markdownlint`,
+`lint-code-package-lock`, `lint-code-pylint`, `lint-code-shellcheck`, `lint-code-sqlfluff`, `lint-code-stylelint`,
+`lint-code-xmllint` and `lint-code-yamllint` jobs use it, each with the files in the table above:
 
 <!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
 
 - `lint-code-cfn-lint` keeps regular files whose content contains `AWSTemplateFormatVersion` (`content-patterns`).
 - `lint-code-check-toml` keeps regular files and adds names with a `Pipfile` part (`path-patterns`), except a file
   named exactly `Pipfile.lock`, which `identify` tags only as `json`.
+- `lint-code-detect-private-key` keeps regular files and leaves out the hook's `exclude`,
+  `^certs/([^/]*\.local|localhost)\.(pem|key)$`, with `:(exclude,glob)` pathspecs, then passes the list to
+  `filter-file-types` with `types: text`.
 - `lint-code-eslint` keeps regular files only. Its lint action then skips when neither the root nor `src` has an
   ESLint flat config, and keeps only the files under `src` when the root has none, because that depends on the
   repository rather than on the selected files.
@@ -313,6 +319,32 @@ The `lint-code-actionlint`, `lint-code-cfn-lint`, `lint-code-check-json`, `lint-
 In the `identify` jobs the extension pathspecs are written `**/*[!.]*.<extension>`, so a name made only of dots and the
 extension (such as `.sh` or `..sh`) does not match: Python's `os.path.splitext`, which `identify` uses, gives it no
 extension. Such a file is still found by its first line where the job has a first-line pattern.
+
+### filter-file-types
+
+`.github/actions/filter-file-types` narrows a `select-files` list to the files whose `identify` tags match a hook's
+`types`, `types_or` and `exclude_types`, for a hook whose file type `select-files` cannot decide from the path alone,
+such as `types: [text]`, where `identify` reads a file's first 1024 bytes when its name gives no text or binary tag. It
+installs `identify` (its pinned `version` input, kept up to date like the other linter versions) into a virtual
+environment under the runner's temporary folder, and runs `filter_file_types.py` from the action folder, which calls
+`identify`'s `tags_from_path` for each file as pre-commit does. The virtual environment is removed when the action
+ends. It needs Python, so the job runs `python-install` before it.
+
+<!-- Sort order: input order in the action -->
+
+- `files`: the path of a NUL-separated list, as `select-files` writes it.
+- `types`: tags, separated by spaces, that a file must all have (`file` by default, as in pre-commit).
+- `types-or`: tags, separated by spaces, of which a file must have at least one, when any is given.
+- `exclude-types`: tags, separated by spaces, none of which a file may have.
+
+A tag `identify` does not know fails the step, as pre-commit refuses it in a hook. A listed path that no longer exists
+is left out, as pre-commit does. The outputs have the same shape as `select-files`: `count`, the number of files kept,
+and `files`, the path of a new NUL-separated scratch file. A job runs it only when `select-files` found a file, and
+gates its lint step on this action's `count`, which is empty when the step was skipped.
+
+<!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
+
+The `lint-code-detect-private-key` job uses it with `types: text`.
 
 ### lint-package-lock
 
@@ -365,9 +397,9 @@ registry by default.
 job. There is no pip registry or cache to configure. A job calls it as a step before the action that runs Python.
 
 The `lint-code-actionlint`, `lint-code-ansible-lint`, `lint-code-cfn-lint`, `lint-code-check-json`,
-`lint-code-check-toml`, `lint-code-check-xml`, `lint-code-check-yaml`, `lint-code-flake8`, `lint-code-pylint`,
-`lint-code-shellcheck`, `lint-code-sqlfluff` and `lint-code-yamllint` jobs use it; their `lint-*` actions no longer set
-up Python themselves.
+`lint-code-check-toml`, `lint-code-check-xml`, `lint-code-check-yaml`, `lint-code-detect-private-key`,
+`lint-code-flake8`, `lint-code-pylint`, `lint-code-shellcheck`, `lint-code-sqlfluff` and `lint-code-yamllint` jobs use
+it; their `lint-*` actions no longer set up Python themselves.
 In the jobs that use `select-files` the step runs only when it found a matching file. In `lint-code-ansible-lint` it
 always runs.
 
