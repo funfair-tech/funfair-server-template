@@ -650,7 +650,6 @@ runs:
         sleet-config: "${{inputs.sleet-config}}"
         sleet-feed: "${{inputs.sleet-feed}}"
         repo-visibility: "${{steps.repo-visibility.outputs.value}}"
-        github-token: "${{inputs.github-token}}"
         project-to-publish: "${{steps.docker_image.outputs.project-to-publish}}"
         dotnet-docker-platform: "${{steps.docker_image.outputs.docker-platform}}"
         slow-test-threshold-seconds: "${{inputs.slow-test-threshold-seconds}}"
