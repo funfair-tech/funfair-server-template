@@ -184,16 +184,17 @@ and otherwise installs the tool and lints those files with the repository's conf
 container.
 
 Each action pins its tool to an exact version in its `version` input default; callers pass none. `pre-commit-hooks` is
-pinned once, in the `lint-pre-commit-hooks-install` action that both shared actions install it through, and `cfn-lint`
+pinned once, in the `lint-pre-commit-hooks-install` action that both shared actions install it through, `cfn-lint`
 once, in the `cfn-lint-install` action that `lint-cfn-lint` and the deployment's `cfn-lint` action install it
-through. Tools are
+through, and `shellcheck-py` once, in the `lint-shellcheck-install` action that `lint-actionlint` and
+`lint-shellcheck` install it through. Tools are
 installed under the runner's temporary folder and removed when the job ends:
 
 <!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
 
 | Job | Tool and source | Files |
 | --- | --- | --- |
-| `lint-code-actionlint` | actionlint release binary, installed by the shared `install-release-binary` action (see below) and verified against the SHA-256 inputs pinned in the action, with ShellCheck from the `shellcheck-py` PyPI package for `run:` scripts, run through the shared `run-shellcheck-wrapper` action (see below) under the global `run-shellcheck` script's memory and time caps, as the global hook's `actionlint -shellcheck=run-shellcheck` does | `*.yml/yaml` anywhere under `.github/workflows` |
+| `lint-code-actionlint` | actionlint release binary, installed by the shared `install-release-binary` action (see below) and verified against the SHA-256 inputs pinned in the action, with ShellCheck from the `shellcheck-py` PyPI package for `run:` scripts, installed by the shared `lint-shellcheck-install` action (see below) and run through the shared `run-shellcheck-wrapper` action (see below) under the global `run-shellcheck` script's memory and time caps, as the global hook's `actionlint -shellcheck=run-shellcheck` does | `*.yml/yaml` anywhere under `.github/workflows` |
 | `lint-code-ansible-lint` | `ansible-lint` from PyPI | The whole repository except `.github` on every pull request, as the global pre-commit hook's `ansible-lint -v --force-color --exclude .github` does |
 | `lint-code-cfn-lint` | `cfn-lint` from PyPI, installed by the shared `cfn-lint-install` action (see below) | `*.yaml/yml/json/template` (in that case) whose content contains `AWSTemplateFormatVersion` |
 | `lint-code-check-compose-volumes` | `actions/github-script`, with the check inline in `.github/actions/lint-check-compose-volumes` (see below) | `compose.yml/yaml`, `docker-compose.yml/yaml` and `[docker-]compose.<suffix>.yml/yaml`, as the global pre-commit hook's `files` regular expression takes them |
@@ -217,7 +218,7 @@ installed under the runner's temporary folder and removed when the job ends:
 | `lint-code-markdownlint` | `markdownlint-cli` from npm | Markdown files, as pre-commit's `identify` tags them (see `filter-file-types` below), except the root `CHANGELOG.md`, as the global pre-commit hook's `exclude` does |
 | `lint-code-package-lock` | `actions/github-script`, with the check inline in `.github/actions/lint-package-lock` (see below) | `package-lock.json` |
 | `lint-code-pylint` | `pylint` from PyPI | Python files, as pre-commit's `identify` tags them (see `filter-file-types` below) |
-| `lint-code-shellcheck` | ShellCheck from the `shellcheck-py` PyPI package, run through the shared `run-shellcheck-wrapper` action (see below), a port of the global `run-shellcheck` script: one process per file, under its memory and time caps; it fails with exit 1 for findings and 2 when a file could not be checked | Shell scripts, as pre-commit's `identify` tags them (see `filter-file-types` below), and dotless regular files whose first line is a `# shellcheck shell=...` directive |
+| `lint-code-shellcheck` | ShellCheck from the `shellcheck-py` PyPI package, installed by the shared `lint-shellcheck-install` action (see below) and run through the shared `run-shellcheck-wrapper` action (see below), a port of the global `run-shellcheck` script: one process per file, under its memory and time caps; it fails with exit 1 for findings and 2 when a file could not be checked | Shell scripts, as pre-commit's `identify` tags them (see `filter-file-types` below), and dotless regular files whose first line is a `# shellcheck shell=...` directive |
 | `lint-code-sqlfluff` | `sqlfluff` from PyPI | `*.sql` |
 | `lint-code-stylelint` | `stylelint` and `stylelint-config-standard` from npm | `*.css` |
 | `lint-code-trivy` | Trivy release binary, installed by the shared `install-release-binary` action (see below) and verified against the SHA-256 inputs pinned in the action | The whole repository, scanned once for HIGH and CRITICAL dependency vulnerabilities, when any `package-lock.json`, `packages.lock.json`, `go.sum`, `requirements*.txt`, `Gemfile.lock`, `poetry.lock` or `Pipfile.lock` is tracked, as the global pre-commit hook does |
@@ -605,6 +606,24 @@ is to regenerate it against `https://registry.npmjs.org/`. The check runs in `ac
 no tool and needs no Node or npm setup. It mirrors the matching pre-commit check proposed in
 `credfeto-global-pre-commit` issue 402.
 
+### lint-shellcheck-install
+
+`.github/actions/lint-shellcheck-install` holds the repository's only pin of the `shellcheck-py` PyPI package, in its
+`version` input default, which the linter version updates (see below) bump like every other pin. It installs that
+version into a virtual environment at `venv` in the folder under the runner's temporary folder named by `folder`, and
+fails unless `folder` is a bare name of lower-case letters and hyphens, so it cannot leave the temporary folder. Its
+`directory` output is that folder's absolute path and its `shellcheck` output the installed ShellCheck's absolute
+path, both as the shell sees the temporary folder, so they can be passed to the shared `run-shellcheck-wrapper` action
+(see below). Callers pass no version.
+
+<!-- Sort order: alphabetical by action name, ascending, case-insensitive -->
+
+- `lint-actionlint` installs into `lint-actionlint`, beside actionlint, and writes the wrapper to
+  `lint-actionlint/run-shellcheck`.
+- `lint-shellcheck` installs into `lint-shellcheck` and writes the wrapper to `lint-shellcheck/bin`.
+
+Each removes its own folder when it ends.
+
 ### npm-install
 
 `.github/actions/npm-install` installs Node (its `node-version` input, `24` by default) and then configures npm for
@@ -706,7 +725,9 @@ failure is reported. `lint-actionlint`, `lint-dotenv-linter`, `lint-hadolint` an
 `sha256-x86_64` and `sha256-aarch64` inputs, which they pass to the shared `install-release-binary` action; that action
 carries no annotations of its own, so the pins and their links stay in each tool's action.
 This covers every action under `.github/actions`, not only the `lint-*` ones: cfn-lint is pinned once, in
-`cfn-lint-install`, which both the deployment's `cfn-lint` action and `lint-cfn-lint` install it through.
+`cfn-lint-install`, which both the deployment's `cfn-lint` action and `lint-cfn-lint` install it through, and
+`shellcheck-py` once, in `lint-shellcheck-install`, which both `lint-actionlint` and `lint-shellcheck` install it
+through.
 An npm package that must fit another input of the same action uses `npm-peer:<package>:fits:<input>`: the newest
 stable `<package>` inside the peer range that the npm package pinned by `<input>` declares for it. It is resolved after
 that action's other inputs, against the version `<input>` was just bumped to, so the pair is bumped together:

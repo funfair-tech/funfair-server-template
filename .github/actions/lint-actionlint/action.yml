@@ -2,9 +2,10 @@
 # Maintain in repo: funfair-server-template
 name: "Lint: actionlint"
 description: >-
-  Installs a pinned actionlint (SHA-256 verified) and a pinned ShellCheck from PyPI, and lints the given workflow
-  files, with run: scripts checked through the shared run-shellcheck-wrapper action under the global run-shellcheck
-  script's memory and time caps. Needs Python from an earlier python-install step (or a runner that has it)
+  Installs a pinned actionlint (SHA-256 verified) and the pinned ShellCheck through the shared lint-shellcheck-install
+  action, and lints the given workflow files, with run: scripts checked through the shared run-shellcheck-wrapper action
+  under the global run-shellcheck script's memory and time caps. Needs Python from an earlier python-install step (or a
+  runner that has it)
 
 inputs:
   files:
@@ -25,11 +26,6 @@ inputs:
     description: "SHA-256 of the actionlint_<version>_linux_amd64.tar.gz release asset for version"
     required: false
     default: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
-  # version-source: pypi:shellcheck-py
-  shellcheck-version:
-    description: "shellcheck-py version to install from PyPI (the ShellCheck version plus a packaging suffix)"
-    required: false
-    default: "0.12.0.1"
 
 runs:
   using: composite
@@ -56,19 +52,13 @@ runs:
       run: |
         "$RUNNER_TEMP/lint-actionlint/bin/actionlint" -version
 
-    # The paths are output from here, as the shell sees $RUNNER_TEMP, so the wrapper is given the same ShellCheck this
-    # step installed.
+    # The shared action holds the only pin of shellcheck-py, and outputs its paths as the shell sees $RUNNER_TEMP, so
+    # the wrapper is given the same ShellCheck it installed. It installs into this action's own folder, beside actionlint.
     - name: "Install ShellCheck"
       id: install-shellcheck
-      shell: bash
-      run: |
-        python -m venv "$RUNNER_TEMP/lint-actionlint/venv"
-        "$RUNNER_TEMP/lint-actionlint/venv/bin/pip" install --quiet --disable-pip-version-check "shellcheck-py==$SHELLCHECK_VERSION"
-        "$RUNNER_TEMP/lint-actionlint/venv/bin/shellcheck" --version
-        echo "wrapper-dir=$RUNNER_TEMP/lint-actionlint/run-shellcheck" >> "$GITHUB_OUTPUT"
-        echo "shellcheck=$RUNNER_TEMP/lint-actionlint/venv/bin/shellcheck" >> "$GITHUB_OUTPUT"
-      env:
-        SHELLCHECK_VERSION: "${{inputs.shellcheck-version}}"
+      uses: ./.github/actions/lint-shellcheck-install
+      with:
+        folder: "lint-actionlint"
 
     # actionlint runs ShellCheck through this wrapper, so each run: script is checked under the global run-shellcheck
     # script's memory and time caps, as the global hook's actionlint -shellcheck=run-shellcheck does. The wrapper goes
@@ -77,7 +67,7 @@ runs:
       id: run-shellcheck
       uses: ./.github/actions/run-shellcheck-wrapper
       with:
-        directory: "${{steps.install-shellcheck.outputs.wrapper-dir}}"
+        directory: "${{steps.install-shellcheck.outputs.directory}}/run-shellcheck"
         shellcheck: "${{steps.install-shellcheck.outputs.shellcheck}}"
 
     # actionlint is given the repository's .github/linters/actionlint.yaml when there is one, and otherwise falls back to
