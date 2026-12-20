@@ -174,9 +174,10 @@ Each PR linter runs in its own required `lint-code-<tool>` job; Super-Linter is 
 triggers follow the "Super-linter equivalent" table of `credfeto-global-pre-commit`. Each job calls a composite action
 at `.github/actions/lint-<tool>/action.yml` that holds its logic inline (the npm jobs take their Node and npm
 setup from the `npm-install` action, and the Python jobs their Python from the `python-install` action, both described
-below). Every job except `lint-code-ansible-lint`, which lints the whole repository except `.github`, lists every
-tracked file in the repository that its files rule matches with the `select-files` action (described below), whether or
-not the pull request changed it, skips with an `ℹ️` message when none match, without installing or running anything,
+below), except the jobs for the global pre-commit fixer hooks, which use the shared `lint-pre-commit-hooks-fixer` action
+(described below). Every job except `lint-code-ansible-lint`, which lints the whole repository except `.github`,
+lists every tracked file in the repository that its files rule matches with the `select-files` action (described
+below), whether or not the pull request changed it, skips with an `ℹ️` message when none match, without installing or running anything,
 and otherwise installs the tool and lints those files with the repository's configuration. Nothing runs in a
 container.
 
@@ -190,7 +191,7 @@ under the runner's temporary folder and removed when the job ends:
 | `lint-code-actionlint` | actionlint release binary, verified against the SHA-256 inputs pinned in the action, with ShellCheck from the `shellcheck-py` PyPI package for `run:` scripts | `*.yml/yaml` anywhere under `.github/workflows` |
 | `lint-code-ansible-lint` | `ansible-lint` from PyPI | The whole repository except `.github` on every pull request, as the global pre-commit hook's `ansible-lint -v --force-color --exclude .github` does |
 | `lint-code-cfn-lint` | `cfn-lint` from PyPI | `*.yaml/yml/json/template` (in that case) whose content contains `AWSTemplateFormatVersion` |
-| `lint-code-check-end-of-file` | `end-of-file-fixer` from the `pre-commit-hooks` PyPI package, run on copies of the files under the runner's temporary folder, so it only reports the files it would change and never changes the checkout | Text files, as pre-commit's `identify` tags them (see `filter-file-types` below), except the root `CHANGELOG.md`, as the global pre-commit hook's `exclude` does |
+| `lint-code-check-end-of-file` | `end-of-file-fixer` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hooks-fixer` action (see below), so it only reports the files it would change and never changes the checkout | Text files, as pre-commit's `identify` tags them (see `filter-file-types` below), except the root `CHANGELOG.md`, as the global pre-commit hook's `exclude` does |
 | `lint-code-check-json` | `check-json` from the `pre-commit-hooks` PyPI package | JSON files, by the extensions and file names pre-commit's `identify` tags as `json` (see below) |
 | `lint-code-check-toml` | `check-toml` from the `pre-commit-hooks` PyPI package | TOML files, by the extension and file names pre-commit's `identify` tags as `toml` (see below) |
 | `lint-code-check-xml` | `check-xml` from the `pre-commit-hooks` PyPI package | XML files, by the extensions pre-commit's `identify` tags as `xml` (see below) |
@@ -356,6 +357,19 @@ gates its lint step on this action's `count`, which is empty when the step was s
 <!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
 
 The `lint-code-check-end-of-file` and `lint-code-detect-private-key` jobs use it with `types: text`.
+
+### lint-pre-commit-hooks-fixer
+
+`.github/actions/lint-pre-commit-hooks-fixer` runs one fixer from the `pre-commit-hooks` PyPI package (its `version`
+input, pinned like every other tool) without changing the checkout. It copies the files in `files`, a NUL-separated
+list as `filter-file-types` writes it, to a scratch folder under the runner's temporary folder, runs the fixer named
+in `fixer` (the global pre-commit hook's `entry`) on the copies with no arguments, as the hook gives it none, and
+fails, listing each file the fixer changed with the `problem` text, when it changed any. The scratch folder and the
+fixer are removed when the action ends.
+
+<!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
+
+- `lint-code-check-end-of-file` runs `end-of-file-fixer`.
 
 ### lint-package-lock
 

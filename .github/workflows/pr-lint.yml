@@ -1064,9 +1064,11 @@ jobs:
       # A skipped filter step leaves its count empty
       - name: "Check end of files"
         if: steps.filter-file-types.outputs.count != '0' && steps.filter-file-types.outputs.count != ''
-        uses: ./.github/actions/lint-check-end-of-file
+        uses: ./.github/actions/lint-pre-commit-hooks-fixer
         with:
           files: "${{steps.filter-file-types.outputs.files}}"
+          fixer: "end-of-file-fixer"
+          problem: "must end in exactly one line break, or be empty"
 
   # @@required: merge
   lint-code-check-json:
