@@ -191,6 +191,7 @@ under the runner's temporary folder and removed when the job ends:
 | `lint-code-actionlint` | actionlint release binary, verified against the SHA-256 inputs pinned in the action, with ShellCheck from the `shellcheck-py` PyPI package for `run:` scripts | `*.yml/yaml` anywhere under `.github/workflows` |
 | `lint-code-ansible-lint` | `ansible-lint` from PyPI | The whole repository except `.github` on every pull request, as the global pre-commit hook's `ansible-lint -v --force-color --exclude .github` does |
 | `lint-code-cfn-lint` | `cfn-lint` from PyPI | `*.yaml/yml/json/template` (in that case) whose content contains `AWSTemplateFormatVersion` |
+| `lint-code-check-compose-volumes` | `actions/github-script`, with the check inline in `.github/actions/lint-check-compose-volumes` (see below) | `compose.yml/yaml`, `docker-compose.yml/yaml` and `[docker-]compose.<suffix>.yml/yaml`, as the global pre-commit hook's `files` regular expression takes them |
 | `lint-code-check-end-of-file` | `end-of-file-fixer` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hooks-fixer` action (see below), so it only reports the files it would change and never changes the checkout | Text files, as pre-commit's `identify` tags them (see `filter-file-types` below), except the root `CHANGELOG.md`, as the global pre-commit hook's `exclude` does |
 | `lint-code-check-executables-have-shebangs` | `check-executables-have-shebangs` from the `pre-commit-hooks` PyPI package | Executable text files, as pre-commit's `identify` tags them (see `filter-file-types` below), with no exclusions, because the global pre-commit hook has no `exclude` |
 | `lint-code-check-json` | `check-json` from the `pre-commit-hooks` PyPI package | JSON files, by the extensions and file names pre-commit's `identify` tags as `json` (see below) |
@@ -305,7 +306,7 @@ there. The shared id lets the jobs reuse the same gated "Install Python" and "In
 
 <!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
 
-The `lint-code-actionlint`, `lint-code-cfn-lint`, `lint-code-check-end-of-file`,
+The `lint-code-actionlint`, `lint-code-cfn-lint`, `lint-code-check-compose-volumes`, `lint-code-check-end-of-file`,
 `lint-code-check-executables-have-shebangs`, `lint-code-check-json`,
 `lint-code-check-mixed-line-ending`, `lint-code-check-shebang-scripts-are-executable`, `lint-code-check-toml`,
 `lint-code-check-trailing-whitespace`, `lint-code-check-xml`, `lint-code-check-yaml`,
@@ -318,6 +319,10 @@ it, each with the files in the table above:
 <!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
 
 - `lint-code-cfn-lint` keeps regular files whose content contains `AWSTemplateFormatVersion` (`content-patterns`).
+- `lint-code-check-compose-volumes` keeps regular files matching the hook's `files` regular expression,
+  `(^|/)(docker-)?compose(\.[^/]+)?\.ya?ml$` (`path-patterns`), with pathspecs naming only the plain `compose` and
+  `docker-compose` names, because a glob such as `compose.*.yml` would also take `compose..yml`, which that regular
+  expression does not.
 - `lint-code-check-end-of-file` keeps regular files and leaves out the hook's `exclude`, `^CHANGELOG\.md$`, with a
   `:(exclude,glob)` pathspec that matches only the root file, then passes the list to `filter-file-types` with
   `types: text`.
@@ -395,6 +400,31 @@ fixer are removed when the action ends.
 - `lint-code-check-end-of-file` runs `end-of-file-fixer`.
 - `lint-code-check-mixed-line-ending` runs `mixed-line-ending`.
 - `lint-code-check-trailing-whitespace` runs `trailing-whitespace-fixer`.
+
+### lint-check-compose-volumes
+
+`.github/actions/lint-check-compose-volumes` fails when a short-syntax volume entry (`SOURCE:TARGET:MODE`) in a
+compose file has a `MODE` that Docker does not recognise, most commonly `:r` typed in place of `:ro`. Neither YAML
+syntax checking nor the compose-spec JSON schema catches this, because the schema treats the whole entry as a
+free-form string. The `lint-code-check-compose-volumes` job passes it the `files` list from `select-files`. It ports
+the global pre-commit hook's `check-compose-volumes` script, which reads each file line by line rather than parsing
+it as YAML, so it checks the same lines the script does:
+
+- a line is checked when it is a list item (`- ...`), optionally in double quotes, of the form `SOURCE:/TARGET:MODE`,
+  where `SOURCE` and `TARGET` hold no double quote, colon or space and `MODE` is letters and commas starting with a
+  letter, with nothing but spaces after it. A single-quoted entry, one with a trailing comment, a relative target and
+  the long syntax are not checked, as in the script.
+- `MODE` is split on commas, and every part must be one of `cached`, `consistent`, `delegated`, `nocopy`, `private`,
+  `relabel`, `ro`, `rprivate`, `rshared`, `rslave`, `rw`, `shared`, `slave`, `z` or `Z`. As in the script's shell
+  field splitting, one trailing comma is ignored, so `ro,` passes, but an empty part between commas fails.
+- each bad entry is reported as an error annotation on its line, with the script's message,
+  `<file>:<line>: invalid volume mount mode "<mode>"; did you mean "ro" or "rw"?`, and the step fails when there is
+  any. A file that cannot be read is skipped with a warning, as the script's `grep` skips it.
+
+The script's `[[:space:]]` is matched as the ASCII space characters only, so in the UTF-8 locale the hooks run in, a
+line where the script would take another Unicode space as a space can be judged differently, and a file the script's
+`grep` takes for binary is read as text. The check runs in `actions/github-script`, so it installs no tool and needs
+no Node setup.
 
 ### lint-package-lock
 
