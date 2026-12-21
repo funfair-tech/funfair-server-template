@@ -333,10 +333,8 @@ jobs:
             echo "TMP=$RUNNER_TEMP"
           } >> "$GITHUB_ENV"
 
-      # A fork pull request's checkout does not keep github.token in the git config: nothing later in
-      # the job uses git credentials, and the token would be writable if the repository sends write
-      # tokens to fork pull request workflows. This is defence in depth, not a boundary: a fork can
-      # edit its own copy of this workflow, so that repository setting must stay off.
+      # This job's token has write scopes and third-party actions run after checkout, so the token is
+      # never kept in the git config; nothing later in the job uses git credentials.
       - name: "Checkout Source"
         if: env.SKIP_BUILD != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -345,7 +343,7 @@ jobs:
           clean: true
           fetch-depth: 0
           fetch-tags: true
-          persist-credentials: "${{env.IS_FORK_PR != 'true'}}"
+          persist-credentials: false
 
       - name: "Setup Build Cache"
         if: env.SKIP_BUILD != 'true'
