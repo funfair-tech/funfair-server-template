@@ -28,10 +28,11 @@ runs:
   # Sort order: execution order
   steps:
     # The files come from select-files; this step only splits them by the Stylelint configuration that applies to each.
-    # Stylelint uses the config nearest each file, so a file under src uses src's config when it has one, and any other
-    # file uses the root's. The template's own
-    # config (the root .stylelintrc.yml, a symlink to .github/linters) extends packages from the temporary install, while
-    # a repository's own config extends and loads plugins from its own project's node_modules.
+    # Stylelint uses the config nearest each file, the first one found walking up from the file's folder, so a file in a
+    # folder with its own config (src or any other) uses that config, and only a file with no nearer config uses the
+    # root's. The template's own config (the root .stylelintrc.yml, a symlink to .github/linters) extends packages from
+    # the temporary install, while a repository's own config extends and loads plugins from its own project's
+    # node_modules.
     - name: "Find Stylelint configuration"
       id: files
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -73,10 +74,22 @@ runs:
             return config === undefined ? [] : [[project, fs.realpathSync(config) === templateConfig]];
           }));
 
-          // A file whose config is neither the root's nor src's (a config in another folder, or none, which Stylelint
-          // reports) goes to the run without --config-basedir, so Stylelint still decides how it is linted.
-          const projectOf = file => file.startsWith('src/') && usesTemplateConfig.has('src') ? 'src' : '.';
-          const isTemplateFile = file => usesTemplateConfig.get(projectOf(file)) === true;
+          // Stylelint uses the first config it finds walking up from each file's folder, so each folder's nearest config is
+          // looked up the same way, up to the repository root, and remembered for the other files in that folder.
+          const nearestConfigs = new Map();
+          const nearestConfig = directory => {
+            if (!nearestConfigs.has(directory)) {
+              nearestConfigs.set(directory, findConfig(directory)
+                ?? (directory === '.' ? undefined : nearestConfig(path.dirname(directory))));
+            }
+            return nearestConfigs.get(directory);
+          };
+          // A file whose nearest config is not the template's (a repository's own config in any folder, or none, which
+          // Stylelint reports) goes to the run without --config-basedir, so Stylelint still decides how it is linted.
+          const isTemplateFile = file => {
+            const config = nearestConfig(path.dirname(file));
+            return config !== undefined && fs.realpathSync(config) === templateConfig;
+          };
           const sources = fs.readFileSync(process.env.FILES, 'utf8').split('\0').filter(file => file.length > 0);
 
           const write = (name, files) => fs.writeFileSync(path.join(folder, name), files.map(file => `${file}\0`).join(''));
