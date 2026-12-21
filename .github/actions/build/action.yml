@@ -665,10 +665,12 @@ runs:
     - name: "Merge Roslyn analyzer SARIF files"
       # Each project's ErrorLog writes its own file (a shared path would have each project's
       # compile overwrite the last), so merge them into one before upload: code scanning
-      # rejects a directory upload containing multiple files from the same tool.
+      # rejects a directory upload containing multiple files from the same tool. Runs only once
+      # Check Build Tools Requirements has succeeded, because the results folder is created before it.
       if: |-
         !cancelled() &&
-        steps.check_files.outputs.DOTNET_EXIST == 'true'
+        steps.check_files.outputs.DOTNET_EXIST == 'true' &&
+        steps.build_tools.outcome == 'success'
       uses: ./.github/actions/sarif-merge
       with:
         glob: "*.sarif"
@@ -676,9 +678,12 @@ runs:
         output: "DotNet.sarif"
 
     - name: "Summarise Roslyn analyzer findings"
+      # Runs only once Check Build Tools Requirements has succeeded, because the results folder is created
+      # before it and sarif-summary fails when the folder is missing, which would add a second, misleading error.
       if: |-
         !cancelled() &&
-        steps.check_files.outputs.DOTNET_EXIST == 'true'
+        steps.check_files.outputs.DOTNET_EXIST == 'true' &&
+        steps.build_tools.outcome == 'success'
       uses: ./.github/actions/sarif-summary
       with:
         title: "Roslyn analyzer findings"
