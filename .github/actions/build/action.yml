@@ -894,7 +894,13 @@ runs:
     ############################################################################################################
     # Upload Sarif files to GitHub
     ############################################################################################################
+    # Upload the SARIF results even when the SBOM scan or the build fails, so the findings still reach code scanning,
+    # but only once the results folder and the repo visibility exist (both are set before Check Build Tools
+    # Requirements), so an earlier failure does not add a second, misleading error.
     - name: "Upload SARIF file for diagnostics"
+      if: |-
+        !cancelled() &&
+        steps.build_tools.outcome == 'success'
       uses: ./.github/actions/sarif
       with:
         repo-visibility: "${{steps.repo-visibility.outputs.value}}"
