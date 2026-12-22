@@ -186,8 +186,8 @@ container.
 Each action pins its tool to an exact version in its `version` input default; callers pass none. `pre-commit-hooks` is
 pinned once, in the `lint-pre-commit-hooks-install` action that both shared actions install it through, `cfn-lint`
 once, in the `cfn-lint-install` action that `lint-cfn-lint` and the deployment's `cfn-lint` action install it
-through, `shellcheck-py` once, in the `lint-shellcheck-install` action that `lint-actionlint` and
-`lint-shellcheck` install it through, and `eslint`, `@typescript-eslint/parser`, `typescript` and `jiti` once, in the
+through, `shellcheck-py` once, in the `lint-shellcheck-install` action that `lint-actionlint`, `lint-shellcheck` and
+`lint-shellcheck-actions` install it through, and `eslint`, `@typescript-eslint/parser`, `typescript` and `jiti` once, in the
 `lint-eslint-install` action that `lint-eslint` installs them through. Tools are
 installed under the runner's temporary folder and removed when the job ends:
 
@@ -666,6 +666,41 @@ is to regenerate it against `https://registry.npmjs.org/`. The check runs in `ac
 no tool and needs no Node or npm setup. It mirrors the matching pre-commit check proposed in
 `credfeto-global-pre-commit` issue 402.
 
+### lint-shellcheck-actions
+
+`.github/actions/lint-shellcheck-actions` runs ShellCheck on the `run:` scripts of composite actions, which actionlint
+does not read. Its `files` input is the path of a file listing the composite action files, each followed by a NUL, as
+`select-files` writes it. It extracts each `bash` or `sh` body through `extract-embedded-scripts` (see above), into
+`lint-shellcheck-actions` under the runner's temporary folder. When there is none it installs nothing else and passes.
+Otherwise it installs ShellCheck through `lint-shellcheck-install` and checks each body with its own process of the
+`run-shellcheck-wrapper` wrapper (see below), one at a time, under the global `run-shellcheck` script's memory and time
+caps. It needs Node and npm from the `npm-install` action, and Python from the `python-install` action.
+
+Each body is checked as the pinned actionlint checks a workflow `run:` script, so a composite action's script is judged
+as a workflow's is:
+
+<!-- Sort order: as actionlint passes them -->
+
+- `--norc`, so no `.shellcheckrc` or `.editorconfig` is read.
+- `-x`, so a sourced file is followed.
+- `--shell=bash` or `--shell=sh`, from the step's `shell`.
+- `--exclude=SC1091,SC2043,SC2050,SC2153,SC2154,SC2157,SC2194`: a sourced file that exists only in CI (SC1091),
+  variables set in the step's `env:` (SC2153, SC2154), and the constants actionlint leaves when it replaces `${{ }}`
+  (the others).
+- A first line of `set -eo pipefail` for bash or `set -e` for sh, written on the padding line above the body, so the
+  line numbers do not move.
+
+It does not replace `${{ }}` as actionlint does, because `check-no-expressions-in-scripts` already forbids expressions
+in these bodies. ShellCheck's output is read as `json1`, which counts a tab as one column. Every comment, whatever its
+level, is reported as an error annotation on the `action.yml` file, with the step's label as its title. The message
+starts with `<file>:<line>[:<column>]: <step>: SC<code> (<level>)`, so the step log shows where every finding is even
+past the few annotations a step displays. When the manifest says the body's lines are exact, the annotation is placed
+on the YAML line and column where the finding starts. Otherwise it goes on the line where the value starts, with the
+script's own line number and the manifest's note. A body that ShellCheck could not check (the wrapper exits 2, or exits 1 without any findings, or
+the output is not ShellCheck's JSON) is an error too, with the wrapper's message. The step then fails, giving the
+number of problems and the number of scripts that were not checked. The action removes `lint-shellcheck-actions` when
+it ends.
+
 ### lint-shellcheck-install
 
 `.github/actions/lint-shellcheck-install` holds the repository's only pin of the `shellcheck-py` PyPI package, in its
@@ -681,6 +716,8 @@ path, both as the shell sees the temporary folder, so they can be passed to the 
 - `lint-actionlint` installs into `lint-actionlint`, beside actionlint, and writes the wrapper to
   `lint-actionlint/run-shellcheck`.
 - `lint-shellcheck` installs into `lint-shellcheck` and writes the wrapper to `lint-shellcheck/bin`.
+- `lint-shellcheck-actions` installs into `lint-shellcheck-actions`, beside the scripts it extracts, and writes the
+  wrapper to `lint-shellcheck-actions/bin`.
 
 Each removes its own folder when it ends.
 
@@ -753,7 +790,8 @@ or `ulimit -v` when `prlimit` is not installed) and a time cap (`SHELLCHECK_TIME
 killed 10 seconds later), where 0 disables a cap. It exits 0 when every file is clean, 1 for findings and 2 when a file
 could not be checked, naming each such file on stderr.
 
-The `lint-actionlint` action (as its `-shellcheck` executable) and the `lint-shellcheck` action use it.
+The `lint-actionlint` action (as its `-shellcheck` executable) and the `lint-shellcheck` and `lint-shellcheck-actions`
+actions use it.
 
 ### Linter version updates
 
@@ -785,8 +823,8 @@ failure is reported. `lint-actionlint`, `lint-dotenv-linter`, `lint-hadolint` an
 carries no annotations of its own, so the pins and their links stay in each tool's action.
 This covers every action under `.github/actions`, not only the `lint-*` ones: cfn-lint is pinned once, in
 `cfn-lint-install`, which both the deployment's `cfn-lint` action and `lint-cfn-lint` install it through, and
-`shellcheck-py` once, in `lint-shellcheck-install`, which both `lint-actionlint` and `lint-shellcheck` install it
-through, the ESLint packages once, in `lint-eslint-install`, which `lint-eslint` installs them through, and `yaml`
+`shellcheck-py` once, in `lint-shellcheck-install`, which `lint-actionlint`, `lint-shellcheck` and
+`lint-shellcheck-actions` install it through, the ESLint packages once, in `lint-eslint-install`, which `lint-eslint` installs them through, and `yaml`
 once, in `extract-embedded-scripts`.
 An npm package that must fit another input of the same action uses `npm-peer:<package>:fits:<input>`: the newest
 stable `<package>` inside the peer range that the npm package pinned by `<input>` declares for it. It is resolved after
