@@ -130,6 +130,12 @@ jobs:
                   `  # ${tag}: merge`,
                   '  tagged-after-comment:',
                   ...jobBody,
+                  '',
+                  '  commented: # Builds the code',
+                  ...jobBody,
+                  '',
+                  `  mentioned-after-key: # Not a merge gate, so it has no ${tag} tag`,
+                  ...jobBody,
                 ]),
                 '.github/workflows/clean.yaml': [
                   'on: push',
@@ -173,6 +179,24 @@ jobs:
                   `  # ${tag}: Merge`,
                   '  build:',
                   ...jobBody,
+                ]),
+              },
+              'repeated-hash': {
+                '.github/workflows/repeated-hash.yml': workflow([
+                  `  ## ${tag}: merge`,
+                  '  build:',
+                  ...jobBody,
+                ]),
+              },
+              'same-line': {
+                '.github/workflows/same-line.yml': workflow([
+                  `  build: # ${tag}: merge`,
+                  ...jobBody,
+                ]),
+              },
+              'same-line-value': {
+                '.github/workflows/same-line-value.yml': workflow([
+                  `  build: {} # ${tag}: merge`,
                 ]),
               },
               'blank-line': {
@@ -328,6 +352,42 @@ jobs:
         continue-on-error: true
         uses: ./template/.github/actions/check-required-tags
 
+      - name: "Use fixture: tag after a repeated #"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "repeated-hash"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: tag after a repeated #"
+        id: repeated-hash
+        continue-on-error: true
+        uses: ./template/.github/actions/check-required-tags
+
+      - name: "Use fixture: tag at the end of a job key line"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "same-line"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: tag at the end of a job key line"
+        id: same-line
+        continue-on-error: true
+        uses: ./template/.github/actions/check-required-tags
+
+      - name: "Use fixture: tag at the end of a job key line with a value"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "same-line-value"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: tag at the end of a job key line with a value"
+        id: same-line-value
+        continue-on-error: true
+        uses: ./template/.github/actions/check-required-tags
+
       - name: "Use fixture: tag followed by a blank line"
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -432,6 +492,9 @@ jobs:
           TRAILING_TEXT_OUTCOME: "${{steps.trailing-text.outcome}}"
           TAG_NAME_CASE_OUTCOME: "${{steps.tag-name-case.outcome}}"
           SCOPE_CASE_OUTCOME: "${{steps.scope-case.outcome}}"
+          REPEATED_HASH_OUTCOME: "${{steps.repeated-hash.outcome}}"
+          SAME_LINE_OUTCOME: "${{steps.same-line.outcome}}"
+          SAME_LINE_VALUE_OUTCOME: "${{steps.same-line-value.outcome}}"
           BLANK_LINE_OUTCOME: "${{steps.blank-line.outcome}}"
           COMMENT_LINE_OUTCOME: "${{steps.comment-line.outcome}}"
           NOT_A_JOB_OUTCOME: "${{steps.not-a-job.outcome}}"
@@ -449,6 +512,9 @@ jobs:
               { outcome: process.env.TRAILING_TEXT_OUTCOME, message: 'Tag with text after the scope was not detected' },
               { outcome: process.env.TAG_NAME_CASE_OUTCOME, message: 'Tag name in the wrong case was not detected' },
               { outcome: process.env.SCOPE_CASE_OUTCOME, message: 'Tag scope in the wrong case was not detected' },
+              { outcome: process.env.REPEATED_HASH_OUTCOME, message: 'Tag after a repeated # was not detected' },
+              { outcome: process.env.SAME_LINE_OUTCOME, message: 'Tag at the end of a job key line was not detected' },
+              { outcome: process.env.SAME_LINE_VALUE_OUTCOME, message: 'Tag at the end of a job key line with a value was not detected' },
               { outcome: process.env.BLANK_LINE_OUTCOME, message: 'Tag followed by a blank line was not detected' },
               { outcome: process.env.COMMENT_LINE_OUTCOME, message: 'Tag followed by another comment was not detected' },
               { outcome: process.env.NOT_A_JOB_OUTCOME, message: 'Tag on a key inside a job was not detected' },
