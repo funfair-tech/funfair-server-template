@@ -125,12 +125,19 @@ jobs:
                   `  # Not a merge gate, so it has no ${tag} tag`,
                   '  mentioned:',
                   ...jobBody,
+                  '',
+                  '# A comment at column 0 does not end the jobs block',
+                  `  # ${tag}: merge`,
+                  '  tagged-after-comment:',
+                  ...jobBody,
                 ]),
-                '.github/workflows/clean.yaml': workflow([
+                '.github/workflows/clean.yaml': [
+                  'on: push',
+                  'jobs: # A comment after the key still starts the jobs block',
                   `  # ${tag}: merge`,
                   '  tagged-yaml:',
                   ...jobBody,
-                ]),
+                ],
                 '.github/workflows/not-a-workflow.md': [`# ${tag}: release`],
               },
               'other-scope': {
@@ -191,6 +198,26 @@ jobs:
                   `    # ${tag}: merge`,
                   '    steps:',
                   '      - run: "true"',
+                ]),
+              },
+              'before-jobs': {
+                '.github/workflows/before-jobs.yml': [
+                  'on:',
+                  `  # ${tag}: merge`,
+                  '  pull_request:',
+                  'jobs:',
+                  '  build:',
+                  ...jobBody,
+                ],
+              },
+              'after-jobs': {
+                '.github/workflows/after-jobs.yml': workflow([
+                  '  build:',
+                  ...jobBody,
+                  'defaults:',
+                  `  # ${tag}: merge`,
+                  '  run:',
+                  '    shell: bash',
                 ]),
               },
               'inline-value': {
@@ -337,6 +364,30 @@ jobs:
         continue-on-error: true
         uses: ./template/.github/actions/check-required-tags
 
+      - name: "Use fixture: tag on a key before the jobs block"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "before-jobs"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: tag on a key before the jobs block"
+        id: before-jobs
+        continue-on-error: true
+        uses: ./template/.github/actions/check-required-tags
+
+      - name: "Use fixture: tag on a key after the jobs block"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "after-jobs"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: tag on a key after the jobs block"
+        id: after-jobs
+        continue-on-error: true
+        uses: ./template/.github/actions/check-required-tags
+
       - name: "Use fixture: tag on a key with a value on its line"
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -384,6 +435,8 @@ jobs:
           BLANK_LINE_OUTCOME: "${{steps.blank-line.outcome}}"
           COMMENT_LINE_OUTCOME: "${{steps.comment-line.outcome}}"
           NOT_A_JOB_OUTCOME: "${{steps.not-a-job.outcome}}"
+          BEFORE_JOBS_OUTCOME: "${{steps.before-jobs.outcome}}"
+          AFTER_JOBS_OUTCOME: "${{steps.after-jobs.outcome}}"
           INLINE_VALUE_OUTCOME: "${{steps.inline-value.outcome}}"
           CRLF_OUTCOME: "${{steps.crlf.outcome}}"
           YAML_EXTENSION_OUTCOME: "${{steps.yaml-extension.outcome}}"
@@ -399,6 +452,8 @@ jobs:
               { outcome: process.env.BLANK_LINE_OUTCOME, message: 'Tag followed by a blank line was not detected' },
               { outcome: process.env.COMMENT_LINE_OUTCOME, message: 'Tag followed by another comment was not detected' },
               { outcome: process.env.NOT_A_JOB_OUTCOME, message: 'Tag on a key inside a job was not detected' },
+              { outcome: process.env.BEFORE_JOBS_OUTCOME, message: 'Tag on a key before the jobs block was not detected' },
+              { outcome: process.env.AFTER_JOBS_OUTCOME, message: 'Tag on a key after the jobs block was not detected' },
               { outcome: process.env.INLINE_VALUE_OUTCOME, message: 'Tag on a key with a value on its line was not detected' },
               { outcome: process.env.CRLF_OUTCOME, message: 'Bad tag in a file with CRLF line endings was not detected' },
               { outcome: process.env.YAML_EXTENSION_OUTCOME, message: 'Bad tag in a .yaml file was not detected' },
