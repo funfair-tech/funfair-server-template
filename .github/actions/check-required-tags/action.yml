@@ -16,9 +16,9 @@ runs:
 
           const workflowsDir = path.join('.github', 'workflows');
 
-          // The branch-protection-sync action reads the same tags after the merge, so a tag must pass here only if it passes there.
-          // That action silently ignores a tag in any other case, after more than one # or at the end of another line, dropping
-          // the required check, so these patterns match those forms too and they are reported.
+          // The branch-protection-sync action runs this check first, then makes the job below each tag a required check, so
+          // these are the only tag rules. A tag in any other case, after more than one # or at the end of another line is
+          // matched too, so it is reported rather than its required check being silently dropped.
           const tagMarker = /^\s*(#[#\s]*)(@@required)\b(.*)$/i;
           const trailingTag = /^\s*[^\s#].*\s#[#\s]*@@required\b/i;
           const tagScope = /^:\s*(\S+)\s*$/;
