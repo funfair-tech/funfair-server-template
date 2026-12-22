@@ -132,8 +132,8 @@ for fork pull requests by default:
   pull request's Docker image must build from public base images.
 - `pr-update.yml` and `on-pr-closed.yml` skip fork pull requests, and `pr-update-fork.yml` and
   `pr-update-fork-apply.yml` read no secret.
-- The `build-pre-release` job in `build-and-publish-pre-release.yml` and the `poutine` job in `pr-lint.yml` hold
-  write permissions, so their checkout does not keep `github.token` in the git config for a fork pull request.
+- The `build-pre-release` job in `build-and-publish-pre-release.yml` and the `lint-code-poutine` job in `pr-lint.yml`
+  hold write permissions, so their checkout does not keep `github.token` in the git config for a fork pull request.
 
 Like the runner guards, these are best effort for `pull_request` workflows, because a fork can edit its own copy.
 Workflow permissions cannot be set per event, so a fork pull request run asks for the same scopes as an in-repo run.
@@ -167,6 +167,598 @@ and names the missing Dependabot secret.
 No workflow uses the `pull_request_target` trigger, because GitHub's default Actions event policy blocks it on public
 repositories. The `no-privileged-pull-request-trigger` job in `pr-lint.yml` fails a pull request that adds it to any
 file under `.github/workflows/`.
+
+## PR lint jobs
+
+Each PR linter runs in its own required `lint-code-<tool>` job; Super-Linter is not used. The tool set and file
+triggers follow the "Super-linter equivalent" table of `credfeto-global-pre-commit`. Each job calls a composite action
+at `.github/actions/lint-<tool>/action.yml` that holds its logic inline (the npm jobs take their Node and npm
+setup from the `npm-install` action, and the Python jobs their Python from the `python-install` action, both described
+below), except the jobs for the `pre-commit-hooks` PyPI package's hooks, which use the shared `lint-pre-commit-hook`
+action for its read-only checks and the shared `lint-pre-commit-hooks-fixer` action for its fixers (both described
+below). Every job except `lint-code-ansible-lint`, which lints the whole repository except `.github`,
+lists every tracked file in the repository that its files rule matches with the `select-files` action (described
+below), whether or not the pull request changed it, skips with an `ℹ️` message when none match, without installing or running anything
+(a job that selects by file type installs only Python and `identify` to decide that, never its linter),
+and otherwise installs the tool and lints those files with the repository's configuration. Nothing runs in a
+container.
+
+Each action pins its tool to an exact version in its `version` input default; callers pass none. `pre-commit-hooks` is
+pinned once, in the `lint-pre-commit-hooks-install` action that both shared actions install it through, `cfn-lint`
+once, in the `cfn-lint-install` action that `lint-cfn-lint` and the deployment's `cfn-lint` action install it
+through, and `shellcheck-py` once, in the `lint-shellcheck-install` action that `lint-actionlint` and
+`lint-shellcheck` install it through. Tools are
+installed under the runner's temporary folder and removed when the job ends:
+
+<!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
+
+| Job | Tool and source | Files |
+| --- | --- | --- |
+| `lint-code-actionlint` | actionlint release binary, installed by the shared `install-release-binary` action (see below) and verified against the SHA-256 inputs pinned in the action, with ShellCheck from the `shellcheck-py` PyPI package for `run:` scripts, installed by the shared `lint-shellcheck-install` action (see below) and run through the shared `run-shellcheck-wrapper` action (see below) under the global `run-shellcheck` script's memory and time caps, as the global hook's `actionlint -shellcheck=run-shellcheck` does | `*.yml/yaml` anywhere under `.github/workflows` |
+| `lint-code-ansible-lint` | `ansible-lint` from PyPI | The whole repository except `.github` on every pull request, as the global pre-commit hook's `ansible-lint -v --force-color --exclude .github` does |
+| `lint-code-cfn-lint` | `cfn-lint` from PyPI, installed by the shared `cfn-lint-install` action (see below) | `*.yaml/yml/json/template` (in that case) whose content contains `AWSTemplateFormatVersion` |
+| `lint-code-check-compose-volumes` | `actions/github-script`, with the check inline in `.github/actions/lint-check-compose-volumes` (see below) | `compose.yml/yaml`, `docker-compose.yml/yaml` and `[docker-]compose.<suffix>.yml/yaml`, as the global pre-commit hook's `files` regular expression takes them |
+| `lint-code-check-end-of-file` | `end-of-file-fixer` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hooks-fixer` action (see below), so it only reports the files it would change and never changes the checkout | Text files, as pre-commit's `identify` tags them (see `filter-file-types` below), except the root `CHANGELOG.md`, as the global pre-commit hook's `exclude` does |
+| `lint-code-check-executables-have-shebangs` | `check-executables-have-shebangs` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hook` action (see below) | Executable text files, as pre-commit's `identify` tags them (see `filter-file-types` below), with no exclusions, because the global pre-commit hook has no `exclude` |
+| `lint-code-check-json` | `check-json` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hook` action (see below) | JSON files, as pre-commit's `identify` tags them (see `filter-file-types` below) |
+| `lint-code-check-mixed-line-ending` | `mixed-line-ending` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hooks-fixer` action (see below) with no arguments, as the global pre-commit hook gives it none, so it uses its default `--fix=auto` and fails a file whose lines do not all end the same way (LF, CRLF or CR) | Text files, as pre-commit's `identify` tags them (see `filter-file-types` below), including `CHANGELOG.md`, because the global pre-commit hook has no `exclude` |
+| `lint-code-check-msbuild-path-separator` | `actions/github-script`, with the check inline in `.github/actions/lint-check-msbuild-path-separator` (see below) | `*.props`, `*.targets`, `*.csproj` and `*.slnx` (in that case), as the global pre-commit hook's `files` regular expression takes them, so `.sln` is not checked |
+| `lint-code-check-shebang-scripts-are-executable` | `check-shebang-scripts-are-executable` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hook` action (see below), which fails a file that starts with `#!` but whose mode in the git index is not executable | Text files, as pre-commit's `identify` tags them (see `filter-file-types` below), including `CHANGELOG.md`, because the global pre-commit hook has no `exclude` |
+| `lint-code-check-toml` | `check-toml` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hook` action (see below) | TOML files, as pre-commit's `identify` tags them (see `filter-file-types` below) |
+| `lint-code-check-trailing-whitespace` | `trailing-whitespace-fixer` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hooks-fixer` action (see below) with no arguments, as the global pre-commit hook gives it none, so it strips every trailing whitespace character and keeps no Markdown two-space line break | Text files, as pre-commit's `identify` tags them (see `filter-file-types` below), including `CHANGELOG.md`, because the global pre-commit hook has no `exclude` |
+| `lint-code-check-xml` | `check-xml` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hook` action (see below) | XML files, as pre-commit's `identify` tags them (see `filter-file-types` below) |
+| `lint-code-check-yaml` | `check-yaml` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hook` action (see below) with `--unsafe`, so it checks the syntax without loading the values and accepts custom tags such as `!Ref` | YAML files, as pre-commit's `identify` tags them (see `filter-file-types` below) |
+| `lint-code-check-zone-files` | the global pre-commit hook's own `check-zone-files`, `check-zone-names` and `zone_files.py` scripts, carried unchanged inside `.github/actions/lint-check-zone-files` (see below), with `named-checkzone` provided by the runner, or from the `bind9-utils` apt package when the runner has none | `*.db` (in that case), as the global pre-commit hook's `files` regular expression takes them; the check itself then keeps only the BIND zone files among them |
+| `lint-code-composite-action-lint` | `composite-action-lint` built with a pinned `go install` | `*.yml/yaml` anywhere under `.github/actions` |
+| `lint-code-detect-private-key` | `detect-private-key` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hook` action (see below) | Text files, as pre-commit's `identify` tags them (see `filter-file-types` below), except `certs/<name>.local.pem/key` and `certs/localhost.pem/key`, as the global pre-commit hook's `exclude` does |
+| `lint-code-dotenv-linter` | dotenv-linter release binary, installed by the shared `install-release-binary` action (see below) and verified against the SHA-256 inputs pinned in the action | `.env` / `.env.<suffix>` |
+| `lint-code-eslint` | `eslint`, `@typescript-eslint/parser`, `typescript` and `jiti` from npm | `*.js/jsx/ts/tsx`; skipped without an `eslint.config.*` flat config in the root or `src`; only `src` is linted when the root has none |
+| `lint-code-flake8` | `flake8` from PyPI | Python files, as pre-commit's `identify` tags them (see `filter-file-types` below) |
+| `lint-code-hadolint` | Hadolint release binary, installed by the shared `install-release-binary` action (see below) and verified against the SHA-256 inputs pinned in the action | `Dockerfile*` |
+| `lint-code-markdownlint` | `markdownlint-cli` from npm | Markdown files, as pre-commit's `identify` tags them (see `filter-file-types` below), except the root `CHANGELOG.md`, as the global pre-commit hook's `exclude` does |
+| `lint-code-package-lock` | `actions/github-script`, with the check inline in `.github/actions/lint-package-lock` (see below) | `package-lock.json` |
+| `lint-code-pylint` | `pylint` from PyPI | Python files, as pre-commit's `identify` tags them (see `filter-file-types` below) |
+| `lint-code-shellcheck` | ShellCheck from the `shellcheck-py` PyPI package, installed by the shared `lint-shellcheck-install` action (see below) and run through the shared `run-shellcheck-wrapper` action (see below), a port of the global `run-shellcheck` script: one process per file, under its memory and time caps; it fails with exit 1 for findings and 2 when a file could not be checked | Shell scripts, as pre-commit's `identify` tags them (see `filter-file-types` below), and dotless regular files whose first line is a `# shellcheck shell=...` directive |
+| `lint-code-sqlfluff` | `sqlfluff` from PyPI | `*.sql` |
+| `lint-code-stylelint` | `stylelint` and `stylelint-config-standard` from npm | `*.css` |
+| `lint-code-trivy` | Trivy release binary, installed by the shared `install-release-binary` action (see below) and verified against the SHA-256 inputs pinned in the action | The whole repository, scanned once for HIGH and CRITICAL dependency vulnerabilities, when any `package-lock.json`, `packages.lock.json`, `go.sum`, `requirements*.txt`, `Gemfile.lock`, `poetry.lock` or `Pipfile.lock` is tracked, as the global pre-commit hook does |
+| `lint-code-xmllint` | `xmllint` provided by the runner, or from the `libxml2-utils` apt package when the runner has none | XML files, as pre-commit's `identify` tags them (see `filter-file-types` below) |
+| `lint-code-yamllint` | `yamllint` from PyPI | YAML files, as for `lint-code-check-yaml` |
+
+PyPI tools are installed into a Python 3.13 virtual environment and npm tools with `--ignore-scripts`. The
+`lint-code-trufflehog`, `lint-code-poutine` and `lint-code-zizmor` jobs keep their own actions. These versions can
+differ from the tools installed on a developer's host by `credfeto-global-pre-commit`.
+
+PowerShell is deliberately not linted: Super-Linter's `VALIDATE_POWERSHELL` has no replacement job, because PowerShell
+is being phased out.
+
+On a self-hosted runner, the `lint-code-eslint`, `lint-code-markdownlint` and `lint-code-stylelint` jobs choose their
+npm registry only from the npm cache: `NPM_CACHE` when `USE_NUGET_CACHE` is `true` (both repository variables), with
+`NPM_CACHE_CERT` as that cache's certificate. When both the registry and the certificate are set, npm trusts only that
+certificate, because every request then goes to that registry; with the registry alone, npm keeps its default trust
+store. Without the registry, and always on a GitHub-hosted runner or for a fork pull request, they use the public
+registry `https://registry.npmjs.org/` with npm's default trust store, as the `npm-install` section below describes.
+
+Each job selects the files its global pre-commit hook selects under `pre-commit run --all-files`, with one known
+exception: the CloudFormation and `package-lock.json` checks follow symlinks in the hook but not, or not in the same
+way, in `select-files`. The jobs whose hooks select by `identify` type ask `identify` itself through
+`filter-file-types` (see below), as pre-commit does, rather than copying its tables of extensions, file names and
+shebangs: `lint-code-check-json` (`types: [json]`), `lint-code-check-toml` (`types: [toml]`), `lint-code-check-xml`
+and `lint-code-xmllint` (`types: [xml]`), `lint-code-check-yaml` and `lint-code-yamllint` (`types: [yaml]`),
+`lint-code-markdownlint` (`types: [markdown]`), `lint-code-flake8` and `lint-code-pylint` (`types: [python]`) and
+`lint-code-shellcheck` (`types: [shell]`). `lint-code-check-end-of-file`, `lint-code-check-mixed-line-ending`,
+`lint-code-check-trailing-whitespace` and `lint-code-detect-private-key`, whose hooks have `types: [text]`, ask
+`identify` the same way, because `identify` reads a file's content to tell text from binary when the name gives no
+answer.
+`lint-code-check-executables-have-shebangs`, whose hook has `types: [text, executable]`, asks `identify` the same way,
+which also tags a file `executable` from its mode on disk, set by the checkout from the tracked `100755` mode.
+`lint-code-check-shebang-scripts-are-executable`, whose hook has `types: [text]`, asks `identify` the same way; its
+checker then reads each file's mode from `git ls-files --stage`, so it judges the tracked mode whatever `core.fileMode`
+or the mode on disk says. The other jobs match their hook's `files` regular
+expression, which is case-sensitive, so for example `lint-code-eslint` takes `a.js` but not `a.JS`.
+
+Like those hooks, the `identify` jobs leave out symlinks, which `identify` tags only as `symlink`: they select every
+regular file and let `filter-file-types` keep the ones with the hook's type. Every other job whose hook is in that
+configuration leaves out symlinks too, because pre-commit's default `types: [file]` does. The
+`lint-code-cfn-lint`, `lint-code-package-lock` and `lint-code-sqlfluff` jobs follow the checks that the hook script
+runs itself rather than through pre-commit.
+
+### select-files
+
+`.github/actions/select-files` lists the tracked files in the repository that match a set of git pathspecs, whether or
+not the pull request changed them. A job calls it after a normal shallow checkout, passing `pathspecs`, one git pathspec
+per line, with any magic such as `:(glob,icase)**/*.md` or `:(exclude)CHANGELOG.md`. Blank lines and surrounding
+whitespace are ignored, and each line is passed to git as its own argument, so the shell never splits or expands it. It
+fails when no pathspec is left, because git would then list every tracked file.
+
+It selects every tracked file, not only the files the pull request changed, so each lint job checks the same files as
+`pre-commit run --all-files` does with the matching global pre-commit hook, and catches a file that was committed
+without that hook running.
+
+It runs `git ls-files -z -- <pathspecs>`, so only tracked files are listed (the checkout leaves no deleted or untracked
+files), and writes the NUL-separated list to a new scratch file under the runner's temporary folder, a different one
+on every call. It has two outputs: `count`, the number of selected files, and `files`, the path of that
+scratch file. The list is never put in an output itself, so a pull request of any size works.
+
+Three optional inputs select by a path rule no pathspec can express, or by file type and content, for linters that do
+not choose their files by pathspec alone. When none is given, the list is exactly the `git ls-files` output above. When
+any is given, an `actions/github-script` step rewrites the scratch file in place, keeping git's order, and a file is
+selected when it matches the pathspecs or a `path-patterns` entry and passes `regular-files` and `content-patterns`:
+
+<!-- Sort order: input order in the action -->
+
+- `path-patterns`: JavaScript regular expressions, one per line, matched against the repository-relative path of every
+  tracked file; a file whose path matches one counts as a pathspec match, so `regular-files` and `content-patterns`
+  still apply to it. It is for a rule a git pathspec cannot express, such as a hook's `files` regular expression.
+- `regular-files`: `true` keeps only the pathspec matches that are regular files, leaving out symlinks and submodules
+  (`false` by default).
+- `content-patterns`: JavaScript regular expressions, one per line, matched with the `m` flag against each file's whole
+  content. When given, a pathspec match is kept only when it is a regular file whose content matches one of them.
+
+They are JavaScript regular expressions rather than `grep` patterns so that `\t`, `\s` and a match across lines (a JSON
+key and its colon on different lines) work as they did in the lint actions that used to select these files.
+
+Each job that uses it gives the step the id `select-files`, and when nothing matched it reports that and succeeds
+without installing or running anything, because its install and lint steps run only when `count` is not `0`.
+Otherwise it installs what its tool needs and passes `files` to its lint action, which lints exactly the files listed
+there. The shared id lets the jobs reuse the same gated "Install Python" and "Install npm" steps as YAML aliases. A job
+that then narrows the list with `filter-file-types` (see below) gates its lint step on that step's `count` instead, so
+when no file has the hook's type it installs only Python and `identify`, never the linter; `lint-code-markdownlint`
+has its own npm steps, gated the same way, so it does not install npm either. `lint-code-shellcheck` gates its lint
+step on the `count` of the joined list of both its hooks' files (see below).
+
+<!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
+
+The `lint-code-actionlint`, `lint-code-cfn-lint`, `lint-code-check-compose-volumes`, `lint-code-check-end-of-file`,
+`lint-code-check-executables-have-shebangs`, `lint-code-check-json`,
+`lint-code-check-mixed-line-ending`, `lint-code-check-msbuild-path-separator`,
+`lint-code-check-shebang-scripts-are-executable`, `lint-code-check-toml`,
+`lint-code-check-trailing-whitespace`, `lint-code-check-xml`, `lint-code-check-yaml`,
+`lint-code-check-zone-files`, `lint-code-composite-action-lint`,
+`lint-code-detect-private-key`, `lint-code-dotenv-linter`, `lint-code-eslint`, `lint-code-flake8`,
+`lint-code-hadolint`, `lint-code-markdownlint`, `lint-code-package-lock`, `lint-code-pylint`, `lint-code-shellcheck`,
+`lint-code-sqlfluff`, `lint-code-stylelint`, `lint-code-trivy`, `lint-code-xmllint` and `lint-code-yamllint` jobs use
+it, each with the files in the table above:
+
+<!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
+
+- `lint-code-cfn-lint` keeps regular files whose content contains `AWSTemplateFormatVersion` (`content-patterns`).
+- `lint-code-check-compose-volumes` keeps regular files matching the hook's `files` regular expression,
+  `(^|/)(docker-)?compose(\.[^/]+)?\.ya?ml$` (`path-patterns`), with pathspecs naming only the plain `compose` and
+  `docker-compose` names, because a glob such as `compose.*.yml` would also take `compose..yml`, which that regular
+  expression does not.
+- `lint-code-check-end-of-file` keeps regular files and leaves out the hook's `exclude`, `^CHANGELOG\.md$`, with a
+  `:(exclude,glob)` pathspec that matches only the root file, then passes the list to `filter-file-types` with
+  `types: text`.
+- `lint-code-check-executables-have-shebangs` keeps regular files, with no `exclude`, as its hook has none, then
+  passes the list to `filter-file-types` with `types: text executable`.
+- `lint-code-check-json` keeps regular files, then passes the list to `filter-file-types` with `types: json`.
+- `lint-code-check-mixed-line-ending` keeps regular files, with no `exclude`, as its hook has none, then passes the
+  list to `filter-file-types` with `types: text`.
+- `lint-code-check-msbuild-path-separator` keeps regular files matching the hook's `files` regular expression,
+  `\.(props|targets|csproj|slnx)$` (`path-patterns`), with case-sensitive `:(glob)` pathspecs for the same four
+  extensions. `.sln` is left out, as the hook leaves it out.
+- `lint-code-check-shebang-scripts-are-executable` keeps regular files, with no `exclude`, as its hook has none, then
+  passes the list to `filter-file-types` with `types: text`.
+- `lint-code-check-toml` keeps regular files, then passes the list to `filter-file-types` with `types: toml`.
+- `lint-code-check-trailing-whitespace` keeps regular files, with no `exclude`, as its hook has none, then passes the
+  list to `filter-file-types` with `types: text`.
+- `lint-code-check-xml` and `lint-code-xmllint` keep regular files, then pass the list to `filter-file-types` with
+  `types: xml`.
+- `lint-code-check-yaml` and `lint-code-yamllint` keep regular files, then pass the list to `filter-file-types` with
+  `types: yaml`.
+- `lint-code-check-zone-files` keeps regular files matching the hook's `files` regular expression, `\.db$`
+  (`path-patterns`), with a case-sensitive `:(glob)` pathspec for the same extension. Which of them are zone files is
+  decided inside the action, from each file's content, as the hook decides it (see `lint-check-zone-files` below).
+- `lint-code-detect-private-key` keeps regular files and leaves out the hook's `exclude`,
+  `^certs/([^/]*\.local|localhost)\.(pem|key)$`, with `:(exclude,glob)` pathspecs, then passes the list to
+  `filter-file-types` with `types: text`.
+- `lint-code-eslint` keeps regular files only. Its lint action then skips when neither the root nor `src` has an
+  ESLint flat config, and keeps only the files under `src` when the root has none, because that depends on the
+  repository rather than on the selected files.
+- `lint-code-flake8` and `lint-code-pylint` keep regular files, then pass the list to `filter-file-types` with
+  `types: python`, which takes a Python file by its name or, for an executable file, its shebang, as `identify` does.
+- `lint-code-markdownlint` keeps regular files and leaves out the hook's `exclude`, `^CHANGELOG\.md$`, as
+  `lint-code-check-end-of-file` does, then passes the list to `filter-file-types` with `types: markdown`.
+- `lint-code-shellcheck` keeps regular files and passes the list to `filter-file-types` with `types: shell`, as the
+  `shellcheck` hook selects them. It adds the `shellcheck-libraries` hook's files from a second `select-files` step:
+  regular files whose name has no dot (an `:(exclude,glob)**/*.*` pathspec) and whose first line is a
+  `# shellcheck shell=...` directive (a `content-patterns` entry anchored to the start of the file). It lints the two
+  lists joined, each file once.
+- `lint-code-trivy` keeps regular files matching the hook's `files` regular expression (`path-patterns`, with
+  pathspecs naming the same files) and uses only `count`: like the hook, which has `pass_filenames: false`, it runs
+  once when any file matches and then scans the whole working folder, so it passes no `files` to its lint action.
+  Trivy's vulnerability database cache is kept under the action's folder in the runner's temporary folder, so it is
+  removed with the install and a self-hosted runner keeps nothing. The action also passes `--format table` and
+  `--output ""`, which take precedence over the `format: json` and `output: result.json` that the shared `trivy.yaml`
+  sets for local use, so any findings are printed in the job log rather than written to a file nothing uploads. These
+  are the only differences from the hook's command.
+
+### filter-file-types
+
+`.github/actions/filter-file-types` narrows a `select-files` list to the files whose `identify` tags match a hook's
+`types`, so a job selects files by type exactly as pre-commit does, without copying `identify`'s tables of
+extensions, file names and shebangs, and for a type `select-files` cannot decide from the path alone, such as
+`types: [text]`, where `identify` reads a file's first 1024 bytes when its name gives no text or binary tag. It installs
+`identify` (its pinned `version` input, kept up to date like the other linter versions) into a virtual environment
+under the runner's temporary folder, and runs a Python script embedded in `action.yml`, which calls `identify`'s
+`tags_from_path` for each file as pre-commit does. The script is written out beside the virtual environment, because
+only `action.yml` is carried to other repositories, and both are removed when the action ends. It needs Python, so the
+job runs `python-install` before it.
+
+<!-- Sort order: input order in the action -->
+
+- `files`: the path of a NUL-separated list, as `select-files` writes it.
+- `types`: tags, separated by spaces, that a file must all have (`file` by default, as in pre-commit).
+
+A tag `identify` does not know fails the step, as pre-commit refuses it in a hook. A listed path that no longer exists
+is left out, as pre-commit does. The outputs have the same shape as `select-files`: `count`, the number of files kept,
+and `files`, the path of a new NUL-separated scratch file. A job runs it only when `select-files` found a file, and
+gates its lint step on this action's `count`, which is empty when the step was skipped.
+
+<!-- Sort order: by type, text first, then the other types as the jobs appear in pr-lint.yml; jobs alphabetical within a type -->
+
+The `lint-code-check-end-of-file`, `lint-code-check-mixed-line-ending`,
+`lint-code-check-shebang-scripts-are-executable`, `lint-code-check-trailing-whitespace` and
+`lint-code-detect-private-key` jobs use it with `types: text`, the `lint-code-check-executables-have-shebangs` job
+with `types: text executable`, the `lint-code-check-json` job with `types: json`, the `lint-code-check-toml` job with
+`types: toml`, the `lint-code-check-xml` and `lint-code-xmllint` jobs with `types: xml`, the `lint-code-check-yaml`
+and `lint-code-yamllint` jobs with `types: yaml`, the `lint-code-flake8` and `lint-code-pylint` jobs with
+`types: python`, the `lint-code-markdownlint` job with `types: markdown` and the `lint-code-shellcheck` job with
+`types: shell`.
+
+### cfn-lint-install
+
+`.github/actions/cfn-lint-install` holds the repository's only pin of the `cfn-lint` PyPI package, in its `version`
+input default, which the linter version updates (see below) bump like every other pin. It installs that version into
+a virtual environment at the path under the runner's temporary folder named by `venv`, which must be relative: one or
+more names of lower-case letters, digits and hyphens, separated by single slashes, none starting with a hyphen, so it
+cannot leave the temporary folder. Its `path` output is the installed `cfn-lint`'s absolute path.
+
+<!-- Sort order: alphabetical by action name, ascending, case-insensitive -->
+
+- The deployment's `cfn-lint` action, which `deploy.yml` runs before the AWS deployment, installs into
+  `cfn-lint/<commit>-<run id>-<run number>-<attempt>`, a folder of its own under a shared `cfn-lint` folder because
+  concurrent deployments can share a runner. Its cleanup removes that folder, and the shared folder only once it is
+  empty.
+- `lint-cfn-lint` installs into `lint-cfn-lint/venv` and removes `lint-cfn-lint` when it ends.
+
+### install-release-binary
+
+`.github/actions/install-release-binary` downloads one asset of a pinned GitHub release for the runner's architecture
+(`X64` or `ARM64`; any other architecture fails the step), fails the step unless the asset matches the pinned SHA-256,
+and installs the binary it holds as `bin/<binary>` in a folder under the runner's temporary folder. The download uses
+`curl --fail --retry 3` from `https://github.com/<repository>/releases/download/v<version>/<asset>`, and the check uses
+`sha256sum --check --strict`. It holds no pins itself: each calling action keeps its own annotated `version`,
+`sha256-aarch64` and `sha256-x86_64` inputs, which `linter-versions.yml` bumps (see Linter version updates below), and
+removes the folder when it has finished.
+
+<!-- Sort order: input order in the action -->
+
+- `repository`: the repository that publishes the release, as `owner/repo`.
+- `version`: the release version, without the leading `v`; two to four dot-separated numbers.
+- `asset-aarch64` and `asset-x86_64`: the asset file names, where `{version}` is replaced by `version`, written exactly
+  as the caller's `# version-checksum:` annotations name them, so the two can be compared by eye.
+- `sha256-aarch64` and `sha256-x86_64`: the lower-case hex SHA-256 of each asset.
+- `archive`: `tar.gz` when the asset is an archive holding the binary at its root, which is extracted with
+  `--no-same-owner`; `none` when the asset is the binary itself, which is installed with mode `0755`.
+- `binary`: the binary's name, both the archive member and the installed name.
+- `folder`: the name of the folder under the runner's temporary folder, lower-case letters and hyphens only.
+
+Each name is checked before anything is downloaded: the repository must be `owner/repo`, and the asset (after
+`{version}` is replaced) and binary must be bare file names with no `/` or `..`, so no input can write outside the
+folder. It has no outputs.
+
+The `lint-actionlint`, `lint-dotenv-linter`, `lint-hadolint` and `lint-trivy` actions use it, each into its own
+`lint-<tool>` folder, so their later steps find the binary where they did before.
+
+### lint-pre-commit-hook
+
+`.github/actions/lint-pre-commit-hook` runs one read-only check from the `pre-commit-hooks` PyPI package, installed
+through `lint-pre-commit-hooks-install` (see below), on the files in `files`, a NUL-separated list as `select-files`
+or `filter-file-types` writes it, from the workspace root. `hook` names the check (the global pre-commit hook's
+`entry`), and must be one of `check-executables-have-shebangs`, `check-json`, `check-shebang-scripts-are-executable`,
+`check-toml`, `check-xml`, `check-yaml` or `detect-private-key`; any other name fails the step before anything is
+installed, so a fixer, which would change the checkout, or any other program cannot be run through it. `args` holds
+extra arguments, separated by spaces and never expanded by a shell, given before the files. The virtual environment
+lives in a folder named after the hook under the runner's temporary folder, and is removed when the action ends.
+
+<!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
+
+- `lint-code-check-executables-have-shebangs` runs `check-executables-have-shebangs`.
+- `lint-code-check-json` runs `check-json`.
+- `lint-code-check-shebang-scripts-are-executable` runs `check-shebang-scripts-are-executable`.
+- `lint-code-check-toml` runs `check-toml`.
+- `lint-code-check-xml` runs `check-xml`.
+- `lint-code-check-yaml` runs `check-yaml` with `args: --unsafe`.
+- `lint-code-detect-private-key` runs `detect-private-key`.
+
+### lint-pre-commit-hooks-fixer
+
+`.github/actions/lint-pre-commit-hooks-fixer` runs one fixer from the `pre-commit-hooks` PyPI package, installed
+through `lint-pre-commit-hooks-install` (see below), without changing the checkout. It copies the files in `files`,
+a NUL-separated list as `filter-file-types` writes it, to a scratch folder under the runner's temporary folder, runs
+the fixer named in `fixer` (the global pre-commit hook's `entry`) on the copies with no arguments, as the hook gives it
+none, and fails, listing each file the fixer changed with the `problem` text, when it changed any. The scratch folder
+and the fixer are removed when the action ends.
+
+<!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
+
+- `lint-code-check-end-of-file` runs `end-of-file-fixer`.
+- `lint-code-check-mixed-line-ending` runs `mixed-line-ending`.
+- `lint-code-check-trailing-whitespace` runs `trailing-whitespace-fixer`.
+
+### lint-pre-commit-hooks-install
+
+`.github/actions/lint-pre-commit-hooks-install` holds the repository's only pin of the `pre-commit-hooks` PyPI package,
+in its `version` input default, which the linter version updates (see below) bump like every other pin. It installs
+that version into a virtual environment in the folder under the runner's temporary folder named by `folder`, fails
+unless `folder` and `hook` are bare names of lower-case letters and hyphens and the package installed `hook`, and
+returns the virtual environment's `bin` folder in its `bin` output. `lint-pre-commit-hook` and
+`lint-pre-commit-hooks-fixer` install the package through it and remove the folder themselves.
+
+### lint-check-compose-volumes
+
+`.github/actions/lint-check-compose-volumes` fails when a short-syntax volume entry (`SOURCE:TARGET:MODE`) in a
+compose file has a `MODE` that Docker does not recognise, most commonly `:r` typed in place of `:ro`. Neither YAML
+syntax checking nor the compose-spec JSON schema catches this, because the schema treats the whole entry as a
+free-form string. The `lint-code-check-compose-volumes` job passes it the `files` list from `select-files`. It ports
+the global pre-commit hook's `check-compose-volumes` script, which reads each file line by line rather than parsing
+it as YAML, so it checks the same lines the script does:
+
+- a line is checked when it is a list item (`- ...`), optionally in double quotes, of the form `SOURCE:/TARGET:MODE`,
+  where `SOURCE` and `TARGET` hold no double quote, colon or space and `MODE` is letters and commas starting with a
+  letter, with nothing but spaces after it. A single-quoted entry, one with a trailing comment, a relative target and
+  the long syntax are not checked, as in the script.
+- `MODE` is split on commas, and every part must be one of `cached`, `consistent`, `delegated`, `nocopy`, `private`,
+  `relabel`, `ro`, `rprivate`, `rshared`, `rslave`, `rw`, `shared`, `slave`, `z` or `Z`. As in the script's shell
+  field splitting, one trailing comma is ignored, so `ro,` passes, but an empty part between commas fails.
+- each bad entry is reported as an error annotation on its line, with the script's message,
+  `<file>:<line>: invalid volume mount mode "<mode>"; did you mean "ro" or "rw"?`, and the step fails when there is
+  any. A file that cannot be read is skipped with a warning, as the script's `grep` skips it.
+
+The script's `[[:space:]]` is matched as the ASCII space characters only, so in the UTF-8 locale the hooks run in, a
+line where the script would take another Unicode space as a space can be judged differently, and a file the script's
+`grep` takes for binary is read as text. The check runs in `actions/github-script`, so it installs no tool and needs
+no Node setup.
+
+### lint-check-msbuild-path-separator
+
+`.github/actions/lint-check-msbuild-path-separator` fails when an MSBuild file uses a literal backslash as a path
+separator, as in `$(MSBuildThisFileDirectory)..\LICENSE`. A backslash is a legal file name character on Linux rather
+than a separator, so such a path looks right on Windows but never resolves on a Linux runner; a forward slash works on
+every OS. The `lint-code-check-msbuild-path-separator` job passes it the `files` list from `select-files`. It ports
+the global pre-commit hook's `check-msbuild-path-separator` script, which reads each file line by line rather than
+parsing it as XML, so it reports the same lines the script does:
+
+- XML comments (`<!-- ... -->`) are removed first, including one that spans several lines, and the text either side
+  of a comment is joined with nothing between, so a real path on the same line as a comment is still checked.
+- a line is reported when what is left has a backslash with a letter, digit, `.`, `_` or `-` on either side, a `)`
+  before it or a `$` after it, so `packages\Foo`, `..\`, `$(A)\$(B)` and `\$(SolutionDir)` are caught, while a
+  backslash between quotes, such as the NuGet `PackagePath="\"` root marker, is not.
+- each reported line is an error annotation, once however many backslashes it has, with the script's message,
+  `<file>:<line>: literal backslash used as a path separator; use / instead`, and the step fails when there is any. A
+  file that cannot be read is skipped with a warning.
+
+As in the script, a `<!--` inside a `CDATA` section is taken as the start of a comment, an unclosed `<!--` turns the
+check off for the rest of that file, and a backslash next to a path character in a value that is not a path, such as a
+regular expression, is reported. The check runs in `actions/github-script`, so it installs no tool and needs no Node
+setup.
+
+### lint-check-zone-files
+
+`.github/actions/lint-check-zone-files` checks the BIND zone files among the `*.db` files the
+`lint-code-check-zone-files` job passes it from `select-files`. Rather than rewrite the global pre-commit hook's
+scripts, it carries them unchanged: `check-zone-files`, and `check-zone-names` and `zone_files.py`, which that hook
+vendors from `credfeto/credfeto-dns`. They are written out under the runner's temporary folder from quoted heredocs in
+`action.yml`, because only `action.yml` is carried to other repositories, and removed when the action ends. They run
+as the hook runs them, so the files they take and their messages are the hook's own:
+
+- a `*.db` file is a zone file when its first line that is not blank or only a `;` comment starts with a `$ORIGIN` or
+  `$TTL` directive (in any case, after a trailing CR is dropped); any other `*.db` file, such as a SQLite database, is
+  left alone.
+- the zone name is the file's `$ORIGIN`, if one comes before the first record, or else the file name minus `.db`, with
+  one trailing dot dropped and in lower case. A name with any character other than `a-z`, `0-9`, `.`, `_` or `-`
+  fails the file and skips its other checks.
+- each zone file is checked with `named-checkzone <zone> <file>`, and its output is shown when it rejects the file.
+- two zone files in the same folder that define the same zone fail, naming both; the second is still checked with
+  `named-checkzone`, but only the first goes on to `check-zone-names`.
+- the zone files in each folder are then checked together with `check-zone-names`, which fails a forward-zone name
+  more than one label below its zone, a name outside its zone, a parent-zone name for a sub-zone host that is not
+  exactly one CNAME to that host, a CNAME name that holds any other record, and any record in the `internal.` sink
+  zone other than its apex SOA and NS.
+
+The step fails when any check fails. The differences from the hook:
+
+- the hook skips the `named-checkzone` syntax check with a notice when `named-checkzone` is not installed; the action
+  installs it first (the runner's own, or the `bind9-utils` apt package, whose version is the runner distribution's
+  and is not pinned) and fails if it cannot, so the check is never weaker than on a machine that has it. It installs
+  it only when at least one selected `*.db` file is a zone file: a first step applies the zone-file rule above, with a
+  copy of the hook's own `zone_origin` function kept in step with it, and when no file is a zone file the install and
+  the check are both skipped and the action passes.
+- the hook checks the staged files; the job checks every tracked `*.db` file, as `pre-commit run --all-files` does.
+- `check-zone-names` runs on the Python that `python-install` sets up (3.13) rather than the host's `python3`.
+- failures are printed in the step log with the hook's `✗` lines rather than as error annotations; the lines from
+  `check-zone-files` are coloured, but `check-zone-names` colours only on a terminal, so its lines are plain.
+- the script exits 1 on a failure, but `xargs`, which runs it, exits 123, which fails the step.
+
+### lint-package-lock
+
+`.github/actions/lint-package-lock` fails when a `package-lock.json` resolves any package from a host other
+than the public npm registry. The `lint-code-package-lock` job passes it the `files` list from `select-files`, and it
+checks every `resolved` value in each file: the `packages` entries for `lockfileVersion` 2 and 3, or the nested
+`dependencies` entries for a version 1 file, which has no `packages`. Each value must start with
+`https://registry.npmjs.org/`; any other value is reported as an error annotation on the lock file, naming the package
+and the URL. Entries with no `resolved` value and workspace links (`"link": true`, whose `resolved` is a local path)
+are not fetched from any host, so they pass. A file that is not valid JSON fails too.
+
+npm rewrites `registry.npmjs.org` URLs in a lock file to whatever registry is configured (its `replace-registry-host`
+setting defaults to `npmjs`), so a lock file that uses only the public registry works both with and without an npm
+build cache. One generated against a private registry or cache fails wherever that host cannot be reached, so the fix
+is to regenerate it against `https://registry.npmjs.org/`. The check runs in `actions/github-script`, so it installs
+no tool and needs no Node or npm setup. It mirrors the matching pre-commit check proposed in
+`credfeto-global-pre-commit` issue 402.
+
+### lint-shellcheck-install
+
+`.github/actions/lint-shellcheck-install` holds the repository's only pin of the `shellcheck-py` PyPI package, in its
+`version` input default, which the linter version updates (see below) bump like every other pin. It installs that
+version into a virtual environment at `venv` in the folder under the runner's temporary folder named by `folder`, and
+fails unless `folder` is a bare name of lower-case letters and hyphens, so it cannot leave the temporary folder. Its
+`directory` output is that folder's absolute path and its `shellcheck` output the installed ShellCheck's absolute
+path, both as the shell sees the temporary folder, so they can be passed to the shared `run-shellcheck-wrapper` action
+(see below). Callers pass no version.
+
+<!-- Sort order: alphabetical by action name, ascending, case-insensitive -->
+
+- `lint-actionlint` installs into `lint-actionlint`, beside actionlint, and writes the wrapper to
+  `lint-actionlint/run-shellcheck`.
+- `lint-shellcheck` installs into `lint-shellcheck` and writes the wrapper to `lint-shellcheck/bin`.
+
+Each removes its own folder when it ends.
+
+### npm-install
+
+`.github/actions/npm-install` installs Node (its `node-version` input, `24` by default) and then configures npm for
+the rest of the job through npm's `NPM_CONFIG_*` environment variables, as `.github/actions/dotnet-install` configures
+NuGet. A job calls it as a step before the action that runs npm, passing `npm-registry` and `npm-cache-cert`:
+
+- On a self-hosted runner with an `npm-registry`, it sets that registry and npm's fetch retry settings, after checking
+  that the registry is an http(s) URL without whitespace, double quotes or backslashes.
+- When `npm-cache-cert` is set as well, it writes the certificate to a file under the runner's temporary folder and
+  sets `NPM_CONFIG_CAFILE` to it. That file replaces npm's whole trust store, so it is set only with the registry.
+  `NODE_EXTRA_CA_CERTS` is not used, because npm ignored it on the self-hosted runners.
+- Otherwise (no `npm-registry`, or not a self-hosted runner) the npm cache is off: it sets `NPM_CONFIG_REGISTRY` to
+  `https://registry.npmjs.org/`, so a registry in the runner's own npm configuration is not used.
+- Whenever the certificate is not used (the cache is off, or `npm-registry` is set without `npm-cache-cert`), it removes
+  any certificate left from earlier, so npm keeps its default trust store: it sets `NPM_CONFIG_CAFILE` and
+  `NPM_CONFIG_CA` (and their lower-case spellings) to empty values, which npm ignores, in place of any an earlier step
+  in the job exported; deletes the certificate file it writes; and deletes any `cafile` or `ca` setting from the
+  runner's user npmrc with `npm config delete --location=user`, which an older version of the npm build action wrote
+  there. That last step is best-effort: if `npm config delete` fails it logs a warning and the build carries on. The
+  global npmrc, the repository's `.npmrc` and the rest of the runner's npm configuration (authentication, proxy and
+  scoped registries) are left alone.
+
+The `lint-code-eslint`, `lint-code-markdownlint` and `lint-code-stylelint` jobs use it; the `lint-eslint`,
+`lint-markdownlint` and `lint-stylelint` actions no longer set up Node or npm themselves. In `lint-code-eslint` and
+`lint-code-stylelint` the step runs only when `select-files` found a matching file, and in `lint-code-markdownlint`
+only when `filter-file-types` kept a Markdown file. When the repository has a lock file, `lint-eslint` runs `npm ci`
+with it as committed; npm redirects its registry.npmjs.org URLs to the configured
+registry by default.
+
+### python-install
+
+`.github/actions/python-install` installs Python (its `python-version` input, `3.13` by default) for the rest of the
+job. There is no pip registry or cache to configure. A job calls it as a step before the action that runs Python.
+
+The `lint-code-actionlint`, `lint-code-ansible-lint`, `lint-code-cfn-lint`, `lint-code-check-end-of-file`,
+`lint-code-check-executables-have-shebangs`, `lint-code-check-json`, `lint-code-check-mixed-line-ending`,
+`lint-code-check-shebang-scripts-are-executable`, `lint-code-check-toml`, `lint-code-check-trailing-whitespace`,
+`lint-code-check-xml`, `lint-code-check-yaml`, `lint-code-detect-private-key`, `lint-code-flake8`,
+`lint-code-markdownlint`, `lint-code-pylint`, `lint-code-shellcheck`, `lint-code-sqlfluff`, `lint-code-xmllint`
+and `lint-code-yamllint` jobs use it; their `lint-*` actions no longer set up Python themselves.
+In `lint-code-markdownlint` and `lint-code-xmllint` it is there only for `filter-file-types`, which runs `identify`.
+In the jobs that use `select-files` the step runs only when it found a matching file. In `lint-code-ansible-lint` it
+always runs.
+
+The deployment's `cfn-lint` action no longer sets up Python either: `deploy.yml` calls `python-install` before it. The
+`sql` action, which runs `lint-sqlfluff` in SQL builds, calls `python-install` itself before that step.
+
+### run-shellcheck-wrapper
+
+`.github/actions/run-shellcheck-wrapper` writes an executable `run-shellcheck` wrapper, a port of the global pre-commit
+hook's `src/scripts/run-shellcheck`, so an action that runs ShellCheck applies the same per-process memory and time
+caps as the global hook from one copy of the logic. The script is embedded in `action.yml` and written out with a quoted heredoc, because
+only `action.yml` is carried to other repositories.
+
+<!-- Sort order: input order in the action -->
+
+- `directory`: the folder to write the wrapper into; the calling action removes it when it has finished.
+- `shellcheck`: the absolute path of the pinned ShellCheck the wrapper runs. It is written into the wrapper, where the
+  global script looks `shellcheck` up on `PATH`, so the wrapper never runs the runner's own unpinned ShellCheck, even
+  when another tool starts it with a different `PATH`.
+
+Its `path` output is the wrapper's absolute path. The wrapper takes the global script's arguments: shellcheck options,
+then `--` (or the first argument that does not start with `-`) and the files, each checked by its own shellcheck process;
+when any argument is `-` (shellcheck reading stdin, as actionlint calls it) the whole command line runs unchanged as one
+process. Each process runs under a memory cap (`SHELLCHECK_MEMORY_LIMIT_BYTES`, default 6 GiB, set with `prlimit --as`,
+or `ulimit -v` when `prlimit` is not installed) and a time cap (`SHELLCHECK_TIMEOUT_SECONDS`, default 120 seconds,
+killed 10 seconds later), where 0 disables a cap. It exits 0 when every file is clean, 1 for findings and 2 when a file
+could not be checked, naming each such file on stderr.
+
+The `lint-actionlint` action (as its `-shellcheck` executable) and the `lint-shellcheck` action use it.
+
+### Linter version updates
+
+`.github/workflows/linter-versions.yml` runs nightly in the template repository (and on demand). It reads every
+composite action input annotated with a comment on the line directly above it, in the form
+`# version-source: <kind>:<identifier>`, looks up the latest stable release from that source, and, when any is newer
+than the input's `default`, commits the new defaults to a `depends/linters/<hash>` branch. The supported kinds are:
+
+<!-- Sort order: alphabetical by kind, ascending, case-insensitive -->
+
+- `github-release:<owner>/<repo>`: the latest GitHub release tag, without a leading `v`.
+- `github-tag:<owner>/<repo>[:<tag-prefix>]`: the highest stable `X.Y.Z` tag once the prefix is removed (for
+  example `github-tag:golang/go:go`).
+- `go-module:<module path>`: the Go module proxy's `@latest` version, without the leading `v`.
+- `npm:<package>`: the package's `latest` dist-tag.
+- `pypi:<package>`: the highest PyPI release made only of numbers, with at least one file not yanked.
+
+Adding a tool or a version input needs only the comment; inputs without one are never changed.
+
+A release binary is verified against SHA-256 values pinned in its action, not against a checksum file downloaded from
+the same release, so replacing a release's assets cannot also replace what they are checked against. Each asset's
+SHA-256 is pinned as an input and linked to the version input with a comment directly above it, in the form `# version-checksum: <version input> asset=<asset name>`, where
+`{version}` in the asset name is replaced by the new version. The default must be the quoted lower-case hex SHA-256.
+When that version is bumped, the workflow takes each linked asset's SHA-256 from the `digest` GitHub records for it in
+the new `github-release` release, downloading and hashing the asset only when that digest is missing or invalid, and
+writes it in the same commit; if an asset is missing or a download or hash fails, the version is not bumped and the
+failure is reported. `lint-actionlint`, `lint-dotenv-linter`, `lint-hadolint` and `lint-trivy` use this for their
+`sha256-x86_64` and `sha256-aarch64` inputs, which they pass to the shared `install-release-binary` action; that action
+carries no annotations of its own, so the pins and their links stay in each tool's action.
+This covers every action under `.github/actions`, not only the `lint-*` ones: cfn-lint is pinned once, in
+`cfn-lint-install`, which both the deployment's `cfn-lint` action and `lint-cfn-lint` install it through, and
+`shellcheck-py` once, in `lint-shellcheck-install`, which both `lint-actionlint` and `lint-shellcheck` install it
+through.
+An npm package that must fit another input of the same action uses `npm-peer:<package>:fits:<input>`: the newest
+stable `<package>` inside the peer range that the npm package pinned by `<input>` declares for it. It is resolved after
+that action's other inputs, against the version `<input>` was just bumped to, so the pair is bumped together:
+
+- The ESLint action's `version` uses `npm-peer:eslint:fits:parser-version`, because ESLint must stay inside
+  `@typescript-eslint/parser`'s peer range, which the newest ESLint release can be outside.
+- The ESLint action's `typescript-version` uses `npm-peer:typescript:fits:parser-version`, because TypeScript must stay
+  inside `@typescript-eslint/parser`'s peer range, which the newest TypeScript release can be outside.
+- The Stylelint action's `version` uses `npm-peer:stylelint:fits:config-standard-version`, because Stylelint must stay
+  inside `stylelint-config-standard`'s peer range, which the newest Stylelint release can be outside.
+
+Peer ranges may use `^`, `~`, `>=`, `>`, `<=`, `<`, `=` or bare versions, `x` and `*` wildcards, spaces (and) and `||`
+(or). A range that cannot be parsed (other syntax or an empty `||` branch), or whose newest release is lower than the
+pinned version, fails that input: it is reported as a failure and the input is not bumped, and never downgraded. When an `npm-peer` input fails, its `<input>` and every other `npm-peer` input on
+that `<input>` are held back at their current versions and reported too, so a constrained group is never written out
+of step.
+
+## SQLFluff
+
+The `lint-sqlfluff` action lints the files listed in its `files` input. PR lint passes every tracked `*.sql` file
+(case-sensitive, symlinks included, as the global pre-commit hook's SQL check finds them), from `select-files`; SQL builds (`.github/actions/sql`) list every non-ignored `*.sql` file outside generated `bin` and
+`obj` folders, tracked or not, with `git ls-files` and pass that list. Both use the version pinned in the action and
+the repository's `.sqlfluff` configuration. Run the same check locally with that SQLFluff version:
+
+```bash
+sqlfluff lint .
+```
+
+## Linter configuration
+
+Each linter's canonical configuration file is kept in `.github/linters`. Where a tool reads its configuration from the
+repository root, the root has a symlink of the same name to the canonical file (for example `.markdownlint.yml` and
+`.pylintrc`); configs used by explicit path, such as `syft.yml`, have no root link. The root `actionlint.yaml` and
+`zizmor.yml` links are kept for consistency with that rule, but the actionlint and zizmor jobs do not read them: they
+pass `.github/linters/actionlint.yaml` and `.github/linters/zizmor.yml` explicitly. Ignore files such as
+`.markdownlintignore` are real files at the repository root, not links. The legacy
+`.gitleaks` and current `.gitleaks.toml` configs are distinct. ESLint uses the flat config
+`.github/linters/eslint.config.cjs` (root `eslint.config.cjs` symlink), which loads `@typescript-eslint/parser` with
+`require`. It is `.cjs` so that it loads as CommonJS even in a repository whose `package.json` sets `"type": "module"`.
 
 ## Dotnet tool versions
 
