@@ -186,8 +186,9 @@ container.
 Each action pins its tool to an exact version in its `version` input default; callers pass none. `pre-commit-hooks` is
 pinned once, in the `lint-pre-commit-hooks-install` action that both shared actions install it through, `cfn-lint`
 once, in the `cfn-lint-install` action that `lint-cfn-lint` and the deployment's `cfn-lint` action install it
-through, and `shellcheck-py` once, in the `lint-shellcheck-install` action that `lint-actionlint` and
-`lint-shellcheck` install it through. Tools are
+through, `shellcheck-py` once, in the `lint-shellcheck-install` action that `lint-actionlint` and
+`lint-shellcheck` install it through, and `eslint`, `@typescript-eslint/parser`, `typescript` and `jiti` once, in the
+`lint-eslint-install` action that `lint-eslint` installs them through. Tools are
 installed under the runner's temporary folder and removed when the job ends:
 
 <!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
@@ -212,7 +213,7 @@ installed under the runner's temporary folder and removed when the job ends:
 | `lint-code-composite-action-lint` | `composite-action-lint` built with a pinned `go install` | `*.yml/yaml` anywhere under `.github/actions` |
 | `lint-code-detect-private-key` | `detect-private-key` from the `pre-commit-hooks` PyPI package, run by the shared `lint-pre-commit-hook` action (see below) | Text files, as pre-commit's `identify` tags them (see `filter-file-types` below), except `certs/<name>.local.pem/key` and `certs/localhost.pem/key`, as the global pre-commit hook's `exclude` does |
 | `lint-code-dotenv-linter` | dotenv-linter release binary, installed by the shared `install-release-binary` action (see below) and verified against the SHA-256 inputs pinned in the action | `.env` / `.env.<suffix>` |
-| `lint-code-eslint` | `eslint`, `@typescript-eslint/parser`, `typescript` and `jiti` from npm | `*.js/jsx/ts/tsx`; skipped without an `eslint.config.*` flat config in the root or `src`; only `src` is linted when the root has none |
+| `lint-code-eslint` | `eslint`, `@typescript-eslint/parser`, `typescript` and `jiti` from npm, installed by the shared `lint-eslint-install` action (see below) | `*.js/jsx/ts/tsx`; skipped without an `eslint.config.*` flat config in the root or `src`; only `src` is linted when the root has none |
 | `lint-code-flake8` | `flake8` from PyPI | Python files, as pre-commit's `identify` tags them (see `filter-file-types` below) |
 | `lint-code-hadolint` | Hadolint release binary, installed by the shared `install-release-binary` action (see below) and verified against the SHA-256 inputs pinned in the action | `Dockerfile*` |
 | `lint-code-markdownlint` | `markdownlint-cli` from npm | Markdown files, as pre-commit's `identify` tags them (see `filter-file-types` below), except the root `CHANGELOG.md`, as the global pre-commit hook's `exclude` does |
@@ -582,6 +583,21 @@ The step fails when any check fails. The differences from the hook:
   `check-zone-files` are coloured, but `check-zone-names` colours only on a terminal, so its lines are plain.
 - the script exits 1 on a failure, but `xargs`, which runs it, exits 123, which fails the step.
 
+### lint-eslint-install
+
+`.github/actions/lint-eslint-install` holds the repository's only pins of the `eslint`, `@typescript-eslint/parser`,
+`typescript` and `jiti` npm packages, in its `version`, `parser-version`, `typescript-version` and `jiti-version` input
+defaults, which the linter version updates (see below) bump like every other pin. All four stay in the one action
+because the `version` and `typescript-version` pins must fit `parser-version`'s peer ranges, and an `npm-peer` source
+can only name an input of its own action. It installs them with `npm install --ignore-scripts` into `npm` in the
+folder under the runner's temporary folder named by `folder`, and fails unless `folder` is a bare name of lower-case
+letters and hyphens, so it cannot leave the temporary folder. It uses the npm configuration that the `npm-install`
+action sets. Its `directory` output is that folder's absolute path, its `eslint` output the installed ESLint's
+absolute path and its `node-modules` output the absolute path of the `node_modules` folder holding the packages.
+Callers pass no version.
+
+`lint-eslint` installs into `lint-eslint`, beside its list of files to lint, and removes that folder when it ends.
+
 ### lint-package-lock
 
 `.github/actions/lint-package-lock` fails when a `package-lock.json` resolves any package from a host other
@@ -719,14 +735,14 @@ carries no annotations of its own, so the pins and their links stay in each tool
 This covers every action under `.github/actions`, not only the `lint-*` ones: cfn-lint is pinned once, in
 `cfn-lint-install`, which both the deployment's `cfn-lint` action and `lint-cfn-lint` install it through, and
 `shellcheck-py` once, in `lint-shellcheck-install`, which both `lint-actionlint` and `lint-shellcheck` install it
-through.
+through, and the ESLint packages once, in `lint-eslint-install`, which `lint-eslint` installs them through.
 An npm package that must fit another input of the same action uses `npm-peer:<package>:fits:<input>`: the newest
 stable `<package>` inside the peer range that the npm package pinned by `<input>` declares for it. It is resolved after
 that action's other inputs, against the version `<input>` was just bumped to, so the pair is bumped together:
 
-- The ESLint action's `version` uses `npm-peer:eslint:fits:parser-version`, because ESLint must stay inside
+- The `lint-eslint-install` action's `version` uses `npm-peer:eslint:fits:parser-version`, because ESLint must stay inside
   `@typescript-eslint/parser`'s peer range, which the newest ESLint release can be outside.
-- The ESLint action's `typescript-version` uses `npm-peer:typescript:fits:parser-version`, because TypeScript must stay
+- The `lint-eslint-install` action's `typescript-version` uses `npm-peer:typescript:fits:parser-version`, because TypeScript must stay
   inside `@typescript-eslint/parser`'s peer range, which the newest TypeScript release can be outside.
 - The Stylelint action's `version` uses `npm-peer:stylelint:fits:config-standard-version`, because Stylelint must stay
   inside `stylelint-config-standard`'s peer range, which the newest Stylelint release can be outside.
