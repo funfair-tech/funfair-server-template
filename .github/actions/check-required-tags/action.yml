@@ -22,11 +22,13 @@ runs:
           const tagScope = /^:\s*(\S+)\s*$/;
           const jobKey = /^  [A-Za-z0-9_.-]+:\s*$/;
 
-          const problemsWith = (tagName, scopeText, nextLine) => [
-            ...(tagName === '@@required' ? [] : ['the tag name must be lower case']),
-            ...(tagScope.exec(scopeText)?.[1] === 'merge' ? [] : ["the only valid scope is 'merge'"]),
-            ...(jobKey.test(nextLine) ? [] : ['the next line must be the job key']),
-          ];
+          const problemsWith = (tagName, scopeText, nextLine) =>
+            // Sort order: the order the parts appear in the workflow (tag name, scope, next line)
+            [
+              ...(tagName === '@@required' ? [] : ['the tag name must be lower case']),
+              ...(tagScope.exec(scopeText)?.[1] === 'merge' ? [] : ["the only valid scope is 'merge'"]),
+              ...(jobKey.test(nextLine) ? [] : ['the next line must be the job key']),
+            ];
 
           const findViolations = content => {
             const lines = content.split(/\r?\n/);
