@@ -4,7 +4,7 @@ name: "Repo: Test check-required-tags action"
 on:
   pull_request:
     branches:
-      - main
+      - "main"
     # Sort order: alphabetical, ascending, case-insensitive
     paths:
       - ".github/actions/check-required-tags/**"
@@ -92,7 +92,7 @@ jobs:
         with:
           clean: true
           fetch-depth: 1
-          path: template
+          path: "template"
           persist-credentials: false
 
       - name: "Write fixtures"

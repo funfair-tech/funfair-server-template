@@ -4,7 +4,7 @@ name: "Check Required Tags"
 description: "Fails if an @@required tag in any workflow is not '# @@required: merge' on the line above a job"
 
 runs:
-  using: composite
+  using: "composite"
   # Sort order: execution order
   steps:
     - name: "Check @@required tags are valid"
