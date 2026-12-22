@@ -424,6 +424,57 @@ cannot leave the temporary folder. Its `path` output is the installed `cfn-lint`
   empty.
 - `lint-cfn-lint` installs into `lint-cfn-lint/venv` and removes `lint-cfn-lint` when it ends.
 
+### extract-embedded-scripts
+
+`.github/actions/extract-embedded-scripts` finds the scripts written inside workflows and composite actions and writes
+each one to a file of its own, so a linter can check it. It holds the repository's only pin of the `yaml` npm package,
+in its `version` input default, which the linter version updates (see below) bump like every other pin. Callers pass no
+version. Its inputs are:
+
+<!-- Sort order: input order in the action -->
+
+- `files`: the path of a file listing the workflow and composite action files to scan, each followed by a NUL, as
+  `select-files` writes it.
+- `kind`: `shell` takes the `run:` body of each step whose `shell` has `bash` or `sh` as its first word; any other
+  shell is skipped with an `ℹ️` line. A workflow step without a `shell` takes its job's `defaults.run.shell`, then the
+  workflow's, and is skipped when neither is set. `github-script` takes the `with.script` body of each step whose
+  `uses` starts with `actions/github-script@`.
+- `folder`: the folder under the runner's temporary folder to write to and install `yaml` in. It fails unless this is
+  a bare name of lower-case letters and hyphens, so it cannot leave the temporary folder.
+
+It parses each file with `yaml` and walks `runs.steps` (composite actions) and `jobs.<id>.steps` (workflows). It follows
+YAML aliases back to the anchored node at every level, so a body used through aliases is written once, under the label
+of the step that holds the anchor. A file that cannot be parsed is reported as an error annotation and fails the
+action. `${{ }}` expressions are left as they are, because the `check-no-expressions-in-scripts` action already forbids
+them in these bodies.
+
+Each body goes to `scripts/<n>.sh` or `scripts/<n>.js` in the folder, numbered in the order found, and is padded with
+blank lines so its first line sits on its line number in the YAML file. A linter's line numbers are then the YAML line
+numbers, and adding the body's indent to a column gives the YAML column. That holds for a literal block (`|`) and a
+one-line plain scalar, and is checked line by line against the source. Any other body (a folded block, a quoted
+string, a plain scalar over several lines, or one whose text does not match its source) starts on the line where its
+value starts, and its manifest entry says its lines are not exact.
+
+`manifest.json` in the folder lists the bodies as a JSON array. Each entry has:
+
+<!-- Sort order: field order in the manifest -->
+
+- `file`: the source file, as listed in `files`.
+- `step`: the step's `name`, else its `id`, else `steps[<n>]`; a workflow step is prefixed with its job id, as
+  `<job> / <step>`.
+- `startLine`: the YAML line of the body's first line.
+- `indent`: the columns removed from the start of each line.
+- `shell`: `bash` or `sh`, or `null` for a github-script body.
+- `path`: the absolute path of the extracted file.
+- `exact`: whether the body's lines and columns are the YAML ones.
+- `note`: why they are not, or `null` when they are.
+
+Its outputs are `count`, the number of bodies, `manifest`, the manifest's absolute path, and `directory`, the folder's
+absolute path. When no listed file can hold a body of the kind (none has `actions/github-script@`, or the word `bash`
+or `sh`, in it), it installs nothing, writes an empty manifest and outputs a `count` of 0. Otherwise it installs `yaml`
+with `npm install --ignore-scripts` into `npm` in the folder, using the npm configuration the `npm-install` action
+sets, and the `count` can still be 0. The caller removes the folder when it ends.
+
 ### install-release-binary
 
 `.github/actions/install-release-binary` downloads one asset of a pinned GitHub release for the runner's architecture
@@ -735,7 +786,8 @@ carries no annotations of its own, so the pins and their links stay in each tool
 This covers every action under `.github/actions`, not only the `lint-*` ones: cfn-lint is pinned once, in
 `cfn-lint-install`, which both the deployment's `cfn-lint` action and `lint-cfn-lint` install it through, and
 `shellcheck-py` once, in `lint-shellcheck-install`, which both `lint-actionlint` and `lint-shellcheck` install it
-through, and the ESLint packages once, in `lint-eslint-install`, which `lint-eslint` installs them through.
+through, the ESLint packages once, in `lint-eslint-install`, which `lint-eslint` installs them through, and `yaml`
+once, in `extract-embedded-scripts`.
 An npm package that must fit another input of the same action uses `npm-peer:<package>:fits:<input>`: the newest
 stable `<package>` inside the peer range that the npm package pinned by `<input>` declares for it. It is resolved after
 that action's other inputs, against the version `<input>` was just bumped to, so the pair is bumped together:
