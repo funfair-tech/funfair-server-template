@@ -17,30 +17,30 @@ runs:
           const workflowsDir = path.join('.github', 'workflows');
 
           // The branch-protection-sync action reads the same tags after the merge, so a tag must pass here only if it passes there.
-          // That action silently ignores a tag in any other case, after more than one # or at the end of a job key line, dropping
+          // That action silently ignores a tag in any other case, after more than one # or at the end of another line, dropping
           // the required check, so these patterns match those forms too and they are reported.
           const tagMarker = /^\s*(#[#\s]*)(@@required)\b(.*)$/i;
-          const trailingTag = /^  [A-Za-z0-9_.-]+:[^#]*\s#[#\s]*@@required\b/i;
+          const trailingTag = /^\s*[^\s#].*\s#[#\s]*@@required\b/i;
           const tagScope = /^:\s*(\S+)\s*$/;
           const jobKey = /^  [A-Za-z0-9_.-]+:\s*$/;
           // Blank lines and comments at column 0 do not end a top-level block.
           const topLevelLine = /^[^\s#]/;
           const jobsLine = /^jobs:(?:\s+#.*|\s*)$/;
 
-          // For each line, whether it is inside the top-level jobs block.
-          const findJobsBlock = lines => {
+          // For each line, whether it is a job key: a key indented by two spaces inside the top-level jobs block.
+          const findJobKeys = lines => {
             let inJobs = false;
             return lines.map(line => {
               if (topLevelLine.test(line)) {
                 inJobs = jobsLine.test(line);
               }
-              return inJobs;
+              return inJobs && jobKey.test(line);
             });
           };
 
-          const problemsWith = (line, inJobs, isAboveJobKey) => {
-            if (inJobs && trailingTag.test(line)) {
-              return ['the tag must be on its own line, not at the end of the job key line'];
+          const problemsWith = (line, isAboveJobKey) => {
+            if (trailingTag.test(line)) {
+              return ['the tag must be on its own line, not at the end of another line'];
             }
 
             const match = tagMarker.exec(line);
@@ -60,10 +60,9 @@ runs:
 
           const findViolations = content => {
             const lines = content.split(/\r?\n/);
-            const jobsBlock = findJobsBlock(lines);
+            const jobKeys = findJobKeys(lines);
             return lines.flatMap((line, index) => {
-              const isAboveJobKey = jobsBlock[index + 1] && jobKey.test(lines[index + 1]);
-              const problems = problemsWith(line, jobsBlock[index], isAboveJobKey);
+              const problems = problemsWith(line, jobKeys[index + 1]);
               return problems.length === 0 ? [] : [{ startLine: index + 1, problems }];
             });
           };

@@ -199,6 +199,28 @@ jobs:
                   `  build: {} # ${tag}: merge`,
                 ]),
               },
+              'same-line-in-job': {
+                '.github/workflows/same-line-in-job.yml': workflow([
+                  '  build:',
+                  `    name: "Build #1" # ${tag}: merge`,
+                  ...jobBody,
+                ]),
+              },
+              'same-line-quoted-key': {
+                '.github/workflows/same-line-quoted-key.yml': workflow([
+                  `  "build": # ${tag}: merge`,
+                  ...jobBody,
+                ]),
+              },
+              'same-line-before-jobs': {
+                '.github/workflows/same-line-before-jobs.yml': [
+                  'on:',
+                  `  pull_request: # ${tag}: merge`,
+                  'jobs:',
+                  '  build:',
+                  ...jobBody,
+                ],
+              },
               'blank-line': {
                 '.github/workflows/blank-line.yml': workflow([
                   `  # ${tag}: merge`,
@@ -388,6 +410,42 @@ jobs:
         continue-on-error: true
         uses: ./template/.github/actions/check-required-tags
 
+      - name: "Use fixture: tag at the end of a line inside a job"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "same-line-in-job"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: tag at the end of a line inside a job"
+        id: same-line-in-job
+        continue-on-error: true
+        uses: ./template/.github/actions/check-required-tags
+
+      - name: "Use fixture: tag at the end of a quoted job key line"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "same-line-quoted-key"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: tag at the end of a quoted job key line"
+        id: same-line-quoted-key
+        continue-on-error: true
+        uses: ./template/.github/actions/check-required-tags
+
+      - name: "Use fixture: tag at the end of a line before the jobs block"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          FIXTURE: "same-line-before-jobs"
+        with:
+          script: *use-fixture
+
+      - name: "Offending fixture: tag at the end of a line before the jobs block"
+        id: same-line-before-jobs
+        continue-on-error: true
+        uses: ./template/.github/actions/check-required-tags
+
       - name: "Use fixture: tag followed by a blank line"
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -495,6 +553,9 @@ jobs:
           REPEATED_HASH_OUTCOME: "${{steps.repeated-hash.outcome}}"
           SAME_LINE_OUTCOME: "${{steps.same-line.outcome}}"
           SAME_LINE_VALUE_OUTCOME: "${{steps.same-line-value.outcome}}"
+          SAME_LINE_IN_JOB_OUTCOME: "${{steps.same-line-in-job.outcome}}"
+          SAME_LINE_QUOTED_KEY_OUTCOME: "${{steps.same-line-quoted-key.outcome}}"
+          SAME_LINE_BEFORE_JOBS_OUTCOME: "${{steps.same-line-before-jobs.outcome}}"
           BLANK_LINE_OUTCOME: "${{steps.blank-line.outcome}}"
           COMMENT_LINE_OUTCOME: "${{steps.comment-line.outcome}}"
           NOT_A_JOB_OUTCOME: "${{steps.not-a-job.outcome}}"
@@ -515,6 +576,9 @@ jobs:
               { outcome: process.env.REPEATED_HASH_OUTCOME, message: 'Tag after a repeated # was not detected' },
               { outcome: process.env.SAME_LINE_OUTCOME, message: 'Tag at the end of a job key line was not detected' },
               { outcome: process.env.SAME_LINE_VALUE_OUTCOME, message: 'Tag at the end of a job key line with a value was not detected' },
+              { outcome: process.env.SAME_LINE_IN_JOB_OUTCOME, message: 'Tag at the end of a line inside a job was not detected' },
+              { outcome: process.env.SAME_LINE_QUOTED_KEY_OUTCOME, message: 'Tag at the end of a quoted job key line was not detected' },
+              { outcome: process.env.SAME_LINE_BEFORE_JOBS_OUTCOME, message: 'Tag at the end of a line before the jobs block was not detected' },
               { outcome: process.env.BLANK_LINE_OUTCOME, message: 'Tag followed by a blank line was not detected' },
               { outcome: process.env.COMMENT_LINE_OUTCOME, message: 'Tag followed by another comment was not detected' },
               { outcome: process.env.NOT_A_JOB_OUTCOME, message: 'Tag on a key inside a job was not detected' },
