@@ -6,8 +6,9 @@ description: >-
   extract-embedded-scripts action, installs the pinned ESLint through the shared lint-eslint-install action and the
   pinned @eslint/js and globals from npm, and lints each body in-process with ESLint's recommended rules, as the body of
   the async function github-script runs it in, with Node's built-in globals and the arguments github-script passes.
-  Each finding is reported against its YAML line. When there is no body it installs nothing else and passes. Needs Node
-  and npm from an earlier npm-install step (or a runner that has them), and uses the npm configuration that step sets
+  Each finding is reported against its YAML line, and listed in the findings output. When there is no body it installs
+  nothing else and passes. Needs Node and npm from an earlier npm-install step (or a runner that has them), and uses the
+  npm configuration that step sets
 
 inputs:
   files:
@@ -27,6 +28,13 @@ inputs:
     description: "globals version to install from npm, for Node's global variables"
     required: false
     default: "17.15.1"
+
+outputs:
+  findings:
+    description: >-
+      JSON array of the error annotations the action made, each with the file, line, column (null when the annotation has
+      none), title and message it was given, in the order made; an empty array when there was nothing to lint
+    value: "${{steps.lint.outputs.findings || '[]'}}"
 
 runs:
   using: composite
@@ -84,6 +92,7 @@ runs:
     # last padding line, so no line number moves. ESLint's column counts a tab as one, as an annotation does. A parse
     # error is a finding at its line.
     - name: "Run ESLint"
+      id: lint
       if: steps.extract.outputs.count != '0'
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
@@ -123,6 +132,14 @@ runs:
             return { text: `${body.slice(0, padding - 1)}${opening}${body.slice(padding - 1)}})();\n`, offset: 0 };
           };
 
+          // Each annotation goes into the findings output from the same values, so the output cannot differ from it.
+          const annotations = [];
+          const annotate = (message, { file, line, column = null, title }) => {
+            annotations.push({ file, line, column, title, message });
+            const properties = { file, startLine: line, title };
+            core.error(message, column === null ? properties : { ...properties, startColumn: column });
+          };
+
           // The location is in the message as well, because a step shows only its first few annotations and the log line
           // of an annotation carries only its message. Only the start is given: an annotation drops its columns when it
           // spans more than one line.
@@ -131,19 +148,14 @@ runs:
             const finding = message.ruleId === null ? message.message : `${message.ruleId}: ${message.message}`;
             if (entry.exact) {
               const column = message.column + entry.indent;
-              core.error(`${entry.file}:${line}:${column}: ${entry.step}: ${finding}`, {
-                file: entry.file,
-                startLine: line,
-                startColumn: column,
-                title: entry.step,
-              });
+              annotate(`${entry.file}:${line}:${column}: ${entry.step}: ${finding}`, { file: entry.file, line, column, title: entry.step });
               return;
             }
 
             const scriptLine = line - entry.startLine + 1;
-            core.error(`${entry.file}:${entry.startLine}: ${entry.step}: ${finding} (line ${scriptLine} of the script; ${entry.note})`, {
+            annotate(`${entry.file}:${entry.startLine}: ${entry.step}: ${finding} (line ${scriptLine} of the script; ${entry.note})`, {
               file: entry.file,
-              startLine: entry.startLine,
+              line: entry.startLine,
               title: entry.step,
             });
           };
@@ -151,11 +163,16 @@ runs:
           const linter = new Linter();
           const manifest = JSON.parse(fs.readFileSync(process.env.MANIFEST, 'utf8'));
           let findings = 0;
-          for (const entry of manifest) {
-            const { text, offset } = wrap(fs.readFileSync(entry.path, 'utf8'));
-            const messages = linter.verify(text, config, path.basename(entry.path));
-            messages.forEach(message => report(entry, offset, message));
-            findings += messages.length;
+          // The output is set on every path, a throw included, so it lists every annotation made before the step fails.
+          try {
+            for (const entry of manifest) {
+              const { text, offset } = wrap(fs.readFileSync(entry.path, 'utf8'));
+              const messages = linter.verify(text, config, path.basename(entry.path));
+              messages.forEach(message => report(entry, offset, message));
+              findings += messages.length;
+            }
+          } finally {
+            core.setOutput('findings', JSON.stringify(annotations));
           }
 
           if (findings > 0) {
