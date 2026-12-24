@@ -216,11 +216,13 @@ installed under the runner's temporary folder and removed when the job ends:
 | `lint-code-dotenv-linter` | dotenv-linter release binary, installed by the shared `install-release-binary` action (see below) and verified against the SHA-256 inputs pinned in the action | `.env` / `.env.<suffix>` |
 | `lint-code-eslint` | `eslint`, `@typescript-eslint/parser`, `typescript` and `jiti` from npm, installed by the shared `lint-eslint-install` action (see below) | `*.js/jsx/ts/tsx`; skipped without an `eslint.config.*` flat config in the root or `src`; only `src` is linted when the root has none |
 | `lint-code-flake8` | `flake8` from PyPI | Python files, as pre-commit's `identify` tags them (see `filter-file-types` below) |
+| `lint-code-github-script` | ESLint's `Linter` class with `@eslint/js`'s recommended rules, run by the shared `lint-github-script` action (see below), with `eslint` from npm installed by the shared `lint-eslint-install` action (see below), `@eslint/js` and `globals` from npm, and the scripts extracted by the shared `extract-embedded-scripts` action (see below) | The `actions/github-script` `script:` bodies in `*.yml/yaml` (in that case) anywhere under `.github/workflows` or `.github/actions` whose content contains `actions/github-script@` |
 | `lint-code-hadolint` | Hadolint release binary, installed by the shared `install-release-binary` action (see below) and verified against the SHA-256 inputs pinned in the action | `Dockerfile*` |
 | `lint-code-markdownlint` | `markdownlint-cli` from npm | Markdown files, as pre-commit's `identify` tags them (see `filter-file-types` below), except the root `CHANGELOG.md`, as the global pre-commit hook's `exclude` does |
 | `lint-code-package-lock` | `actions/github-script`, with the check inline in `.github/actions/lint-package-lock` (see below) | `package-lock.json` |
 | `lint-code-pylint` | `pylint` from PyPI | Python files, as pre-commit's `identify` tags them (see `filter-file-types` below) |
 | `lint-code-shellcheck` | ShellCheck from the `shellcheck-py` PyPI package, installed by the shared `lint-shellcheck-install` action (see below) and run through the shared `run-shellcheck-wrapper` action (see below), a port of the global `run-shellcheck` script: one process per file, under its memory and time caps; it fails with exit 1 for findings and 2 when a file could not be checked | Shell scripts, as pre-commit's `identify` tags them (see `filter-file-types` below), and dotless regular files whose first line is a `# shellcheck shell=...` directive |
+| `lint-code-shellcheck-actions` | ShellCheck from the `shellcheck-py` PyPI package, run by the shared `lint-shellcheck-actions` action (see below) with the arguments actionlint uses for workflow `run:` scripts, installed by the shared `lint-shellcheck-install` action (see below) and run through the shared `run-shellcheck-wrapper` action (see below) under the global `run-shellcheck` script's memory and time caps, with the scripts extracted by the shared `extract-embedded-scripts` action (see below) | The `bash` and `sh` `run:` bodies in `*.yml/yaml` (in that case) anywhere under `.github/actions` whose content has a `shell: bash` or `shell: sh` line; workflow `run:` scripts are left to `lint-code-actionlint` |
 | `lint-code-sqlfluff` | `sqlfluff` from PyPI | `*.sql` |
 | `lint-code-stylelint` | `stylelint` and `stylelint-config-standard` from npm | `*.css` |
 | `lint-code-trivy` | Trivy release binary, installed by the shared `install-release-binary` action (see below) and verified against the SHA-256 inputs pinned in the action | The whole repository, scanned once for HIGH and CRITICAL dependency vulnerabilities, when any `package-lock.json`, `packages.lock.json`, `go.sum`, `requirements*.txt`, `Gemfile.lock`, `poetry.lock` or `Pipfile.lock` is tracked, as the global pre-commit hook does |
@@ -234,9 +236,10 @@ differ from the tools installed on a developer's host by `credfeto-global-pre-co
 PowerShell is deliberately not linted: Super-Linter's `VALIDATE_POWERSHELL` has no replacement job, because PowerShell
 is being phased out.
 
-On a self-hosted runner, the `lint-code-eslint`, `lint-code-markdownlint` and `lint-code-stylelint` jobs choose their
-npm registry only from the npm cache: `NPM_CACHE` when `USE_NUGET_CACHE` is `true` (both repository variables), with
-`NPM_CACHE_CERT` as that cache's certificate. When both the registry and the certificate are set, npm trusts only that
+On a self-hosted runner, the `lint-code-eslint`, `lint-code-github-script`, `lint-code-markdownlint`,
+`lint-code-shellcheck-actions` and `lint-code-stylelint` jobs choose their npm registry only from the npm cache:
+`NPM_CACHE` when `USE_NUGET_CACHE` is `true` (both repository variables), with `NPM_CACHE_CERT` as that cache's
+certificate. When both the registry and the certificate are set, npm trusts only that
 certificate, because every request then goes to that registry; with the registry alone, npm keeps its default trust
 store. Without the registry, and always on a GitHub-hosted runner or for a fork pull request, they use the public
 registry `https://registry.npmjs.org/` with npm's default trust store, as the `npm-install` section below describes.
@@ -318,8 +321,8 @@ The `lint-code-actionlint`, `lint-code-cfn-lint`, `lint-code-check-compose-volum
 `lint-code-check-trailing-whitespace`, `lint-code-check-xml`, `lint-code-check-yaml`,
 `lint-code-check-zone-files`, `lint-code-composite-action-lint`,
 `lint-code-detect-private-key`, `lint-code-dotenv-linter`, `lint-code-eslint`, `lint-code-flake8`,
-`lint-code-hadolint`, `lint-code-markdownlint`, `lint-code-package-lock`, `lint-code-pylint`, `lint-code-shellcheck`,
-`lint-code-sqlfluff`, `lint-code-stylelint`, `lint-code-trivy`, `lint-code-xmllint` and `lint-code-yamllint` jobs use
+`lint-code-github-script`, `lint-code-hadolint`, `lint-code-markdownlint`, `lint-code-package-lock`, `lint-code-pylint`,
+`lint-code-shellcheck`, `lint-code-shellcheck-actions`, `lint-code-sqlfluff`, `lint-code-stylelint`, `lint-code-trivy`, `lint-code-xmllint` and `lint-code-yamllint` jobs use
 it, each with the files in the table above:
 
 <!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
@@ -360,6 +363,8 @@ it, each with the files in the table above:
   repository rather than on the selected files.
 - `lint-code-flake8` and `lint-code-pylint` keep regular files, then pass the list to `filter-file-types` with
   `types: python`, which takes a Python file by its name or, for an executable file, its shebang, as `identify` does.
+- `lint-code-github-script` keeps regular files whose content contains `actions/github-script@`
+  (`content-patterns`). Its lint action then lints only the `script:` bodies of the steps that use that action.
 - `lint-code-markdownlint` keeps regular files and leaves out the hook's `exclude`, `^CHANGELOG\.md$`, as
   `lint-code-check-end-of-file` does, then passes the list to `filter-file-types` with `types: markdown`.
 - `lint-code-shellcheck` keeps regular files and passes the list to `filter-file-types` with `types: shell`, as the
@@ -367,6 +372,9 @@ it, each with the files in the table above:
   regular files whose name has no dot (an `:(exclude,glob)**/*.*` pathspec) and whose first line is a
   `# shellcheck shell=...` directive (a `content-patterns` entry anchored to the start of the file). It lints the two
   lists joined, each file once.
+- `lint-code-shellcheck-actions` keeps regular files with a line that sets `shell:` to `bash` or `sh`, as a
+  step's key or as a list item's first key, quoted or not (`content-patterns`). Its lint action then lints only the
+  `run:` bodies of the steps whose `shell` has `bash` or `sh` as its first word.
 - `lint-code-trivy` keeps regular files matching the hook's `files` regular expression (`path-patterns`, with
   pathspecs naming the same files) and uses only `count`: like the hook, which has `pass_filenames: false`, it runs
   once when any file matches and then scans the whole working folder, so it passes no `files` to its lint action.
@@ -788,9 +796,10 @@ NuGet. A job calls it as a step before the action that runs npm, passing `npm-re
   global npmrc, the repository's `.npmrc` and the rest of the runner's npm configuration (authentication, proxy and
   scoped registries) are left alone.
 
-The `lint-code-eslint`, `lint-code-markdownlint` and `lint-code-stylelint` jobs use it; the `lint-eslint`,
-`lint-markdownlint` and `lint-stylelint` actions no longer set up Node or npm themselves. In `lint-code-eslint` and
-`lint-code-stylelint` the step runs only when `select-files` found a matching file, and in `lint-code-markdownlint`
+The `lint-code-eslint`, `lint-code-github-script`, `lint-code-markdownlint`, `lint-code-shellcheck-actions` and
+`lint-code-stylelint` jobs use it; the `lint-eslint`, `lint-github-script`, `lint-markdownlint`,
+`lint-shellcheck-actions` and `lint-stylelint` actions do not set up Node or npm themselves. In `lint-code-eslint`,
+`lint-code-github-script`, `lint-code-shellcheck-actions` and `lint-code-stylelint` the step runs only when `select-files` found a matching file, and in `lint-code-markdownlint`
 only when `filter-file-types` kept a Markdown file. When the repository has a lock file, `lint-eslint` runs `npm ci`
 with it as committed; npm redirects its registry.npmjs.org URLs to the configured
 registry by default.
@@ -804,8 +813,8 @@ The `lint-code-actionlint`, `lint-code-ansible-lint`, `lint-code-cfn-lint`, `lin
 `lint-code-check-executables-have-shebangs`, `lint-code-check-json`, `lint-code-check-mixed-line-ending`,
 `lint-code-check-shebang-scripts-are-executable`, `lint-code-check-toml`, `lint-code-check-trailing-whitespace`,
 `lint-code-check-xml`, `lint-code-check-yaml`, `lint-code-detect-private-key`, `lint-code-flake8`,
-`lint-code-markdownlint`, `lint-code-pylint`, `lint-code-shellcheck`, `lint-code-sqlfluff`, `lint-code-xmllint`
-and `lint-code-yamllint` jobs use it; their `lint-*` actions no longer set up Python themselves.
+`lint-code-markdownlint`, `lint-code-pylint`, `lint-code-shellcheck`, `lint-code-shellcheck-actions`,
+`lint-code-sqlfluff`, `lint-code-xmllint` and `lint-code-yamllint` jobs use it; their `lint-*` actions no longer set up Python themselves.
 In `lint-code-markdownlint` and `lint-code-xmllint` it is there only for `filter-file-types`, which runs `identify`.
 In the jobs that use `select-files` the step runs only when it found a matching file. In `lint-code-ansible-lint` it
 always runs.
