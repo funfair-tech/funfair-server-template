@@ -173,7 +173,7 @@ file under `.github/workflows/`.
 Each PR linter runs in its own required `lint-code-<tool>` job; Super-Linter is not used. The tool set and file
 triggers follow the "Super-linter equivalent" table of `credfeto-global-pre-commit`, except for `lint-code-github-script`
 and `lint-code-shellcheck-actions`, which have no counterpart in the global pre-commit hooks yet;
-[credfeto-global-pre-commit issue 398](https://github.com/credfeto/credfeto-global-pre-commit/issues/398) tracks adding
+[credfeto-global-pre-commit issue 398][credfeto-global-pre-commit-issue-398] tracks adding
 them. Each job calls a composite action
 at `.github/actions/lint-<tool>/action.yml` that holds its logic inline (the npm jobs take their Node and npm
 setup from the `npm-install` action, and the Python jobs their Python from the `python-install` action, both described
@@ -982,8 +982,10 @@ of them start together. This needs a FunFair.BuildVersion version that supports 
 
 ## Changelog
 
-View [changelog](CHANGELOG.md)
+View [changelog][changelog]
 
+[changelog]: CHANGELOG.md
+[credfeto-global-pre-commit-issue-398]: https://github.com/credfeto/credfeto-global-pre-commit/issues/398
 [nuget-trusted-publishing]: NUGET-TRUSTED-PUBLISHING.md
 [pre-release-img]: https://github.com/funfair-tech/funfair-server-template/actions/workflows/build-and-publish-pre-release.yml/badge.svg
 [pre-release-link]: https://github.com/funfair-tech/funfair-server-template/actions/workflows/build-and-publish-pre-release.yml
