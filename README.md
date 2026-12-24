@@ -187,8 +187,9 @@ Each action pins its tool to an exact version in its `version` input default; ca
 pinned once, in the `lint-pre-commit-hooks-install` action that both shared actions install it through, `cfn-lint`
 once, in the `cfn-lint-install` action that `lint-cfn-lint` and the deployment's `cfn-lint` action install it
 through, `shellcheck-py` once, in the `lint-shellcheck-install` action that `lint-actionlint`, `lint-shellcheck` and
-`lint-shellcheck-actions` install it through, and `eslint`, `@typescript-eslint/parser`, `typescript` and `jiti` once, in the
-`lint-eslint-install` action that `lint-eslint` installs them through. Tools are
+`lint-shellcheck-actions` install it through, `eslint`, `@typescript-eslint/parser`, `typescript` and `jiti` once, in the
+`lint-eslint-install` action that `lint-eslint` and `lint-github-script` install them through, and `@eslint/js` and
+`globals` once, in `lint-github-script`, the only action that uses them. Tools are
 installed under the runner's temporary folder and removed when the job ends:
 
 <!-- Sort order: alphabetical by job name, ascending, case-insensitive -->
@@ -647,7 +648,51 @@ action sets. Its `directory` output is that folder's absolute path, its `eslint`
 absolute path and its `node-modules` output the absolute path of the `node_modules` folder holding the packages.
 Callers pass no version.
 
-`lint-eslint` installs into `lint-eslint`, beside its list of files to lint, and removes that folder when it ends.
+<!-- Sort order: alphabetical by action name, ascending, case-insensitive -->
+
+- `lint-eslint` installs into `lint-eslint`, beside its list of files to lint.
+- `lint-github-script` installs into `lint-github-script`, beside the scripts it extracts.
+
+Each removes its own folder when it ends.
+
+### lint-github-script
+
+`.github/actions/lint-github-script` runs ESLint on the `actions/github-script` `script:` bodies of workflows and
+composite actions, which nothing else parses. Its `files` input is the path of a file listing the workflow and
+composite action files, each followed by a NUL, as `select-files` writes it. It extracts each body through
+`extract-embedded-scripts` (see above), into `lint-github-script` under the runner's temporary folder. When there is
+none it installs nothing else and passes. Otherwise it installs ESLint through `lint-eslint-install` (see above), and
+the `@eslint/js` and `globals` npm packages, each with `npm install --ignore-scripts` into a folder of its own beside
+ESLint's, because `npm install --no-save` removes from its folder every package it was not given. It holds the
+repository's only pins of `@eslint/js` and `globals`, in its `eslint-js-version` and `globals-version` input defaults,
+which the linter version updates (see below) bump like every other pin. Callers pass no version. It needs Node and npm
+from the `npm-install` action, and uses the npm configuration that action sets.
+
+Each body is checked with ESLint's `Linter` class, in-process in an `actions/github-script` step, with a configuration
+written in the action, not the repository's ESLint configuration, which is for the repository's own JavaScript files:
+
+<!-- Sort order: as the configuration sets them -->
+
+- `ecmaVersion: 'latest'` and `sourceType: 'script'`.
+- As globals, Node's built-in ones (`globals`'s `nodeBuiltin` set, without the CommonJS module names such as `module`
+  and `__dirname`, which a github-script body cannot see) and the arguments `actions/github-script` v9.0.0 passes to a
+  script: `require`, `__original_require__`, `github`, `octokit`, `getOctokit`, `context`, `core`, `exec`, `glob` and
+  `io`. `fetch` is one of Node's globals.
+- As rules, `@eslint/js`'s `recommended` set.
+
+github-script runs a body as the body of an async function, so `await` and `return` are allowed at its top level. Each
+body is wrapped as `(async function () {` ... `})();` to match, with the opening on the padding line above the body, so
+the line numbers do not move. Every message, a parse error included, is reported as an error annotation on the source
+file, with the step's label as its title, in the same form as `lint-shellcheck-actions` (see below): the message starts
+with `<file>:<line>[:<column>]: <step>: <rule>`, or `<file>:<line>[:<column>]: <step>: Parsing error` for a body
+ESLint cannot parse. When the manifest says the body's lines are exact, the annotation is placed on the YAML line and
+column where the finding starts. Otherwise it goes on the line where the value starts, with the script's own line
+number and the manifest's note. The step then fails, giving the number of problems. The action removes
+`lint-github-script` when it ends.
+
+`@eslint/js` names the rules of its own ESLint major version, so its pin must stay on the major version of
+`lint-eslint-install`'s ESLint pin. The linter version updates cannot check that across two actions, so a bump of
+`@eslint/js` to a new major version needs ESLint moved with it.
 
 ### lint-package-lock
 
@@ -824,7 +869,8 @@ carries no annotations of its own, so the pins and their links stay in each tool
 This covers every action under `.github/actions`, not only the `lint-*` ones: cfn-lint is pinned once, in
 `cfn-lint-install`, which both the deployment's `cfn-lint` action and `lint-cfn-lint` install it through, and
 `shellcheck-py` once, in `lint-shellcheck-install`, which `lint-actionlint`, `lint-shellcheck` and
-`lint-shellcheck-actions` install it through, the ESLint packages once, in `lint-eslint-install`, which `lint-eslint` installs them through, and `yaml`
+`lint-shellcheck-actions` install it through, the ESLint packages once, in `lint-eslint-install`, which `lint-eslint`
+and `lint-github-script` install them through, `@eslint/js` and `globals` once, in `lint-github-script`, and `yaml`
 once, in `extract-embedded-scripts`.
 An npm package that must fit another input of the same action uses `npm-peer:<package>:fits:<input>`: the newest
 stable `<package>` inside the peer range that the npm package pinned by `<input>` declares for it. It is resolved after

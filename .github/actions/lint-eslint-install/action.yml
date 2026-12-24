@@ -3,8 +3,8 @@
 name: "Lint: install ESLint"
 description: >-
   Installs pinned ESLint, @typescript-eslint/parser, TypeScript and jiti from npm into a folder under the runner's
-  temporary folder. It holds the only pins of those packages, which lint-eslint installs through it. The caller removes
-  the folder when it ends. Needs Node and npm from an earlier npm-install step (or a runner that has them), and uses the
+  temporary folder. It holds the only pins of those packages, which lint-eslint and lint-github-script install through
+  it. The caller removes the folder when it ends. Needs Node and npm from an earlier npm-install step (or a runner that has them), and uses the
   npm configuration that step sets
 
 inputs:
