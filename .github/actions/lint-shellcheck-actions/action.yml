@@ -6,14 +6,21 @@ description: >-
   action, installs the pinned ShellCheck (shellcheck-py) through the shared lint-shellcheck-install action and lints
   each body through the shared run-shellcheck-wrapper action, under the global run-shellcheck script's memory and time
   caps, with the arguments actionlint uses for workflow run: scripts. Each finding is reported against its action.yml
-  line. When there is no body it installs nothing else and passes. Needs Node and npm from an earlier npm-install step,
-  and Python from an earlier python-install step (or a runner that has them)
+  line, and listed in the findings output. When there is no body it installs nothing else and passes. Needs Node and npm
+  from an earlier npm-install step, and Python from an earlier python-install step (or a runner that has them)
 
 inputs:
   files:
     description: >-
       Path of a file that holds the composite action files to lint, each followed by a NUL, as select-files writes it
     required: true
+
+outputs:
+  findings:
+    description: >-
+      JSON array of the error annotations the action made, each with the file, line, column (null when the annotation has
+      none), title and message it was given, in the order made; an empty array when there was nothing to lint
+    value: "${{steps.lint.outputs.findings || '[]'}}"
 
 runs:
   using: composite
@@ -54,6 +61,7 @@ runs:
     # Every level is an error, as lint-shellcheck passes no --severity. Each body has its own wrapper process, one at a
     # time, so the memory cap applies to one ShellCheck at once.
     - name: "Run ShellCheck"
+      id: lint
       if: steps.extract.outputs.count != '0'
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       env:
@@ -88,6 +96,14 @@ runs:
             }
           };
 
+          // Each annotation goes into the findings output from the same values, so the output cannot differ from it.
+          const annotations = [];
+          const annotate = (message, { file, line, column = null, title }) => {
+            annotations.push({ file, line, column, title, message });
+            const properties = { file, startLine: line, title };
+            core.error(message, column === null ? properties : { ...properties, startColumn: column });
+          };
+
           // The location is in the message as well, because a step shows only its first few annotations and the log line
           // of an annotation carries only its message. Only the start is given: an annotation drops its columns when it
           // spans more than one line.
@@ -96,19 +112,14 @@ runs:
             const finding = `SC${comment.code} (${comment.level}): ${comment.message}`;
             if (entry.exact) {
               const column = comment.column + entry.indent;
-              core.error(`${entry.file}:${line}:${column}: ${entry.step}: ${finding}`, {
-                file: entry.file,
-                startLine: line,
-                startColumn: column,
-                title: entry.step,
-              });
+              annotate(`${entry.file}:${line}:${column}: ${entry.step}: ${finding}`, { file: entry.file, line, column, title: entry.step });
               return;
             }
 
             const scriptLine = line - entry.startLine + 1;
-            core.error(`${entry.file}:${entry.startLine}: ${entry.step}: ${finding} (line ${scriptLine} of the script; ${entry.note})`, {
+            annotate(`${entry.file}:${entry.startLine}: ${entry.step}: ${finding} (line ${scriptLine} of the script; ${entry.note})`, {
               file: entry.file,
-              startLine: entry.startLine,
+              line: entry.startLine,
               title: entry.step,
             });
           };
@@ -116,28 +127,33 @@ runs:
           const manifest = JSON.parse(fs.readFileSync(process.env.MANIFEST, 'utf8'));
           let findings = 0;
           let unchecked = 0;
-          for (const entry of manifest) {
-            const offset = addSetupLine(entry);
-            const args = ['--norc', '--format=json1', '-x', `--shell=${entry.shell}`, `--exclude=${excluded.join(',')}`, '--', entry.path];
-            const { exitCode, stdout, stderr } = await exec.getExecOutput(process.env.RUN_SHELLCHECK, args, { ignoreReturnCode: true, silent: true });
-            const comments = parseComments(stdout);
+          // The output is set on every path, a throw included, so it lists every annotation made before the step fails.
+          try {
+            for (const entry of manifest) {
+              const offset = addSetupLine(entry);
+              const args = ['--norc', '--format=json1', '-x', `--shell=${entry.shell}`, `--exclude=${excluded.join(',')}`, '--', entry.path];
+              const { exitCode, stdout, stderr } = await exec.getExecOutput(process.env.RUN_SHELLCHECK, args, { ignoreReturnCode: true, silent: true });
+              const comments = parseComments(stdout);
 
-            // The wrapper exits 1 for ShellCheck's own failures (an unreadable file or a bad option) as well as for
-            // findings, so exit 1 counts as findings only when ShellCheck wrote some.
-            const checked = comments !== undefined && (exitCode === 0 || (exitCode === 1 && comments.length > 0));
-            if (!checked) {
-              const reason = stderr.trim() || 'no output';
-              core.error(`${entry.file}:${entry.startLine}: ${entry.step}: ShellCheck did not check this script (exit ${exitCode}): ${reason}`, {
-                file: entry.file,
-                startLine: entry.startLine,
-                title: entry.step,
-              });
-              unchecked++;
-              continue;
+              // The wrapper exits 1 for ShellCheck's own failures (an unreadable file or a bad option) as well as for
+              // findings, so exit 1 counts as findings only when ShellCheck wrote some.
+              const checked = comments !== undefined && (exitCode === 0 || (exitCode === 1 && comments.length > 0));
+              if (!checked) {
+                const reason = stderr.trim() || 'no output';
+                annotate(`${entry.file}:${entry.startLine}: ${entry.step}: ShellCheck did not check this script (exit ${exitCode}): ${reason}`, {
+                  file: entry.file,
+                  line: entry.startLine,
+                  title: entry.step,
+                });
+                unchecked++;
+                continue;
+              }
+
+              comments.forEach(comment => report(entry, offset, comment));
+              findings += comments.length;
             }
-
-            comments.forEach(comment => report(entry, offset, comment));
-            findings += comments.length;
+          } finally {
+            core.setOutput('findings', JSON.stringify(annotations));
           }
 
           if (findings > 0 || unchecked > 0) {

@@ -703,6 +703,11 @@ column where the finding starts. Otherwise it goes on the line where the value s
 number and the manifest's note. The step then fails, giving the number of problems. The action removes
 `lint-github-script` when it ends.
 
+Its `findings` output is a JSON array with an entry for every error annotation it made, in the order made, filled from
+the same values the annotation was given, so the two cannot differ. Each entry has `file`, `line`, `column` (`null`
+when the annotation has no column), `title` and `message`. It is set before the step fails, so a caller that continues
+on error can read it, and is `[]` when there was nothing to lint or ESLint found no problems.
+
 `@eslint/js` names the rules of its own ESLint major version, so its pin must stay on the major version of
 `lint-eslint-install`'s ESLint pin. The linter version updates cannot check that across two actions, so a bump of
 `@eslint/js` to a new major version needs ESLint moved with it.
@@ -758,6 +763,12 @@ script's own line number and the manifest's note. A body that ShellCheck could n
 the output is not ShellCheck's JSON) is an error too, with the wrapper's message. The step then fails, giving the
 number of problems and the number of scripts that were not checked. The action removes `lint-shellcheck-actions` when
 it ends.
+
+Its `findings` output is a JSON array with an entry for every error annotation it made, in the order made, a script
+ShellCheck could not check included, filled from the same values the annotation was given, so the two cannot differ.
+Each entry has `file`, `line`, `column` (`null` when the annotation has no column), `title` and `message`. It is set
+before the step fails, so a caller that continues on error can read it, and is `[]` when there was nothing to lint or
+ShellCheck found no problems.
 
 ### lint-shellcheck-install
 

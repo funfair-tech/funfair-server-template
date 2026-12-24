@@ -310,18 +310,25 @@ jobs:
 
       # Each extracted body is padded so that its lines are the YAML lines, which is what lets a lint action report a
       # finding at its YAML line, so each expected line is looked for at the same line number in the extracted file.
+      # A later step sees only a composite action's outcome, not its annotations, so the file, line, column and title of
+      # each finding are read from the findings output the action fills from the values it annotates with.
       - name: "Assert the actions behaved as expected"
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
+          SCRIPT_CLEAN_FINDINGS: "${{steps.script-clean.outputs.findings}}"
           SCRIPT_CLEAN_OUTCOME: "${{steps.script-clean.outcome}}"
           SCRIPT_COUNT: "${{steps.extract-script.outputs.count}}"
           SCRIPT_MANIFEST: "${{steps.extract-script.outputs.manifest}}"
           SCRIPT_SYNTAX_ERROR_OUTCOME: "${{steps.script-syntax-error.outcome}}"
+          SCRIPT_UNDEFINED_NAME_FINDINGS: "${{steps.script-undefined-name.outputs.findings}}"
           SCRIPT_UNDEFINED_NAME_OUTCOME: "${{steps.script-undefined-name.outcome}}"
+          SHELL_BASH_FINDING_FINDINGS: "${{steps.shell-bash-finding.outputs.findings}}"
           SHELL_BASH_FINDING_OUTCOME: "${{steps.shell-bash-finding.outcome}}"
+          SHELL_CLEAN_FINDINGS: "${{steps.shell-clean.outputs.findings}}"
           SHELL_CLEAN_OUTCOME: "${{steps.shell-clean.outcome}}"
           SHELL_COUNT: "${{steps.extract-shell.outputs.count}}"
           SHELL_MANIFEST: "${{steps.extract-shell.outputs.manifest}}"
+          SHELL_SH_FINDING_FINDINGS: "${{steps.shell-sh-finding.outputs.findings}}"
           SHELL_SH_FINDING_OUTCOME: "${{steps.shell-sh-finding.outcome}}"
         with:
           script: |
@@ -410,6 +417,98 @@ jobs:
               { file: 'syntax-error.yml', step: 'build / Syntax error', shell: null, lines: ['const = 1;'] },
             ];
             checkExtraction('github-script', process.env.SCRIPT_COUNT, process.env.SCRIPT_MANIFEST, scriptBodies, []);
+
+            const parseFindings = (label, json) => {
+              let parsed;
+              try {
+                parsed = JSON.parse(json);
+              } catch {
+                parsed = undefined;
+              }
+
+              if (!Array.isArray(parsed)) {
+                fail(`${label}: the findings output ${JSON.stringify(json)} is not a JSON array`);
+                return [];
+              }
+
+              return parsed;
+            };
+
+            // Sort order: the order the lint steps run in
+            const cleanFindings = [
+              { label: 'ShellCheck on the clean bash and sh bodies', json: process.env.SHELL_CLEAN_FINDINGS },
+              { label: 'ESLint on the clean github-script bodies', json: process.env.SCRIPT_CLEAN_FINDINGS },
+            ];
+            for (const { label, json } of cleanFindings) {
+              const findings = parseFindings(label, json);
+              if (findings.length !== 0) {
+                fail(`${label} listed ${findings.length} finding(s), not none: ${json}`);
+              }
+            }
+
+            // The expected line and column are found in the fixture file itself, not in the manifest, so a wrong indent or
+            // padding in the extraction shows up here too: the token's column in the YAML line is its column in the script
+            // plus the body's indent.
+            const fixtureDirectory = path.join(process.env.RUNNER_TEMP, 'lint-embedded-scripts-fixtures');
+            const checkFinding = expected => {
+              const file = path.join(fixtureDirectory, expected.file);
+              const source = readLines(file);
+              const index = source.findIndex(line => line.trim() === expected.text);
+              if (index === -1) {
+                fail(`${expected.label}: '${expected.text}' is not in ${expected.file}`);
+                return;
+              }
+
+              const want = { file, line: index + 1, column: source[index].indexOf(expected.token) + 1, title: expected.title };
+              const matching = parseFindings(expected.label, expected.json).filter(finding => `${finding.message}`.includes(expected.rule));
+              if (matching.length !== 1) {
+                fail(`${expected.label} listed ${matching.length} ${expected.rule} finding(s), not one: ${expected.json}`);
+                return;
+              }
+
+              const [finding] = matching;
+              const actual = { file: finding.file, line: finding.line, column: finding.column, title: finding.title };
+              if (Object.keys(want).some(key => actual[key] !== want[key])) {
+                fail(`${expected.label}: ${expected.rule} is at ${JSON.stringify(actual)}, not ${JSON.stringify(want)}`);
+              }
+
+              const prefix = `${want.file}:${want.line}:${want.column}: ${want.title}: ${expected.rule}`;
+              if (!finding.message.startsWith(prefix)) {
+                fail(`${expected.label}: ${expected.rule} has the message '${finding.message}', which does not start with '${prefix}'`);
+              }
+            };
+
+            // Sort order: the order the lint steps run in
+            const locatedFindings = [
+              {
+                label: 'ShellCheck on the unquoted bash variable',
+                json: process.env.SHELL_BASH_FINDING_FINDINGS,
+                file: 'bash-finding.yml',
+                title: 'Unquoted variable',
+                rule: 'SC2086',
+                text: 'echo $HOME',
+                token: '$HOME',
+              },
+              {
+                label: 'ShellCheck on the [[ ]] test in sh',
+                json: process.env.SHELL_SH_FINDING_FINDINGS,
+                file: 'sh-finding.yml',
+                title: 'POSIX test',
+                rule: 'SC3010',
+                text: 'if [[ "$value" = "a" ]]; then',
+                token: '[[',
+              },
+              {
+                label: 'ESLint on the undefined name',
+                json: process.env.SCRIPT_UNDEFINED_NAME_FINDINGS,
+                file: 'undefined-name.yml',
+                title: 'build / Undefined name',
+                rule: 'no-undef',
+                text: 'core.info(undefinedName);',
+                token: 'undefinedName',
+              },
+            ];
+            locatedFindings.forEach(checkFinding);
 
             if (failed) {
               core.setFailed('❌ The embedded script lint actions did not behave as expected');
@@ -531,7 +630,9 @@ jobs:
           EXTRACT_COUNT: "${{steps.extract-none.outputs.count}}"
           EXTRACT_DIRECTORY: "${{steps.extract-none.outputs.directory}}"
           EXTRACT_MANIFEST: "${{steps.extract-none.outputs.manifest}}"
+          SCRIPT_NONE_FINDINGS: "${{steps.script-none.outputs.findings}}"
           SCRIPT_NONE_OUTCOME: "${{steps.script-none.outcome}}"
+          SHELL_NONE_FINDINGS: "${{steps.shell-none.outputs.findings}}"
           SHELL_NONE_OUTCOME: "${{steps.shell-none.outcome}}"
         with:
           script: |
@@ -559,11 +660,16 @@ jobs:
 
             // Sort order: the order the lint steps run in
             const outcomes = [
-              { outcome: process.env.SHELL_NONE_OUTCOME, message: 'lint-shellcheck-actions' },
-              { outcome: process.env.SCRIPT_NONE_OUTCOME, message: 'lint-github-script' },
+              { outcome: process.env.SHELL_NONE_OUTCOME, findings: process.env.SHELL_NONE_FINDINGS, message: 'lint-shellcheck-actions' },
+              { outcome: process.env.SCRIPT_NONE_OUTCOME, findings: process.env.SCRIPT_NONE_FINDINGS, message: 'lint-github-script' },
             ];
             for (const { outcome, message } of outcomes.filter(check => check.outcome !== 'success')) {
               fail(`${message} had outcome ${outcome} with no body, not success`);
+            }
+
+            // The linting step is skipped with no body, so the empty array comes from the action's output default.
+            for (const { findings, message } of outcomes.filter(check => check.findings !== '[]')) {
+              fail(`${message} had the findings output ${JSON.stringify(findings)} with no body, not []`);
             }
 
             const called = path.join(process.env.RUNNER_TEMP, 'stub-installers', 'called');
