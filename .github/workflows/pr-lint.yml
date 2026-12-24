@@ -1717,6 +1717,46 @@ jobs:
           files: "${{steps.filter-file-types.outputs.files}}"
 
   # @@required: merge
+  lint-code-github-script:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-source
+
+      # Every .yml and .yaml file under .github/workflows and .github/actions, in subfolders too, with the extension in
+      # that case, whose content names an actions/github-script step, so a repository with none installs nothing.
+      # content-patterns keeps only regular files. Which steps are github-script steps, and so which bodies are linted,
+      # is decided by the lint action's YAML parser, not by this pattern.
+      # Sort order: alphabetical, ascending, case-insensitive
+      - name: "Select workflows and composite actions with github-script steps"
+        id: select-files
+        uses: ./.github/actions/select-files
+        with:
+          pathspecs: |
+            :(glob).github/actions/**/*.yaml
+            :(glob).github/actions/**/*.yml
+            :(glob).github/workflows/**/*.yaml
+            :(glob).github/workflows/**/*.yml
+          regular-files: "true"
+          content-patterns: |
+            actions/github-script@
+
+      - *setup-npm-cache
+
+      - *install-npm-for-select-files
+
+      - name: "Run ESLint on github-script scripts"
+        if: steps.select-files.outputs.count != '0'
+        uses: ./.github/actions/lint-github-script
+        with:
+          files: "${{steps.select-files.outputs.files}}"
+
+  # @@required: merge
   lint-code-hadolint:
     if: *lint-code-if
     runs-on: *check-runner
@@ -1927,6 +1967,47 @@ jobs:
         uses: ./.github/actions/lint-shellcheck
         with:
           files: "${{steps.join-files.outputs.files}}"
+
+  # @@required: merge
+  lint-code-shellcheck-actions:
+    if: *lint-code-if
+    runs-on: *check-runner
+    # Sort order: execution order
+    steps:
+      - *initialise-workspace
+
+      - *set-active-environment
+
+      - *checkout-source
+
+      # Every .yml and .yaml file under .github/actions, in subfolders too, with the extension in that case, with a step
+      # whose shell is bash or sh, so a repository with none installs nothing. content-patterns keeps only regular files.
+      # Workflow run: scripts are left to lint-code-actionlint, which already runs ShellCheck on them. Which steps are
+      # bash or sh steps, and so which bodies are linted, is decided by the lint action's YAML parser, not by this
+      # pattern, which allows a list item's dash and a quoted value only so that no such action is missed.
+      # Sort order: alphabetical, ascending, case-insensitive
+      - name: "Select composite actions with bash or sh steps"
+        id: select-files
+        uses: ./.github/actions/select-files
+        with:
+          pathspecs: |
+            :(glob).github/actions/**/*.yaml
+            :(glob).github/actions/**/*.yml
+          regular-files: "true"
+          content-patterns: |
+            ^[\t\x20]*(?:-[\t\x20]+)?shell:[\t\x20]*["']?(?:bash|sh)\b
+
+      - *setup-npm-cache
+
+      - *install-npm-for-select-files
+
+      - *install-python-for-select-files
+
+      - name: "Run ShellCheck on composite action scripts"
+        if: steps.select-files.outputs.count != '0'
+        uses: ./.github/actions/lint-shellcheck-actions
+        with:
+          files: "${{steps.select-files.outputs.files}}"
 
   # @@required: merge
   lint-code-sqlfluff:
