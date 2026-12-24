@@ -171,7 +171,10 @@ file under `.github/workflows/`.
 ## PR lint jobs
 
 Each PR linter runs in its own required `lint-code-<tool>` job; Super-Linter is not used. The tool set and file
-triggers follow the "Super-linter equivalent" table of `credfeto-global-pre-commit`. Each job calls a composite action
+triggers follow the "Super-linter equivalent" table of `credfeto-global-pre-commit`, except for `lint-code-github-script`
+and `lint-code-shellcheck-actions`, which have no counterpart in the global pre-commit hooks yet;
+[credfeto-global-pre-commit issue 398](https://github.com/credfeto/credfeto-global-pre-commit/issues/398) tracks adding
+them. Each job calls a composite action
 at `.github/actions/lint-<tool>/action.yml` that holds its logic inline (the npm jobs take their Node and npm
 setup from the `npm-install` action, and the Python jobs their Python from the `python-install` action, both described
 below), except the jobs for the `pre-commit-hooks` PyPI package's hooks, which use the shared `lint-pre-commit-hook`
@@ -244,7 +247,8 @@ certificate, because every request then goes to that registry; with the registry
 store. Without the registry, and always on a GitHub-hosted runner or for a fork pull request, they use the public
 registry `https://registry.npmjs.org/` with npm's default trust store, as the `npm-install` section below describes.
 
-Each job selects the files its global pre-commit hook selects under `pre-commit run --all-files`, with one known
+Each job except `lint-code-github-script` and `lint-code-shellcheck-actions`, which have no global pre-commit hook yet
+(see above), selects the files its global pre-commit hook selects under `pre-commit run --all-files`, with one known
 exception: the CloudFormation and `package-lock.json` checks follow symlinks in the hook but not, or not in the same
 way, in `select-files`. The jobs whose hooks select by `identify` type ask `identify` itself through
 `filter-file-types` (see below), as pre-commit does, rather than copying its tables of extensions, file names and
@@ -276,9 +280,10 @@ per line, with any magic such as `:(glob,icase)**/*.md` or `:(exclude)CHANGELOG.
 whitespace are ignored, and each line is passed to git as its own argument, so the shell never splits or expands it. It
 fails when no pathspec is left, because git would then list every tracked file.
 
-It selects every tracked file, not only the files the pull request changed, so each lint job checks the same files as
-`pre-commit run --all-files` does with the matching global pre-commit hook, and catches a file that was committed
-without that hook running.
+It selects every tracked file, not only the files the pull request changed, so each lint job except
+`lint-code-github-script` and `lint-code-shellcheck-actions`, which have no global pre-commit hook yet (see above),
+checks the same files as `pre-commit run --all-files` does with the matching global pre-commit hook, and catches a file
+that was committed without that hook running.
 
 It runs `git ls-files -z -- <pathspecs>`, so only tracked files are listed (the checkout leaves no deleted or untracked
 files), and writes the NUL-separated list to a new scratch file under the runner's temporary folder, a different one
