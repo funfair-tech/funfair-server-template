@@ -88,7 +88,9 @@ runs:
             `typescript@${process.env.TYPESCRIPT_VERSION}`,
             `jiti@${process.env.JITI_VERSION}`,
           ];
+          // Sort order: command line order
           await exec.exec('npm', ['install', '--prefix', prefix, '--ignore-scripts', '--no-audit', '--no-fund', '--no-save', ...packages]);
+          // Sort order: command line order
           const { stdout: installed } = await exec.getExecOutput(eslint, ['--version']);
 
           core.setOutput('directory', directory);

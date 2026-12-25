@@ -81,6 +81,7 @@ runs:
           ];
           for (const { name, spec } of packages) {
             const folder = path.join(process.env.DIRECTORY, name);
+            // Sort order: command line order
             await exec.exec('npm', ['install', '--prefix', folder, '--ignore-scripts', '--no-audit', '--no-fund', '--no-save', spec]);
             core.setOutput(name, path.join(folder, 'node_modules'));
             core.info(`ℹ️ Installed ${spec}`);
@@ -111,6 +112,7 @@ runs:
 
           // Sort order: the order github-script passes them
           const scriptArguments = ['require', '__original_require__', 'github', 'octokit', 'getOctokit', 'context', 'core', 'exec', 'glob', 'io'];
+          // Sort order: flat config order, later entries take precedence
           const config = [
             {
               languageOptions: {

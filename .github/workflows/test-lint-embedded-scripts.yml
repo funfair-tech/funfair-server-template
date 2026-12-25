@@ -3,6 +3,7 @@
 name: "Repo: Test embedded script lint actions"
 on:
   pull_request:
+    # Sort order: alphabetical, ascending, case-insensitive
     branches:
       - main
     # Sort order: alphabetical, ascending, case-insensitive
@@ -77,6 +78,7 @@ jobs:
         uses: ./.github/actions/check-repo-visibility
 
   test-lint-embedded-scripts:
+    # Sort order: alphabetical, ascending, case-insensitive
     needs: [repo-info]
     if: needs.repo-info.outputs.is_template == 'true'
     runs-on: *check-runner
@@ -525,6 +527,7 @@ jobs:
   # Stubs stand in for npm and python, so any install the actions start leaves a marker and fails, and the test shows
   # that a file list with no body installs nothing. Node itself is not installed: github-script brings its own.
   test-lint-embedded-scripts-no-files:
+    # Sort order: alphabetical, ascending, case-insensitive
     needs: [repo-info]
     if: needs.repo-info.outputs.is_template == 'true'
     runs-on: *check-runner

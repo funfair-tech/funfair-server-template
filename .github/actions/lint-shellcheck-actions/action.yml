@@ -131,6 +131,7 @@ runs:
           try {
             for (const entry of manifest) {
               const offset = addSetupLine(entry);
+              // Sort order: command line order
               const args = ['--norc', '--format=json1', '-x', `--shell=${entry.shell}`, `--exclude=${excluded.join(',')}`, '--', entry.path];
               const { exitCode, stdout, stderr } = await exec.getExecOutput(process.env.RUN_SHELLCHECK, args, { ignoreReturnCode: true, silent: true });
               const comments = parseComments(stdout);

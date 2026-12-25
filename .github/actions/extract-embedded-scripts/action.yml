@@ -121,6 +121,7 @@ runs:
           const directory = process.env.DIRECTORY;
           const kind = process.env.KIND;
           const prefix = path.join(directory, 'npm');
+          // Sort order: command line order
           await exec.exec('npm', ['install', '--prefix', prefix, '--ignore-scripts', '--no-audit', '--no-fund', '--no-save', `yaml@${process.env.VERSION}`]);
           const { LineCounter, Scalar, isAlias, isMap, isScalar, isSeq, parseDocument } = require(path.join(prefix, 'node_modules', 'yaml'));
 
@@ -137,6 +138,7 @@ runs:
 
           const stepsOf = doc => {
             const root = doc.contents;
+            // Sort order: runs.steps first, then jobs in file order
             const groups = [{ job: undefined, jobNode: undefined, steps: valueAt(doc, root, 'runs', 'steps') }];
             const jobs = valueAt(doc, root, 'jobs');
             for (const pair of isMap(jobs) ? jobs.items : []) {
