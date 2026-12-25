@@ -5,7 +5,8 @@ description: >-
   Extracts the actions/github-script script: bodies of the given workflows and composite actions through the shared
   extract-embedded-scripts action, installs the pinned ESLint through the shared lint-eslint-install action and the
   pinned @eslint/js and globals from npm, and lints each body in-process with ESLint's recommended rules, as the body of
-  the async function github-script runs it in, with Node's built-in globals and the arguments github-script passes.
+  the async function github-script runs it in, with the arguments github-script passes as its parameters and Node's
+  built-in globals.
   Each finding is reported against its YAML line, and listed in the findings output. When there is no body it installs
   nothing else and passes. Needs Node and npm from an earlier npm-install step (or a runner that has them), and uses the
   npm configuration that step sets
@@ -88,10 +89,11 @@ runs:
           }
 
     # github-script runs a body as the body of an AsyncFunction whose parameters are the names below, so each body is
-    # wrapped in an async function and those names are globals. Node's CommonJS module names (module, exports,
-    # __dirname, __filename) are not in scope there, so only Node's built-in globals are added. The opening goes on the
-    # last padding line, so no line number moves. ESLint's column counts a tab as one, as an annotation does. A parse
-    # error is a finding at its line.
+    # wrapped in an async function with the same parameters, and a body that redeclares one with let or const is a parse
+    # error, as it is when github-script runs it. Node's CommonJS module names (module, exports, __dirname, __filename)
+    # are not in scope there, so only Node's built-in globals are added. The opening goes on the last padding line, so
+    # no line number moves. ESLint's column counts a tab as one, as an annotation does. A parse error is a finding at
+    # its line.
     - name: "Run ESLint"
       id: lint
       if: steps.extract.outputs.count != '0'
@@ -118,13 +120,17 @@ runs:
               languageOptions: {
                 ecmaVersion: 'latest',
                 sourceType: 'script',
-                globals: { ...globals.nodeBuiltin, ...Object.fromEntries(scriptArguments.map(name => [name, 'readonly'])) },
+                globals: globals.nodeBuiltin,
               },
               rules: js.configs.recommended.rules,
             },
+            // A body uses only the arguments it needs, so an unused one is not a finding.
+            {
+              rules: { 'no-unused-vars': ['error', { args: 'none' }] },
+            },
           ];
 
-          const opening = '(async function () {';
+          const opening = `(async function (${scriptArguments.join(', ')}) {`;
           const wrap = body => {
             const padding = body.length - body.replace(/^\n+/, '').length;
             if (padding === 0) {
