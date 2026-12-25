@@ -164,21 +164,20 @@ runs:
 
           const linter = new Linter();
           const manifest = JSON.parse(fs.readFileSync(process.env.MANIFEST, 'utf8'));
-          let findings = 0;
           // The output is set on every path, a throw included, so it lists every annotation made before the step fails.
           try {
             for (const entry of manifest) {
               const { text, offset } = wrap(fs.readFileSync(entry.path, 'utf8'));
               const messages = linter.verify(text, config, path.basename(entry.path));
               messages.forEach(message => report(entry, offset, message));
-              findings += messages.length;
             }
           } finally {
             core.setOutput('findings', JSON.stringify(annotations));
           }
 
-          if (findings > 0) {
-            core.setFailed(`❌ ESLint reported ${findings} problem(s) in ${manifest.length} script(s)`);
+          // Each message makes exactly one annotation, so the annotations are the problem count.
+          if (annotations.length > 0) {
+            core.setFailed(`❌ ESLint reported ${annotations.length} problem(s) in ${manifest.length} script(s)`);
             return;
           }
 
