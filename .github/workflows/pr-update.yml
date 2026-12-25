@@ -106,6 +106,7 @@ jobs:
 
             await core.summary
               .addHeading('Info')
+              // Sort order: header row first, then the rows in display order; each row is the property, then its value
               .addTable([
                 [{data: 'Property', header: true}, {data: 'Value', header: true}],
                 ['Branch', `${process.env.GITHUB_HEAD_REF}`],

@@ -241,7 +241,7 @@ jobs:
             const registry = '123456789012.dkr.ecr.eu-west-1.amazonaws.com';
             const digest = last => `sha256:${String(last).padStart(64, '0')}`;
 
-            // Sort order: the order the steps under test run in
+            // Sort order: the order the steps under test run in; each expected pair is the verified value, then the digest
             const outcomes = [
               { name: 'unattested', verified: process.env.UNATTESTED_VERIFIED, digest: process.env.UNATTESTED_DIGEST, expected: ['false', digest(1)] },
               { name: 'release-attested', verified: process.env.RELEASE_VERIFIED, digest: process.env.RELEASE_DIGEST, expected: ['true', digest(2)] },

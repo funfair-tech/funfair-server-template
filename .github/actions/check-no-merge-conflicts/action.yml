@@ -20,6 +20,7 @@ runs:
             output = execFileSync('git', ['grep', '-z', '-l', '-E', '-e', '^<<<<<<<', '-e', '^>>>>>>>', '--', '.'], {
               encoding: 'utf8',
               maxBuffer: 256 * 1024 * 1024,
+              // Sort order: stdin, stdout, stderr (the positions execFileSync reads them from)
               stdio: ['ignore', 'pipe', 'pipe'],
             });
           } catch (error) {
