@@ -448,7 +448,7 @@ jobs:
               }
             };
 
-            // Sort order: the order the bodies appear in the fixture files, in file list order
+            // Sort order: the order the bodies appear in the fixture files, in file list order; each body's lines are in file line order, first line first
             const shellBodies = [
               { file: 'clean-shell.yml', step: 'Clean bash', shell: 'bash', lines: ['echo "clean"'] },
               { file: 'clean-shell.yml', step: 'Clean sh', shell: 'sh', lines: ['echo "sh clean"'] },
@@ -459,7 +459,7 @@ jobs:
             ];
             checkExtraction('shell', process.env.SHELL_COUNT, process.env.SHELL_MANIFEST, shellBodies, ['Python is skipped']);
 
-            // Sort order: the order the bodies appear in the fixture files, in file list order
+            // Sort order: the order the bodies appear in the fixture files, in file list order; each body's lines are in file line order, first line first
             const scriptBodies = [
               { file: 'clean-workflow.yml', step: 'build / Clean script', shell: null, lines: ['const fs = require(\'node:fs\');'] },
               { file: 'clean-action.yml', step: 'Clean action script', shell: null, lines: ['core.info(context.eventName);'] },

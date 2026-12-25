@@ -10,6 +10,7 @@ on:
     paths:
       - ".github/workflows/missing-releases.yml"
       - "CHANGELOG.md"
+  # Sort order: alphabetical, ascending, case-insensitive
   schedule:
     - cron: "0 1 * * *"
 

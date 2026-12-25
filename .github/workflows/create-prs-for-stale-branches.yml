@@ -17,6 +17,7 @@ on:
       - ".github/actions/find-pull-request/**"
       - ".github/actions/read-file/**"
       - ".github/actions/sync-labels/**"
+  # Sort order: alphabetical, ascending, case-insensitive
   schedule:
     - cron: "0 1 * * *"
 
