@@ -726,8 +726,8 @@ jobs:
               fail(`extract-embedded-scripts wrote the manifest ${JSON.stringify(manifest)}, not an empty array`);
             }
 
-            // Only the empty manifest is written, so any other entry (such as the candidates list, written when a file is wrongly selected) is a failure;
-            // an install attempt is caught by the stub check below.
+            // Only the empty manifest is written, so any other entry is a failure. A wrongly selected file fails the job earlier, when extraction
+            // calls the stub npm; an install attempt by a lint action is caught by the stub check below, as those steps continue on error.
             const entries = fs.readdirSync(process.env.EXTRACT_DIRECTORY);
             if (entries.length !== 1 || entries[0] !== 'manifest.json') {
               fail(`extract-embedded-scripts wrote ${JSON.stringify(entries)}, not only manifest.json, though no file could hold a body`);
