@@ -236,6 +236,14 @@ jobs:
                 '            core.info(known);',
                 '            core.info(undefinedName);',
               ]),
+              'unused-inner-parameter.yml': workflow([
+                '      - name: "Unused inner parameter"',
+                `        uses: ${githubScript}`,
+                '        with:',
+                '          script: |',
+                '            const pick = (first, second) => first;',
+                '            core.info(String(pick(1, 2)));',
+              ]),
             };
 
             for (const [name, lines] of Object.entries(fixtures)) {
@@ -244,11 +252,19 @@ jobs:
 
             // Sort order: alphabetical by set name, ascending, case-insensitive; each set's files are in the order of the bodies the assertion expects
             const sets = {
-              'script-all': ['clean-workflow.yml', 'clean-action.yml', 'undefined-name.yml', 'syntax-error.yml', 'redeclared-argument.yml'],
+              'script-all': [
+                'clean-workflow.yml',
+                'clean-action.yml',
+                'undefined-name.yml',
+                'syntax-error.yml',
+                'redeclared-argument.yml',
+                'unused-inner-parameter.yml',
+              ],
               'script-clean': ['clean-workflow.yml', 'clean-action.yml'],
               'script-redeclared-argument': ['redeclared-argument.yml'],
               'script-syntax-error': ['syntax-error.yml'],
               'script-undefined-name': ['undefined-name.yml'],
+              'script-unused-inner-parameter': ['unused-inner-parameter.yml'],
               'shell-all': ['clean-shell.yml', 'bash-finding.yml', 'sh-finding.yml'],
               'shell-bash-finding': ['bash-finding.yml'],
               'shell-clean': ['clean-shell.yml'],
@@ -327,6 +343,15 @@ jobs:
         with:
           files: "${{runner.temp}}/lint-embedded-scripts-fixtures/script-redeclared-argument.files"
 
+      # Only the github-script arguments are exempt from no-unused-vars, so an unused parameter of a function in the body
+      # is still a finding.
+      - name: "Offending fixture: ESLint reports an unused parameter of a function in the body"
+        id: script-unused-inner-parameter
+        continue-on-error: true
+        uses: ./.github/actions/lint-github-script
+        with:
+          files: "${{runner.temp}}/lint-embedded-scripts-fixtures/script-unused-inner-parameter.files"
+
       # Each extracted body is padded so that its lines are the YAML lines, which is what lets a lint action report a
       # finding at its YAML line, so each expected line is looked for at the same line number in the extracted file.
       # A later step sees only a composite action's outcome, not its annotations, so the file, line, column and title of
@@ -343,6 +368,8 @@ jobs:
           SCRIPT_SYNTAX_ERROR_OUTCOME: "${{steps.script-syntax-error.outcome}}"
           SCRIPT_UNDEFINED_NAME_FINDINGS: "${{steps.script-undefined-name.outputs.findings}}"
           SCRIPT_UNDEFINED_NAME_OUTCOME: "${{steps.script-undefined-name.outcome}}"
+          SCRIPT_UNUSED_INNER_PARAMETER_FINDINGS: "${{steps.script-unused-inner-parameter.outputs.findings}}"
+          SCRIPT_UNUSED_INNER_PARAMETER_OUTCOME: "${{steps.script-unused-inner-parameter.outcome}}"
           SHELL_BASH_FINDING_FINDINGS: "${{steps.shell-bash-finding.outputs.findings}}"
           SHELL_BASH_FINDING_OUTCOME: "${{steps.shell-bash-finding.outcome}}"
           SHELL_CLEAN_FINDINGS: "${{steps.shell-clean.outputs.findings}}"
@@ -371,6 +398,7 @@ jobs:
               { outcome: process.env.SCRIPT_UNDEFINED_NAME_OUTCOME, expected: 'failure', message: 'ESLint on the undefined name' },
               { outcome: process.env.SCRIPT_SYNTAX_ERROR_OUTCOME, expected: 'failure', message: 'ESLint on the syntax error' },
               { outcome: process.env.SCRIPT_REDECLARED_ARGUMENT_OUTCOME, expected: 'failure', message: 'ESLint on the redeclared argument' },
+              { outcome: process.env.SCRIPT_UNUSED_INNER_PARAMETER_OUTCOME, expected: 'failure', message: 'ESLint on the unused inner parameter' },
             ];
             for (const { outcome, expected, message } of outcomes.filter(check => check.outcome !== check.expected)) {
               fail(`${message} had outcome ${outcome}, not ${expected}`);
@@ -438,6 +466,7 @@ jobs:
               { file: 'undefined-name.yml', step: 'build / Undefined name', shell: null, lines: ['const known = \'value\';', 'core.info(undefinedName);'] },
               { file: 'syntax-error.yml', step: 'build / Syntax error', shell: null, lines: ['const = 1;'] },
               { file: 'redeclared-argument.yml', step: 'build / Redeclared argument', shell: null, lines: ['const core = require(\'@actions/core\');'] },
+              { file: 'unused-inner-parameter.yml', step: 'build / Unused inner parameter', shell: null, lines: ['const pick = (first, second) => first;'] },
             ];
             checkExtraction('github-script', process.env.SCRIPT_COUNT, process.env.SCRIPT_MANIFEST, scriptBodies, []);
 
@@ -538,6 +567,15 @@ jobs:
                 rule: 'Parsing error: Identifier \'core\' has already been declared',
                 text: 'const core = require(\'@actions/core\');',
                 token: 'core',
+              },
+              {
+                label: 'ESLint on the unused inner parameter',
+                json: process.env.SCRIPT_UNUSED_INNER_PARAMETER_FINDINGS,
+                file: 'unused-inner-parameter.yml',
+                title: 'build / Unused inner parameter',
+                rule: 'no-unused-vars',
+                text: 'const pick = (first, second) => first;',
+                token: 'second',
               },
             ];
             locatedFindings.forEach(checkFinding);

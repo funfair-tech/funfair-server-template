@@ -693,7 +693,9 @@ written in the action, not the repository's ESLint configuration, which is for t
 - As globals, Node's built-in ones (`globals`'s `nodeBuiltin` set, without the CommonJS module names such as `module`
   and `__dirname`, which a github-script body cannot see). `fetch` is one of Node's globals.
 - As rules, `@eslint/js`'s `recommended` set.
-- `no-unused-vars` with `args: 'none'`, and its other defaults, so an argument a body does not use is not a finding.
+- `no-unused-vars` with an `argsIgnorePattern` that matches only the github-script arguments listed below, and its
+  other defaults, so an argument a body does not use is not a finding, but an unused parameter of a function in the body
+  is.
 
 github-script runs a body as the body of an async function whose parameters are the arguments `actions/github-script`
 v9.0.0 passes to a script: `require`, `__original_require__`, `github`, `octokit`, `getOctokit`, `context`, `core`,
