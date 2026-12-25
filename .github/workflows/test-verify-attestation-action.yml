@@ -4,6 +4,7 @@
 name: "Repo: Test verify-attestation action"
 on:
   pull_request:
+    # Sort order: alphabetical, ascending, case-insensitive
     branches:
       - main
     # Sort order: alphabetical, ascending, case-insensitive
@@ -67,6 +68,7 @@ jobs:
         uses: ./.github/actions/check-repo-visibility
 
   test-verify-attestation-action:
+    # Sort order: alphabetical, ascending, case-insensitive
     needs: [repo-info]
     if: needs.repo-info.outputs.is_template == 'true'
     runs-on: *check-runner
@@ -138,11 +140,13 @@ jobs:
               'exit 1',
               '',
             ].join('\n');
+            // Sort order: alphabetical, ascending, case-insensitive
             for (const [name, stub] of [['aws', awsStub], ['gh', ghStub]]) {
               fs.writeFileSync(path.join(stubDir, name), stub, { mode: 0o755 });
               fs.chmodSync(path.join(stubDir, name), 0o755);
             }
 
+            // Sort order: alphabetical, ascending, case-insensitive
             for (const log of ['aws-calls.txt', 'gh-calls.txt', 'gh-logins.txt']) {
               fs.writeFileSync(path.join(process.env.RUNNER_TEMP, log), '');
             }
@@ -281,6 +285,7 @@ jobs:
               }
             };
 
+            // Sort order: command line order
             const describe = tag => [
               'ecr', 'describe-images',
               '--registry-id', '123456789012',
@@ -290,6 +295,7 @@ jobs:
               '--query', 'imageDetails[0].imageDigest',
               '--output', 'text',
             ];
+            // Sort order: command line order
             const login = ['ecr', 'get-login-password', '--region', 'eu-west-1'];
             // Sort order: the order the steps under test call aws in
             const expectedAwsCalls = [
@@ -300,6 +306,7 @@ jobs:
             ];
             compare('aws', expectedAwsCalls, readCalls('aws-calls.txt'));
 
+            // Sort order: command line order
             const verify = (last, workflow) => [
               'attestation', 'verify', `oci://${registry}/example-owner/example-app@${digest(last)}`,
               '--repo', 'example-org/example-repo',

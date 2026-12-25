@@ -97,6 +97,7 @@ runs:
           const deadline = Date.now() + timeoutMinutes * 60 * 1000;
           const run = () => {
             try {
+              // Sort order: command line order
               execFileSync('timeout', [
                 '--kill-after=30s', `${timeoutMinutes}m`,
                 'dotnet', 'tool', 'run', '--allow-roll-forward', toolName, ...toolArgs,

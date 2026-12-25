@@ -3,6 +3,7 @@
 name: "Repo: Sync branch protection"
 on:
   push:
+    # Sort order: alphabetical, ascending, case-insensitive
     branches:
       - "main"
     # Sort order: workflows first, then actions alphabetical, ascending, case-insensitive

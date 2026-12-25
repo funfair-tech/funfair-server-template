@@ -3,7 +3,9 @@
 name: "PR: Lint"
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened, ready_for_review, unlocked, labeled, unlabeled]
+    # Sort order: alphabetical, ascending, case-insensitive
+    types: [edited, labeled, opened, ready_for_review, reopened, synchronize, unlabeled, unlocked]
+    # Sort order: alphabetical, ascending, case-insensitive
     branches:
       - main
 
@@ -72,6 +74,7 @@ jobs:
         uses: ./.github/actions/check-repo-visibility
 
   info:
+    # Sort order: alphabetical, ascending, case-insensitive
     needs: [repo-info]
     if: needs.repo-info.outputs.is_template == 'true'
     runs-on: *check-runner
@@ -158,6 +161,7 @@ jobs:
             const baseRef = process.env.GITHUB_BASE_REF;
             // git diff --exit-code exits 0 when CHANGELOG.md is unchanged and 1 when it changed; anything else is an error.
             try {
+              // Sort order: command line order
               execFileSync('git', ['diff', '--exit-code', '--no-patch', '--merge-base', `origin/${baseRef}`, 'CHANGELOG.md'], {
                 cwd: process.env.GITHUB_WORKSPACE,
                 stdio: ['ignore', 'pipe', 'pipe'],

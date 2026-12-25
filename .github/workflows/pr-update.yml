@@ -3,10 +3,12 @@
 name: "PR: Update"
 on:
   pull_request:
+    # Sort order: alphabetical, ascending, case-insensitive
     types:
       - opened
       - reopened
       - synchronize
+    # Sort order: alphabetical, ascending, case-insensitive
     branches:
       - main
 
@@ -65,6 +67,7 @@ jobs:
         uses: ./.github/actions/check-repo-visibility
 
   info:
+    # Sort order: alphabetical, ascending, case-insensitive
     needs: [repo-info]
     if: |-
       needs.repo-info.outputs.is_template == 'true'
