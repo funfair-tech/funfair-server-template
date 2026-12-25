@@ -5,10 +5,10 @@ on:
   push:
     # Sort order: alphabetical, ascending, case-insensitive
     branches-ignore:
-      - develop
+      - "develop"
       - "hotfix/**"
-      - main
-      - master
+      - "main"
+      - "master"
       - "release/**"
 
 permissions:

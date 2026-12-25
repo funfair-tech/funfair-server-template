@@ -6,7 +6,7 @@ on:
   push:
     # Sort order: alphabetical, ascending, case-insensitive
     branches:
-      - main
+      - "main"
     # Sort order: alphabetical, ascending, case-insensitive
     paths:
       - ".github/labels.yml"

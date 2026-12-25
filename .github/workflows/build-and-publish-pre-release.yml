@@ -16,7 +16,7 @@ on:
     types: [opened, ready_for_review, reopened, synchronize]
     # Sort order: alphabetical, ascending, case-insensitive
     branches:
-      - main
+      - "main"
 
 # Don't cancel anything in progress.
 # An in-repo pull request run that does not build gets its own group, so it never replaces a
