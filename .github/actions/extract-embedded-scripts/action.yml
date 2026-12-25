@@ -33,7 +33,7 @@ inputs:
 outputs:
   count:
     description: "Number of bodies extracted"
-    value: "${{steps.extract.outputs.count || steps.select.outputs.count}}"
+    value: "${{steps.extract.outputs.count || '0'}}"
   directory:
     description: "Absolute path of the folder, which holds the manifest, the extracted bodies and the yaml install"
     value: "${{steps.select.outputs.directory}}"
@@ -91,7 +91,6 @@ runs:
           if (candidates.length === 0) {
             const manifest = path.join(directory, 'manifest.json');
             fs.writeFileSync(manifest, '[]\n');
-            core.setOutput('count', '0');
             core.setOutput('manifest', manifest);
             core.info(`ℹ️ None of the ${files.length} file(s) can hold a ${kind} body; nothing to extract`);
             return;
