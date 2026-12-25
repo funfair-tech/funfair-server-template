@@ -38,7 +38,7 @@ runs:
           const actionPublicConditions = [...stepPublicConditions, /^inputs\.repo-visibility\s*==\s*'public'$/];
           // The binary may carry a path and closing quote, and global options (each with an optional separate value) may
           // come before the subcommand. Signing and attesting, for images and blobs alike, share the same signing options.
-          const signCommand = /(^|[\s;&|('"`\/])cosign["'`]?(\s+-\S*(\s+[^\s-]\S*)?)*\s+(sign|attest)(-blob)?(?![\w-])/;
+          const signCommand = /(^|[\s;&|('"`/])cosign["'`]?(\s+-\S*(\s+[^\s-]\S*)?)*\s+(sign|attest)(-blob)?(?![\w-])/;
           // Each --key with its value after = or a space: one shell word, whose quoted parts may hold spaces. The last
           // group holds whatever follows the word when it does not end at a space, such as an unclosed quote.
           const signingKeyOptions = /(^|\s)--key(=|\s+|$)((?:"[^"]*"|'[^']*'|[^\s"'])*)(\S?)/g;
