@@ -4,6 +4,7 @@
 name: "Repo: Test dotnet-tool and dotnet-tool-run actions"
 on:
   pull_request:
+    # Sort order: alphabetical, ascending, case-insensitive
     branches:
       - main
     # Sort order: alphabetical, ascending, case-insensitive
@@ -68,6 +69,7 @@ jobs:
         uses: ./.github/actions/check-repo-visibility
 
   test-dotnet-tool-run-action:
+    # Sort order: alphabetical, ascending, case-insensitive
     needs: [repo-info]
     if: needs.repo-info.outputs.is_template == 'true'
     runs-on: *check-runner
@@ -251,10 +253,12 @@ jobs:
               failed = true;
             }
 
+            // Sort order: command line order
             const install = (name, ...version) => [
               'tool', 'install', '--local', name, ...version,
               '--create-manifest-if-needed', '--ignore-failed-sources', '--verbosity', 'diag',
             ];
+            // Sort order: command line order
             const run = (...args) => ['tool', 'run', '--allow-roll-forward', 'changelog', ...args];
 
             // Sort order: the order the steps under test call dotnet in

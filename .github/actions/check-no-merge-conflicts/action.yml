@@ -16,6 +16,7 @@ runs:
           let output = '';
 
           try {
+            // Sort order: command line order
             output = execFileSync('git', ['grep', '-z', '-l', '-E', '-e', '^<<<<<<<', '-e', '^>>>>>>>', '--', '.'], {
               encoding: 'utf8',
               maxBuffer: 256 * 1024 * 1024,

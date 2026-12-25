@@ -3,6 +3,7 @@
 name: "Repo: Update Dotnet Version to latest released version"
 on:
   push:
+    # Sort order: alphabetical, ascending, case-insensitive
     branches:
       - "main"
     # Sort order: this workflow first, then actions alphabetical, ascending, case-insensitive
@@ -64,6 +65,7 @@ jobs:
         uses: ./.github/actions/check-repo-visibility
 
   bump-dotnet-sdk-version:
+    # Sort order: alphabetical, ascending, case-insensitive
     needs: [repo-info]
     if: needs.repo-info.outputs.is_template == 'true'
     runs-on: *maintenance-runner
