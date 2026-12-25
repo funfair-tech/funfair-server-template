@@ -573,8 +573,9 @@ jobs:
                 'exit 1',
                 '',
               ].join('\n');
-              fs.writeFileSync(path.join(stubDir, name), stub, { mode: 0o755 });
-              fs.chmodSync(path.join(stubDir, name), 0o755);
+              const stubPath = path.join(stubDir, name);
+              fs.writeFileSync(stubPath, stub);
+              fs.chmodSync(stubPath, 0o755);
             }
 
             core.addPath(stubDir);
