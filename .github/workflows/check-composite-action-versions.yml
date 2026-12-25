@@ -2,6 +2,7 @@
 # Maintain in repo: funfair-server-template
 name: "Repo: Check composite action versions"
 on:
+  # Sort order: alphabetical, ascending, case-insensitive
   schedule:
     - cron: "30 3 * * *"
   workflow_dispatch:

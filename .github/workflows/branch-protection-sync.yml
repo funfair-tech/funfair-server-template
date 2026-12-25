@@ -11,6 +11,7 @@ on:
       - ".github/workflows/**"
       - ".github/actions/branch-protection-sync/**"
       - ".github/actions/check-required-tags/**"
+  # Sort order: alphabetical, ascending, case-insensitive
   schedule:
     - cron: "17 4 * * *"
 
