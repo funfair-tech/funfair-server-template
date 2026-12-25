@@ -78,7 +78,8 @@ Every job, apart from those listed under Exceptions below, reads its `runs-on` f
 - `RELEASE_BUILD_ENVIRONMENT` (build): `build-and-publish-release.yml`.
 - `CHECK_ENVIRONMENT` (check): `pr-lint.yml`, `pr-update.yml`, `test-check-no-files-actions.yml`, `test-dotnet-tool-run-action.yml`,
   `test-changelog-unreleased-action.yml`, `test-check-checkout-persist-credentials.yml`, `test-check-attestation-steps-guarded.yml`,
-  `test-check-repo-visibility-valid.yml`, `test-check-required-tags.yml`, `test-check-no-em-dashes.yml`, `test-lint-embedded-scripts.yml`, `check-composite-action-versions.yml`.
+  `test-check-repo-visibility-valid.yml`, `test-check-required-tags.yml`, `test-check-no-em-dashes.yml`, `test-lint-embedded-scripts.yml`,
+  `test-verify-attestation-action.yml`, `check-composite-action-versions.yml`.
 - `DEPLOY_ENVIRONMENT` (deploy): `deploy.yml`.
 - `MAINTENANCE_ENVIRONMENT` (maintenance): `pull-request.yml`, `branch-protection-sync.yml`, `create-prs-for-stale-branches.yml`,
   `missing-releases.yml`, `on-pr-closed.yml`, `update-labels.yml`, `approve-dependabot.yml`, `dependabot.yml`, `dotnet-version.yml`.
@@ -93,8 +94,8 @@ Exceptions:
 
 - Every `pr-lint.yml`, `test-check-no-files-actions.yml`, `test-dotnet-tool-run-action.yml`, `test-changelog-unreleased-action.yml`,
   `test-check-checkout-persist-credentials.yml`, `test-check-attestation-steps-guarded.yml`,
-  `test-check-repo-visibility-valid.yml`, `test-check-required-tags.yml`, `test-check-no-em-dashes.yml` and `test-lint-embedded-scripts.yml` job runs a pull request
-  from a fork on `ubuntu-latest`, whatever `CHECK_ENVIRONMENT` says.
+  `test-check-repo-visibility-valid.yml`, `test-check-required-tags.yml`, `test-check-no-em-dashes.yml`, `test-lint-embedded-scripts.yml` and
+  `test-verify-attestation-action.yml` job runs a pull request from a fork on `ubuntu-latest`, whatever `CHECK_ENVIRONMENT` says.
 - `pr-update.yml` skips pull requests from forks. `pr-update-fork.yml` records each fork pull request's number as an
   artifact, and `pr-update-fork-apply.yml`, which runs on `workflow_run` when that completes, labels and assigns it.
   Both always run on `ubuntu-latest`, reading no variable: the first runs an untrusted pull request's workflow and the
@@ -107,7 +108,8 @@ Exceptions:
 
 The fork exceptions in `pr-lint.yml`, `test-check-no-files-actions.yml`, `test-dotnet-tool-run-action.yml`,
 `test-changelog-unreleased-action.yml`, `test-check-checkout-persist-credentials.yml`, `test-check-attestation-steps-guarded.yml`,
-`test-check-repo-visibility-valid.yml`, `test-check-required-tags.yml`, `test-check-no-em-dashes.yml`, `test-lint-embedded-scripts.yml`, `pr-update.yml`, `on-pr-closed.yml` and `build-and-publish-pre-release.yml` are best effort, not an enforced boundary. A `pull_request` run uses the workflow
+`test-check-repo-visibility-valid.yml`, `test-check-required-tags.yml`, `test-check-no-em-dashes.yml`, `test-lint-embedded-scripts.yml`,
+`test-verify-attestation-action.yml`, `pr-update.yml`, `on-pr-closed.yml` and `build-and-publish-pre-release.yml` are best effort, not an enforced boundary. A `pull_request` run uses the workflow
 files from the pull request's merge ref, so a fork can edit those guards in its own copy and pick a self-hosted label.
 `pr-update-fork.yml` is a `pull_request` workflow too, so a fork can edit it, and `pr-update-fork-apply.yml` treats its
 artifact as untrusted: it checks the pull request number against the pull request's head repository and commits
