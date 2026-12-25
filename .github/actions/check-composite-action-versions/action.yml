@@ -215,6 +215,7 @@ runs:
 
           const workspacePrefix = process.env.GITHUB_WORKSPACE + '/';
           const planSteps = outdated.map(({ action, current, latest, files: refFiles }) =>
+            // Sort order: output line order
             [
               `- \`${action}\`: \`${current}\` -> \`${latest}\``,
               ...refFiles.map(f => `  - \`${f.replace(workspacePrefix, '')}\``),

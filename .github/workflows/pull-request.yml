@@ -118,6 +118,7 @@ jobs:
 
             await core.summary
               .addHeading('Status')
+              // Sort order: header row first, then the rows in display order; each row is the property, then its value
               .addTable([
                 [{data: 'Property', header: true}, {data: 'Value', header: true}],
                 ['Repo', process.env.GITHUB_REPOSITORY],
@@ -161,6 +162,7 @@ jobs:
 
             await core.summary
               .addHeading('New PR Details')
+              // Sort order: header row first, then the rows in display order; each row is the property, then its value
               .addTable([
                 [{data: 'Property', header: true}, {data: 'Value', header: true}],
                 ['URL', process.env.PR_URL],

@@ -105,6 +105,7 @@ jobs:
 
             await core.summary
               .addHeading('Info')
+              // Sort order: header row first, then the rows in display order; each row is the property, then its value
               .addTable([
                 [{data: 'Property', header: true}, {data: 'Value', header: true}],
                 ['Branch', `${process.env.GITHUB_HEAD_REF}`],
@@ -164,6 +165,7 @@ jobs:
               // Sort order: command line order
               execFileSync('git', ['diff', '--exit-code', '--no-patch', '--merge-base', `origin/${baseRef}`, 'CHANGELOG.md'], {
                 cwd: process.env.GITHUB_WORKSPACE,
+                // Sort order: stdin, stdout, stderr (the positions execFileSync reads them from)
                 stdio: ['ignore', 'pipe', 'pipe'],
               });
               core.exportVariable('CHANGES', '0');
