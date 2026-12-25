@@ -688,8 +688,10 @@ jobs:
               fail(`extract-embedded-scripts wrote the manifest ${JSON.stringify(manifest)}, not an empty array`);
             }
 
-            if (fs.existsSync(path.join(process.env.EXTRACT_DIRECTORY, 'npm'))) {
-              fail('extract-embedded-scripts installed yaml, though no file could hold a body');
+            // Only the empty manifest is written, so any other entry (the yaml install folder among them) is a failure.
+            const entries = fs.readdirSync(process.env.EXTRACT_DIRECTORY);
+            if (entries.length !== 1 || entries[0] !== 'manifest.json') {
+              fail(`extract-embedded-scripts wrote ${JSON.stringify(entries)}, not only manifest.json, though no file could hold a body`);
             }
 
             // Sort order: the order the lint steps run in
