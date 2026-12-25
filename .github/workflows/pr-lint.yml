@@ -7,7 +7,7 @@ on:
     types: [edited, labeled, opened, ready_for_review, reopened, synchronize, unlabeled, unlocked]
     # Sort order: alphabetical, ascending, case-insensitive
     branches:
-      - main
+      - "main"
 
 permissions:
   contents: read
