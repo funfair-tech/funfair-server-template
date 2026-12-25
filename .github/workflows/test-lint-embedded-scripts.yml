@@ -203,6 +203,14 @@ jobs:
                 '            const client = getOctokit(\'token\');',
                 '            return fs.existsSync(\'out\') && response.ok && globber !== undefined && client !== octokit;',
               ]),
+              'redeclared-argument.yml': workflow([
+                '      - name: "Redeclared argument"',
+                `        uses: ${githubScript}`,
+                '        with:',
+                '          script: |',
+                '            const core = require(\'@actions/core\');',
+                '            core.info(\'redeclared\');',
+              ]),
               'sh-finding.yml': action([
                 '    - name: "POSIX test"',
                 '      shell: sh',
@@ -236,8 +244,9 @@ jobs:
 
             // Sort order: alphabetical by set name, ascending, case-insensitive; each set's files are in the order of the bodies the assertion expects
             const sets = {
-              'script-all': ['clean-workflow.yml', 'clean-action.yml', 'undefined-name.yml', 'syntax-error.yml'],
+              'script-all': ['clean-workflow.yml', 'clean-action.yml', 'undefined-name.yml', 'syntax-error.yml', 'redeclared-argument.yml'],
               'script-clean': ['clean-workflow.yml', 'clean-action.yml'],
+              'script-redeclared-argument': ['redeclared-argument.yml'],
               'script-syntax-error': ['syntax-error.yml'],
               'script-undefined-name': ['undefined-name.yml'],
               'shell-all': ['clean-shell.yml', 'bash-finding.yml', 'sh-finding.yml'],
@@ -310,6 +319,14 @@ jobs:
         with:
           files: "${{runner.temp}}/lint-embedded-scripts-fixtures/script-syntax-error.files"
 
+      # The body uses the name it redeclares, so the only finding is the parse error github-script would hit.
+      - name: "Offending fixture: ESLint reports a redeclared github-script argument"
+        id: script-redeclared-argument
+        continue-on-error: true
+        uses: ./.github/actions/lint-github-script
+        with:
+          files: "${{runner.temp}}/lint-embedded-scripts-fixtures/script-redeclared-argument.files"
+
       # Each extracted body is padded so that its lines are the YAML lines, which is what lets a lint action report a
       # finding at its YAML line, so each expected line is looked for at the same line number in the extracted file.
       # A later step sees only a composite action's outcome, not its annotations, so the file, line, column and title of
@@ -321,6 +338,8 @@ jobs:
           SCRIPT_CLEAN_OUTCOME: "${{steps.script-clean.outcome}}"
           SCRIPT_COUNT: "${{steps.extract-script.outputs.count}}"
           SCRIPT_MANIFEST: "${{steps.extract-script.outputs.manifest}}"
+          SCRIPT_REDECLARED_ARGUMENT_FINDINGS: "${{steps.script-redeclared-argument.outputs.findings}}"
+          SCRIPT_REDECLARED_ARGUMENT_OUTCOME: "${{steps.script-redeclared-argument.outcome}}"
           SCRIPT_SYNTAX_ERROR_OUTCOME: "${{steps.script-syntax-error.outcome}}"
           SCRIPT_UNDEFINED_NAME_FINDINGS: "${{steps.script-undefined-name.outputs.findings}}"
           SCRIPT_UNDEFINED_NAME_OUTCOME: "${{steps.script-undefined-name.outcome}}"
@@ -351,6 +370,7 @@ jobs:
               { outcome: process.env.SCRIPT_CLEAN_OUTCOME, expected: 'success', message: 'ESLint on the clean github-script bodies' },
               { outcome: process.env.SCRIPT_UNDEFINED_NAME_OUTCOME, expected: 'failure', message: 'ESLint on the undefined name' },
               { outcome: process.env.SCRIPT_SYNTAX_ERROR_OUTCOME, expected: 'failure', message: 'ESLint on the syntax error' },
+              { outcome: process.env.SCRIPT_REDECLARED_ARGUMENT_OUTCOME, expected: 'failure', message: 'ESLint on the redeclared argument' },
             ];
             for (const { outcome, expected, message } of outcomes.filter(check => check.outcome !== check.expected)) {
               fail(`${message} had outcome ${outcome}, not ${expected}`);
@@ -417,6 +437,7 @@ jobs:
               { file: 'clean-action.yml', step: 'Clean action script', shell: null, lines: ['core.info(context.eventName);'] },
               { file: 'undefined-name.yml', step: 'build / Undefined name', shell: null, lines: ['const known = \'value\';', 'core.info(undefinedName);'] },
               { file: 'syntax-error.yml', step: 'build / Syntax error', shell: null, lines: ['const = 1;'] },
+              { file: 'redeclared-argument.yml', step: 'build / Redeclared argument', shell: null, lines: ['const core = require(\'@actions/core\');'] },
             ];
             checkExtraction('github-script', process.env.SCRIPT_COUNT, process.env.SCRIPT_MANIFEST, scriptBodies, []);
 
@@ -508,6 +529,15 @@ jobs:
                 rule: 'no-undef',
                 text: 'core.info(undefinedName);',
                 token: 'undefinedName',
+              },
+              {
+                label: 'ESLint on the redeclared argument',
+                json: process.env.SCRIPT_REDECLARED_ARGUMENT_FINDINGS,
+                file: 'redeclared-argument.yml',
+                title: 'build / Redeclared argument',
+                rule: 'Parsing error: Identifier \'core\' has already been declared',
+                text: 'const core = require(\'@actions/core\');',
+                token: 'core',
               },
             ];
             locatedFindings.forEach(checkFinding);

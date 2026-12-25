@@ -690,19 +690,22 @@ written in the action, not the repository's ESLint configuration, which is for t
 
 - `ecmaVersion: 'latest'` and `sourceType: 'script'`.
 - As globals, Node's built-in ones (`globals`'s `nodeBuiltin` set, without the CommonJS module names such as `module`
-  and `__dirname`, which a github-script body cannot see) and the arguments `actions/github-script` v9.0.0 passes to a
-  script: `require`, `__original_require__`, `github`, `octokit`, `getOctokit`, `context`, `core`, `exec`, `glob` and
-  `io`. `fetch` is one of Node's globals.
+  and `__dirname`, which a github-script body cannot see). `fetch` is one of Node's globals.
 - As rules, `@eslint/js`'s `recommended` set.
+- `no-unused-vars` with `args: 'none'`, and its other defaults, so an argument a body does not use is not a finding.
 
-github-script runs a body as the body of an async function, so `await` and `return` are allowed at its top level. Each
-body is wrapped as `(async function () {` ... `})();` to match, with the opening on the padding line above the body, so
-the line numbers do not move. Every message, a parse error included, is reported as an error annotation on the source
-file, with the step's label as its title, in the same form as `lint-shellcheck-actions` (see below): the message starts
-with `<file>:<line>[:<column>]: <step>: <rule>`, or `<file>:<line>[:<column>]: <step>: Parsing error` for a body
-ESLint cannot parse. When the manifest says the body's lines are exact, the annotation is placed on the YAML line and
-column where the finding starts. Otherwise it goes on the line where the value starts, with the script's own line
-number and the manifest's note. The step then fails, giving the number of problems. The action removes
+github-script runs a body as the body of an async function whose parameters are the arguments `actions/github-script`
+v9.0.0 passes to a script: `require`, `__original_require__`, `github`, `octokit`, `getOctokit`, `context`, `core`,
+`exec`, `glob` and `io`. So `await` and `return` are allowed at its top level, and a body that redeclares one of those
+names with `let` or `const` cannot run. Each body is wrapped as `(async function (require, ..., io) {` ... `})();` to
+match, with the same parameters in the same order, so that redeclaration is a parse error here too. The opening goes on
+the padding line above the body, so the line numbers do not move. Every message, a parse error included, is reported as
+an error annotation on the source file, with the step's label as its title, in the same form as
+`lint-shellcheck-actions` (see below): the message starts with `<file>:<line>[:<column>]: <step>: <rule>`, or
+`<file>:<line>[:<column>]: <step>: Parsing error` for a body ESLint cannot parse. When the manifest says the body's
+lines are exact, the annotation is placed on the YAML line and column where the finding starts. Otherwise it goes on the
+line where the value starts, with the script's own line number and the manifest's note. The step then fails, giving the
+number of problems. The action removes
 `lint-github-script` when it ends.
 
 Its `findings` output is a JSON array with an entry for every error annotation it made, in the order made, filled from
