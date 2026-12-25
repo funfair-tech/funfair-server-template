@@ -125,9 +125,10 @@ runs:
               },
               rules: js.configs.recommended.rules,
             },
-            // A body uses only the arguments it needs, so an unused one is not a finding.
+            // A body uses only the github-script arguments it needs, so an unused one of those is not a finding; any other
+            // unused parameter still is.
             {
-              rules: { 'no-unused-vars': ['error', { args: 'none' }] },
+              rules: { 'no-unused-vars': ['error', { argsIgnorePattern: `^(?:${scriptArguments.join('|')})$` }] },
             },
           ];
 
