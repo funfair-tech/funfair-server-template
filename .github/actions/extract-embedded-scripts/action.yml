@@ -102,6 +102,8 @@ runs:
     # npm's registry, retries and certificate come from the job-wide configuration the npm-install action sets. The
     # install does not prefer npm's offline cache: it has no lock file, so an out-of-date cached package list makes it
     # fail on a newer version. Only action.yml is distributed, so no lock file ships; the version input pins it.
+    # yaml has a yaml folder of its own, because npm install --no-save removes from its prefix every package it was not
+    # given, and a caller can install other npm packages into the same folder.
     # Each body is padded with blank lines so that its lines keep their YAML line numbers, and a linter's line numbers
     # need no remapping. That holds only when the body's text is the source text, which is checked line by line.
     - name: "Extract the bodies"
@@ -119,7 +121,7 @@ runs:
 
           const directory = process.env.DIRECTORY;
           const kind = process.env.KIND;
-          const prefix = path.join(directory, 'npm');
+          const prefix = path.join(directory, 'yaml');
           // Sort order: command line order
           await exec.exec('npm', ['install', '--prefix', prefix, '--ignore-scripts', '--no-audit', '--no-fund', '--no-save', `yaml@${process.env.VERSION}`]);
           const { LineCounter, Scalar, isAlias, isMap, isScalar, isSeq, parseDocument } = require(path.join(prefix, 'node_modules', 'yaml'));

@@ -488,8 +488,9 @@ value starts, and its manifest entry says its lines are not exact.
 Its outputs are `count`, the number of bodies, `manifest`, the manifest's absolute path, and `directory`, the folder's
 absolute path. When no listed file can hold a body of the kind (none has `actions/github-script@`, or the word `bash`
 or `sh`, in it), it installs nothing, writes an empty manifest and outputs a `count` of 0. Otherwise it installs `yaml`
-with `npm install --ignore-scripts` into `npm` in the folder, using the npm configuration the `npm-install` action
-sets, and the `count` can still be 0. The caller removes the folder when it ends.
+with `npm install --ignore-scripts` into `yaml` in the folder, using the npm configuration the `npm-install` action
+sets, and the `count` can still be 0. That subfolder is its own, because `npm install --no-save` removes from its
+folder every package it was not given, and a caller can install other npm packages into the same folder. The caller removes the folder when it ends.
 
 ### install-release-binary
 

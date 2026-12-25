@@ -58,8 +58,9 @@ runs:
       with:
         folder: "lint-github-script"
 
-    # npm install --no-save removes from its prefix every package it was not given, so each package has a prefix of its
-    # own, apart from ESLint's. npm's registry, retries and certificate come from the job-wide configuration the
+    # npm install --no-save removes from its prefix every package it was not given, so each install has a prefix of its
+    # own in this action's folder: yaml in yaml, ESLint's packages together in npm, and these two in eslint-js and
+    # globals. npm's registry, retries and certificate come from the job-wide configuration the
     # npm-install action sets. The install does not prefer npm's offline cache: it has no lock file, so an out-of-date
     # cached package list makes it fail on a newer version. Only action.yml is distributed, so no lock file ships; the
     # version inputs pin it.
