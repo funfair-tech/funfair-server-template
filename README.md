@@ -82,7 +82,8 @@ Every job, apart from those listed under Exceptions below, reads its `runs-on` f
   `test-verify-attestation-action.yml`, `check-composite-action-versions.yml`.
 - `DEPLOY_ENVIRONMENT` (deploy): `deploy.yml`.
 - `MAINTENANCE_ENVIRONMENT` (maintenance): `pull-request.yml`, `branch-protection-sync.yml`, `create-prs-for-stale-branches.yml`,
-  `missing-releases.yml`, `on-pr-closed.yml`, `update-labels.yml`, `approve-dependabot.yml`, `dependabot.yml`, `dotnet-version.yml`.
+  `missing-releases.yml`, `on-pr-closed.yml`, `update-labels.yml`, `approve-dependabot.yml`, `dependabot.yml`, `dotnet-version.yml`,
+  `linter-versions.yml`.
 
 Variable values:
 
