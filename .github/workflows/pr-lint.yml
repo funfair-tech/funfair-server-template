@@ -34,6 +34,8 @@ env:
   # changelog-has-no-placeholders jobs.
   CHANGELOG_TOOL_TIMEOUT_MINUTES: "10"
 
+# Every job in this file must have the '# @@required: merge' tag on the line above it, because branch protection is
+# synced from the tags: a job without one still runs and can fail, but does not stop the pull request being merged.
 jobs:
   # @@required: merge
   pr-state:
