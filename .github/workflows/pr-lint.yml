@@ -679,8 +679,8 @@ jobs:
 
   # @@required: merge
   required-tags-valid:
-    # Check that every required tag on a job has the merge scope, because branch protection is synced from the tags only
-    # after the merge; a job with no tag is valid
+    # Check that every required tag on a job has the merge scope and that every job in this file has one, because branch
+    # protection is synced from the tags only after the merge; a job with no tag is valid in any other workflow
     # Sort order: alphabetical, ascending, case-insensitive
     needs: [pr-state]
     if: needs.pr-state.outputs.is_draft == 'false'
