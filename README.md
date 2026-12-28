@@ -103,6 +103,7 @@ Exceptions:
   second holds a writable token while handling one.
 - `on-pr-closed.yml` skips pull requests from forks, because their read-only token cannot delete caches;
   those caches are left to expire.
+- `approve-dependabot.yml` skips pull requests from forks, because it must never approve or auto-merge one.
 - In `build-and-publish-pre-release.yml`, the `define-build-version` and `build-pre-release` jobs run on `ubuntu-latest`
   for a fork pull request and an in-repo pull request run that does not build. `define-build-version` also does for a
   Dependabot build, and `build-pre-release` also does after a failed or cancelled `define-build-version`.
@@ -110,7 +111,7 @@ Exceptions:
 The fork exceptions in `pr-lint.yml`, `test-check-no-files-actions.yml`, `test-dotnet-tool-run-action.yml`,
 `test-changelog-unreleased-action.yml`, `test-check-checkout-persist-credentials.yml`, `test-check-attestation-steps-guarded.yml`,
 `test-check-repo-visibility-valid.yml`, `test-check-required-tags.yml`, `test-check-no-em-dashes.yml`, `test-lint-embedded-scripts.yml`,
-`test-verify-attestation-action.yml`, `pr-update.yml`, `on-pr-closed.yml` and `build-and-publish-pre-release.yml` are best effort, not an enforced boundary. A `pull_request` run uses the workflow
+`test-verify-attestation-action.yml`, `pr-update.yml`, `on-pr-closed.yml`, `approve-dependabot.yml` and `build-and-publish-pre-release.yml` are best effort, not an enforced boundary. A `pull_request` run uses the workflow
 files from the pull request's merge ref, so a fork can edit those guards in its own copy and pick a self-hosted label.
 `pr-update-fork.yml` is a `pull_request` workflow too, so a fork can edit it, and `pr-update-fork-apply.yml` treats its
 artifact as untrusted: it checks the pull request number against the pull request's head repository and commits
@@ -133,7 +134,7 @@ for fork pull requests by default:
   publish, and skips every step of the `define-build-version` job that needs `SOURCE_PUSH_TOKEN`, using a local version.
 - The build action passes the AWS and Docker Hub credentials to `docker-setup` only when it publishes, so a fork
   pull request's Docker image must build from public base images.
-- `pr-update.yml` and `on-pr-closed.yml` skip fork pull requests, and `pr-update-fork.yml` and
+- `pr-update.yml`, `on-pr-closed.yml` and `approve-dependabot.yml` skip fork pull requests, and `pr-update-fork.yml` and
   `pr-update-fork-apply.yml` read no secret.
 - The `build-pre-release` job in `build-and-publish-pre-release.yml` and the `lint-code-poutine` job in `pr-lint.yml`
   request write permissions, so their checkout never keeps `github.token` in the git config, for a fork pull request
