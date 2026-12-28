@@ -648,6 +648,7 @@ jobs:
       - name: "Check for prohibited files"
         uses: ./.github/actions/check-no-prohibited-files
 
+  # @@required: merge
   no-em-dashes:
     # Check that no tracked file in the whole repository contains an em dash or an en dash
     # Sort order: alphabetical, ascending, case-insensitive
