@@ -126,7 +126,7 @@ The workflows never pass a secret to a pull request from a fork, even in a priva
 to fork pull request workflows. A fork pull request gets only `github.token`, which GitHub makes read-only
 for fork pull requests by default:
 
-- `pr-lint.yml` uses `github.token` in place of `SOURCE_PUSH_TOKEN` and skips its required-secret checks.
+- `pr-lint.yml` reads no secret for any pull request: the only token its jobs use is `github.token`.
 - `build-and-publish-pre-release.yml` blanks every secret input to the build action except the NuGet feed, which
   falls back to the public `https://api.nuget.org/v3/index.json`. It uses `github.token` as its token, does not
   publish, and skips every step of the `define-build-version` job that needs `SOURCE_PUSH_TOKEN`, using a local version.
