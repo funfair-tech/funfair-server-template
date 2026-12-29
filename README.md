@@ -82,7 +82,8 @@ Every job, apart from those listed under Exceptions below, reads its `runs-on` f
   `test-verify-attestation-action.yml`, `check-composite-action-versions.yml`.
 - `DEPLOY_ENVIRONMENT` (deploy): `deploy.yml`.
 - `MAINTENANCE_ENVIRONMENT` (maintenance): `pull-request.yml`, `branch-protection-sync.yml`, `create-prs-for-stale-branches.yml`,
-  `missing-releases.yml`, `on-pr-closed.yml`, `update-labels.yml`, `approve-dependabot.yml`, `dependabot.yml`, `dotnet-version.yml`.
+  `missing-releases.yml`, `on-pr-closed.yml`, `update-labels.yml`, `approve-dependabot.yml`, `dependabot.yml`, `dotnet-version.yml`,
+  `linter-versions.yml`.
 
 Variable values:
 
@@ -102,6 +103,7 @@ Exceptions:
   second holds a writable token while handling one.
 - `on-pr-closed.yml` skips pull requests from forks, because their read-only token cannot delete caches;
   those caches are left to expire.
+- `approve-dependabot.yml` skips pull requests from forks, because it must never approve or auto-merge one.
 - In `build-and-publish-pre-release.yml`, the `define-build-version` and `build-pre-release` jobs run on `ubuntu-latest`
   for a fork pull request and an in-repo pull request run that does not build. `define-build-version` also does for a
   Dependabot build, and `build-pre-release` also does after a failed or cancelled `define-build-version`.
@@ -109,7 +111,7 @@ Exceptions:
 The fork exceptions in `pr-lint.yml`, `test-check-no-files-actions.yml`, `test-dotnet-tool-run-action.yml`,
 `test-changelog-unreleased-action.yml`, `test-check-checkout-persist-credentials.yml`, `test-check-attestation-steps-guarded.yml`,
 `test-check-repo-visibility-valid.yml`, `test-check-required-tags.yml`, `test-check-no-em-dashes.yml`, `test-lint-embedded-scripts.yml`,
-`test-verify-attestation-action.yml`, `pr-update.yml`, `on-pr-closed.yml` and `build-and-publish-pre-release.yml` are best effort, not an enforced boundary. A `pull_request` run uses the workflow
+`test-verify-attestation-action.yml`, `pr-update.yml`, `on-pr-closed.yml`, `approve-dependabot.yml` and `build-and-publish-pre-release.yml` are best effort, not an enforced boundary. A `pull_request` run uses the workflow
 files from the pull request's merge ref, so a fork can edit those guards in its own copy and pick a self-hosted label.
 `pr-update-fork.yml` is a `pull_request` workflow too, so a fork can edit it, and `pr-update-fork-apply.yml` treats its
 artifact as untrusted: it checks the pull request number against the pull request's head repository and commits
@@ -126,16 +128,16 @@ The workflows never pass a secret to a pull request from a fork, even in a priva
 to fork pull request workflows. A fork pull request gets only `github.token`, which GitHub makes read-only
 for fork pull requests by default:
 
-- `pr-lint.yml` uses `github.token` in place of `SOURCE_PUSH_TOKEN` and skips its required-secret checks.
+- `pr-lint.yml` reads no secret for any pull request: the only token its jobs use is `github.token`.
 - `build-and-publish-pre-release.yml` blanks every secret input to the build action except the NuGet feed, which
   falls back to the public `https://api.nuget.org/v3/index.json`. It uses `github.token` as its token, does not
   publish, and skips every step of the `define-build-version` job that needs `SOURCE_PUSH_TOKEN`, using a local version.
 - The build action passes the AWS and Docker Hub credentials to `docker-setup` only when it publishes, so a fork
   pull request's Docker image must build from public base images.
-- `pr-update.yml` and `on-pr-closed.yml` skip fork pull requests, and `pr-update-fork.yml` and
+- `pr-update.yml`, `on-pr-closed.yml` and `approve-dependabot.yml` skip fork pull requests, and `pr-update-fork.yml` and
   `pr-update-fork-apply.yml` read no secret.
 - The `build-pre-release` job in `build-and-publish-pre-release.yml` and the `lint-code-poutine` job in `pr-lint.yml`
-  hold write permissions, so their checkout does not keep `github.token` in the git config for a fork pull request.
+  request write permissions, so their checkout never keeps `github.token` in the git config.
 
 Like the runner guards, these are best effort for `pull_request` workflows, because a fork can edit its own copy.
 Workflow permissions cannot be set per event, so a fork pull request run asks for the same scopes as an in-repo run.
