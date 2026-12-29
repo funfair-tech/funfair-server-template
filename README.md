@@ -137,8 +137,7 @@ for fork pull requests by default:
 - `pr-update.yml`, `on-pr-closed.yml` and `approve-dependabot.yml` skip fork pull requests, and `pr-update-fork.yml` and
   `pr-update-fork-apply.yml` read no secret.
 - The `build-pre-release` job in `build-and-publish-pre-release.yml` and the `lint-code-poutine` job in `pr-lint.yml`
-  request write permissions, so their checkout never keeps `github.token` in the git config, for a fork pull request
-  or any other run.
+  request write permissions, so their checkout never keeps `github.token` in the git config.
 
 Like the runner guards, these are best effort for `pull_request` workflows, because a fork can edit its own copy.
 Workflow permissions cannot be set per event, so a fork pull request run asks for the same scopes as an in-repo run.
