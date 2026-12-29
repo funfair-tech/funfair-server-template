@@ -319,30 +319,18 @@ jobs:
               },
               'untagged-job-comment': {
                 '.github/workflows/pr-lint.yml': workflow([
-                  `  # ${tag}: merge`,
-                  '  tagged:',
-                  ...jobBody,
-                  '',
                   '  untagged: # Builds the code',
                   ...jobBody,
                 ]),
               },
               'untagged-job-quoted-key': {
                 '.github/workflows/pr-lint.yml': workflow([
-                  `  # ${tag}: merge`,
-                  '  tagged:',
-                  ...jobBody,
-                  '',
                   '  "untagged":',
                   ...jobBody,
                 ]),
               },
               'untagged-job-value': {
                 '.github/workflows/pr-lint.yml': workflow([
-                  `  # ${tag}: merge`,
-                  '  tagged:',
-                  ...jobBody,
-                  '',
                   '  untagged: {}',
                 ]),
               },
